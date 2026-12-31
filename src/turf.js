@@ -29,7 +29,7 @@ export const fernDrift = (x, z, salt = 0) => sstep(0.45, 0.75, vnoise(x * 0.05 +
 export function standing(s, x, z, grass) {
   if (grass < 0.3 || s.h < 0.6 || s.bloom > 0.3 || s.swamp > 0.2 || s.marsh > 0.2) return 0;
   const [d, w, f] = weights(s), a = autumnAt(x, z), lh = s.lift ? s.h - s.lift : s.h;
-  const thick = (1 - sstep(0, 0.4, d)) * (1 - 0.4 * Math.max(sstep(0.2, 0.75, f), sstep(0.2, 0.6, w))) * (1 - 0.6 * sstep(33, 38, lh)) * sstep(0.3, 1, grass);
+  const thick = (1 - sstep(0, 0.4, d)) * (1 - 0.4 * Math.max(sstep(0.2, 0.75, f), sstep(0.2, 0.6, w))) * (1 - 0.6 * sstep(33, 38, lh) * (1 - (s.lea || 0))) * sstep(0.3, 1, grass);
   if (thick < 0.02) return 0;
   const turned = a ? a * Math.max(0, 1 - 1.2 * pathAt(x, z)) * (1 - 0.9 * litterAt(x, z)) : 0; // (the straw of autumn: not on a walk's path, nor under the maples' leaves)
   const ferns = w > 0.3 ? 1 - 0.8 * sstep(0.3, 0.5, w) * Math.max(fernDrift(x, z), fernDrift(x, z, 37)) : 1; // (the jungle's ferns have their own ground)

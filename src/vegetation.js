@@ -277,11 +277,12 @@ export const TINT = {
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
 export const LOW_GROWTH = new Set(['bush', 'flax', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
 /** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow', 'charred', 'charred2', 'charred3']);
+export const TALL = new Set(['pine', 'spire', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow', 'charred', 'charred2', 'charred3']);
 
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
   pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine']],
+  spire: [[G.spireTrunk, M.bark], [G.spireLeaves, M.pine, 'pine']], // the great meadows' firs (greatMeadows.js)
   birch: [[G.birchTrunk, M.birchBark], [G.birchCrown, M.birch, 'birch']],
   willow: [[G.willowTrunk, M.bark], [G.willowDome, M.willow, 'willow'], [G.willowCurtain, M.willow, 'willow']],
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],

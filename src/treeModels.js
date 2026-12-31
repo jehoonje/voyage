@@ -218,6 +218,39 @@ function firCrown(cards, { y0 = 0.5, y1 = 8.7, whorls = 14, maxLen = 2.4 } = {})
   return limbs;
 }
 
+/**
+ * The great meadows' firs (greatMeadows.js), that stand out in the open in close small groups: a spire, narrow, pointed and so thick
+ * from the ground up that no light comes through it. Whorls of boughs as firCrown's, shorter, and over each whorl a skirt of sprays
+ * hanging down along the cone. SPIRE: how wide it is (m) at a part t of its height, for the far ones cut to the same shape (leaFirs.js).
+ */
+export const SPIRE = { foot: 0.25, top: 10.1, wide: (t) => 1.95 * Math.pow(1 - t, 0.92) * (0.72 + 0.28 * Math.min(1, t * 9)) + 0.05 };
+function spireCrown(cards) {
+  const limbs = [], N = 17, up = V(0, 1, 0);
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.25) / N, y = SPIRE.foot + 0.5 + (SPIRE.top - SPIRE.foot - 1.1) * Math.pow(t, 0.94), L = SPIRE.wide(t) * (0.92 + rnd() * 0.2) + 0.12, nb = t > 0.72 ? 4 : t > 0.4 ? 5 : 6, a0 = i * 2.4;
+    const sh = (d) => (0.42 + 0.58 * Math.min(1, d / L)) * (0.8 + 0.3 * t);
+    for (let k = 0; k < nb; k++) {
+      const a = a0 + (k / nb) * 6.283 + (rnd() - 0.5) * 0.4, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x);
+      const len = L * (0.86 + rnd() * 0.28), dip = 0.1 + 0.12 * (1 - t), tip = V(out.x * len, y - len * dip, out.z * len), base = V(0, y + 0.05, 0);
+      if (len > 1.25) limbs.push(limb(base, tip, 0.018 + len * 0.007));
+      const flat = (b, d, l, w, roll, s0, s1) => { const n0 = up.clone().addScaledVector(d, -up.dot(d)).normalize().applyAxisAngle(d, roll), sd = V().crossVectors(n0, d).normalize(), e = b.clone().addScaledVector(d, l), n = n0.clone().addScaledVector(out, 0.8).normalize();
+        cards.quad(b.clone().addScaledVector(sd, -w * 0.25), e.clone().addScaledVector(sd, -w * 0.5), e.clone().addScaledVector(sd, w * 0.5), b.clone().addScaledVector(sd, w * 0.25), [[0, 0.38], [1, 0], [1, 1], [0, 0.62]], [n, n, n, n], [s0, s1, s1, s0]); };
+      const way = tip.clone().sub(base).normalize(), l1 = Math.min(1.25, len * 0.75 + 0.2);
+      flat(tip.clone().addScaledVector(way, -l1 * 0.8), way, l1, l1 * 0.62, (0.35 + rnd() * 0.4) * (rnd() < 0.5 ? -1 : 1), sh(len - l1), sh(len) * 1.05);
+      if (len > 0.95) for (const lr of [-1, 1]) flat(base.clone().lerp(tip, 0.42), way.clone().applyAxisAngle(up, lr * (0.6 + rnd() * 0.2)), Math.min(1.1, len * 0.62), Math.min(0.7, len * 0.4), (0.4 + rnd() * 0.5) * lr, sh(len * 0.42), sh(len * 0.9));
+      // the skirt: a wide spray lying down along the cone from just over this whorl to a little under it
+      const w = Math.min(1.7, (6.283 * L * 0.8) / nb + 0.16), hi = V(out.x * L * 0.34, y + 0.42, out.z * L * 0.34), lo = V(out.x * L * 0.94, y - 0.5 - rnd() * 0.16, out.z * L * 0.94), n = out.clone().multiplyScalar(0.86).add(V(0, 0.5, 0)).normalize(), tw = side.clone().add(V(0, (rnd() - 0.5) * 0.3, 0)).normalize();
+      const nl = n.clone().addScaledVector(side, -0.4).normalize(), nr = n.clone().addScaledVector(side, 0.4).normalize();
+      cards.quad(hi.clone().addScaledVector(tw, -w * 0.36), lo.clone().addScaledVector(tw, -w * 0.5), lo.clone().addScaledVector(tw, w * 0.5), hi.clone().addScaledVector(tw, w * 0.36), [[0.05, 0.2], [1, 0], [1, 1], [0.05, 0.8]], [nl, nl, nr, nr], [sh(L * 0.25), sh(L * 0.86), sh(L * 0.86), sh(L * 0.25)]);
+    }
+  }
+  for (const a of [0.4, 1.97]) { // the leader
+    const b = V(0, SPIRE.top - 1.25, 0), side = V(Math.cos(a), 0, Math.sin(a)), e = V(0.02, SPIRE.top + 0.25, 0), n = V(Math.cos(a + 1.57), 0.3, Math.sin(a + 1.57)).normalize();
+    cards.quad(b.clone().addScaledVector(side, -0.24), e.clone().addScaledVector(side, -0.03), e.clone().addScaledVector(side, 0.03), b.clone().addScaledVector(side, 0.24), [[0, 0.25], [1, 0.42], [1, 0.58], [0, 0.75]], [n, n, n, n], [0.85, 1.08, 1.08, 0.85]);
+  }
+  return limbs;
+}
+
 /** willow curtains: vertical strand cards hanging from the crown rim, facing outward */
 function curtains(cards, cx, cy, count, tag = 0) {
   for (let k = 0; k < count; k++) {
@@ -544,6 +577,13 @@ export function buildModels() {
     const boughs = firCrown(cards, {});
     M.pineTrunk = barkGeometry([trunk(9.4, 0.2, 0.03, { flare: 1.35, roots: 6, gnarl: 0.025, wander: 0.002, seg: 10, hs: 8 }), ...boughs], [0.45, 0.95]);
     M.pineLeaves = cards.geometry();
+  }
+
+  seed(33);
+  {
+    const cards = new Cards(), boughs = spireCrown(cards);
+    M.spireTrunk = barkGeometry([trunk(9.4, 0.19, 0.03, { flare: 1.3, roots: 5, gnarl: 0.025, wander: 0.002, seg: 8, hs: 6 }), ...boughs], [0.45, 0.95]);
+    M.spireLeaves = cards.geometry();
   }
 
   // jungle: very tall trunk with buttresses, broad flat canopy and hanging vines

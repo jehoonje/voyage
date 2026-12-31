@@ -20,6 +20,8 @@ import { LOOP, home, as, FLAT } from './curl/loop.js';
 import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { mesaVista } from './greatMesas.js';
+import { leaVista, leaDaisy } from './greatMeadows.js';
+import { GUST_GLSL } from './meadowBlades.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
@@ -51,6 +53,7 @@ export function woodTone(x, z) {
   const fir = sm(-0.04, -0.32, stand), birch = sm(0.14, 0.42, stand);
   return [1 - 0.3 * fir + 0.22 * birch, 1 - 0.2 * fir + 0.12 * birch, 1 - 0.02 * fir + 0.08 * birch];
 }
+const LEA_FAR = [0.92 * 0.8, 0.92 * 0.82, 0.92 * 0.62]; // (as the near ground's sward stands to its colour: leaGround.js)
 const CHERRY = [5, 0.9, 0.7, 0.78]; // the blossom hills' groves: pink from kilometres off (blossom.js)
 
 /** m: as far as the real ground can reach from you, and a corner more. Up to there the far land lies down (aLift); by
@@ -74,12 +77,14 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FRAG = /* glsl */ `
-uniform vec4 uInner; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
+uniform vec4 uInner, uLeaL; uniform sampler2D uLeaMap; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
 uniform sampler2D uAirNoise, tReady;
 varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 ${AIR_GLSL}
 ${CLOUD_LOOKUP}
+${GUST_GLSL.replace(/uniform vec4 uPet;[\s\S]*$/, '')}
 float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+float leaN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; } // (the same, wrapped: 40 km out the picture's own steps showed as squares)
 float fbm3(vec2 p){ return tn(p) * .5 + tn(p * 2.03 + 7.) * .3 + tn(p * 4.1 - 3.) * .2; }
 float ridge(vec2 p){ return 1. - abs(tn(p) * 2. - 1.); }
 /** the slag on the lava, as volcanoGround.js has it, by the size it can be told apart at from here */
@@ -103,9 +108,11 @@ void main(){
   float snowK = smoothstep(.8, .86, min(vL.r, min(vL.g, vL.b))) * (1. - sea) * (1. - wood);
   g = mix(g, vL.rgb * (.95 + .07 * m), snowK);
   float fire = smoothstep(.1, .17, vL.a) * (1. - smoothstep(.24, .3, vL.a));
+  fire *= 1. - smoothstep(37000., 38000., length(vW.xz)); // (out past the ring there is none: where a wood's mark, .5, runs out into 0 it passes .2 too, and drew a dark line round the woods over the great meadows' horizon)
+  float lea = smoothstep(.02, .05, vL.a) * (1. - smoothstep(.08, .1, vL.a)); // (the great meadows: grass, however steep: greatMeadows.js)
   // where it is steep, bare rock in its beds (the near ground does the same: terrainMaterial.js)
   float rock = smoothstep(.92, .74, n.y) * (1. - sea) * (1. - smoothstep(.72, .86, min(g.r, min(g.g, g.b)))) * (1. - snowK * smoothstep(.42, .55, n.y)); // (not under snow, but for the sheerest faces)
-  rock *= 1. - fire * .9;
+  rock *= 1. - fire * .9; rock *= 1. - lea;
   // the great mesas past the burning ring (greatMesas.js; only there is desert rock this high): their walls not grey but
   // in thick red, orange and buff beds a few metres deep, streaked dark with desert varnish down from the ledges, as the
   // near ground has them (terrainMaterial.js), so a mesa a few hundred metres off is the same red wall close to
@@ -132,13 +139,20 @@ void main(){
     g = mix(g, mix(ash, old, slab * .85 * (1. - smoothstep(.3, .5, vL.r))), fire * f1);
     float lv = vHot + (f2 - .5) * 3. + (n1 - .5) * 5., w = max(fwidth(lv) * .75, .35); lava = smoothstep(-w, w, lv) * fire; bank = exp(min(lv, 0.) / 5.) * fire * (1. - lava) * step(-38., vHot);
   }
-  float nl = max(dot(n, uLDir), 0.);
+  float shade = vSh, nl = max(dot(n, uLDir), 0.);
+  if (lea > .01) nl = max(dot(normalize(n + uLDir * .32 * lea), uLDir), 0.);
+  if (lea > .01) { // the nap of the sward, the waves in its tall grass, and the hills' long shadows, as the near ground has them (leaGround.js, leaLight.js)
+    g *= 1. + lea * ((leaN(vW.xz * .5) - .5) * .2 * (1. - smoothstep(150., 420., d)) + (leaN(vW.xz * .19) - .5) * .14 * fine);
+    if (vHot > .01) g *= mix(1., .64 + .58 * leaWave(vW.xz, uTime), lea * vHot * (1. - .5 * smoothstep(300., 900., d)));
+    if (vHot < -.01) { float q = leaN(vW.xz * 1.3) * .62 + leaN(vW.xz * .47 + 9.) * .38; g = mix(g, vec3(.86, .87, .82), lea * min(-vHot, 1.) * smoothstep(.56, .74, q) * (.75 - .35 * smoothstep(200., 700., d))); } // (daisies: white flecks, a whole hillside of them)
+    if (uLeaL.w > .001) { vec4 L = textureLod(uLeaMap, vW.xz * uLeaL.x, 0.); shade *= 1. - uLeaL.w * lea * (1. - mix(L.r, L.g, uLeaL.y) * mix(L.b, L.a, uLeaL.y)) * (1. - smoothstep(820., 980., d)); }
+  }
   // lit as the near ground's own material is (sky.js light.hemi…, sunLin: the sky's light by which way it faces, and the
   // sun's): it had its own lighter recipe, half as bright again as that on level ground in the sun, which the haze hid
   // from the ground, but from up in the air (gliding over the desert) the land just past the real ground's edge was a
   // dark brown band beside the pale sand
   // dark brown band beside the pale sand. (Woods keep the old one: the trees close by are lit by it too, vegetation.js)
-  col = g * mix((mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * vSh) / .92, uAmb * 1.25 + uSunC * nl * 1.35 * vSh, wood); // (/ .92: its colours are laid a little darker, below, for the woods' sake)
+  col = g * mix((mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * shade) / .92, uAmb * 1.25 + uSunC * nl * 1.35 * shade, wood); // (/ .92: its colours are laid a little darker, below, for the woods' sake)
   if (fire > .01) { float hot = smoothstep(.5, 1.5, vL.r) * fire; col = mix(col, mix(vec3(.5, .05, .005), vec3(1.12, .4, .05), smoothstep(.25, 1., hot)) * (.75 + .5 * a), smoothstep(0., .45, hot)); }
   if (bank > .01) col += (g * 5. + .02) * vec3(1., .24, .045) * bank * .9; // (its light on the banks)
   if (lava > .001) {
@@ -193,6 +207,7 @@ export function sheetFor(sheet, ti, tj, fine = false) {
   const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz);
   if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) return FIRE_SHEET; // (seen from the air there, streams of lava want a finer one)
   if (mesaVista(cx, cz, T * 0.75) > 0) return fine ? MESA_SHEET : MESA_FAR; // (the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m: 6 m close by, as for flying, 12 m further)
+  if (leaVista(cx, cz, T * 0.75) > 0) return MESA_FAR; // (the great meadows' folds and ridges, seen across open ground: round at 12 m, not at 24)
   return fine ? FINE_SHEET : sheet;
 }
 export function* tileOf(sheet, ti, tj, fine = false) {
@@ -216,7 +231,9 @@ export function* tileOf(sheet, ti, tj, fine = false) {
           if (step < 64 && s.fire > 0.5) hot[k / 4] = s.flow > s.lava - 6 ? -40 : s.lava; else LAVA_LOOK.wide = step * 0.72; LAVA_LOOK.rivers = true; groundColor(s, x, z, c, step); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
           const tone = wd && b === 'forest' && wd !== CHERRY ? woodTone(x, z) : null; // (which wood: firs, birches or broadleaf)
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 * (tone ? tone[q] : 1) : c[q] * 0.92;
-          land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
+          if (s.lea > 0.5) { hot[k / 4] = s.wind - leaDaisy(x, z, s); for (let q = 0; q < 3; q++) land[k + q] = c[q] * LEA_FAR[q]; }
+          else if (hot[k / 4] === -40 && x * x + z * z > 1.444e9) hot[k / 4] = 0; // (out there it says wind and daisies, not how far the lava is)
+          land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : s.lea > 0.5 ? 0.07 : 0; // (.07: the great meadows; .2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }
       }
     }
@@ -337,7 +354,7 @@ export function createFarland(scene, env, world) {
   const away = () => { for (const sh of sheets) { for (const t of sh.tiles.values()) { group.remove(t.mesh); t.mesh.geometry.dispose(); } sh.tiles.clear(); } };
   const api = {
     /** told of every tile as it is laid, before it is first drawn (curl/index.js) */ laid: null,
-    group, materials: sheets.map((s) => s.mat),
+    group, materials: sheets.map((s) => s.mat), ready: shared.tReady,
     /** testing aid: tiles laid, tiles still to come */
     get state() { let fine = 0; for (const t of sheets[0].tiles.values()) if (t.fine) fine++; return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, fine, high, waiting: want.length + (job ? 1 : 0) }; },
     setOn(v) { on = v; group.visible = v; },

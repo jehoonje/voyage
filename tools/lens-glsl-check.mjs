@@ -44,6 +44,8 @@ const tsh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, 
 createTerrainMaterial().onBeforeCompile(tsh);
 const tfire = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
 createTerrainMaterial({ fire: true }).onBeforeCompile(tfire); // (the burning ring's: volcanoGround.js)
+const tlea = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+createTerrainMaterial({ lea: true }).onBeforeCompile(tlea); // (the great meadows': leaGround.js)
 const DEFS = `#define average three_average
 #define USE_COLOR
 #define NUM_DIR_LIGHTS 2
@@ -101,6 +103,10 @@ const SHADOWED = DEFS.replace('#define NUM_DIR_LIGHT_SHADOWS 0', '#define NUM_DI
 const unroll = (src) => src.replace(/#pragma unroll_loop_start\s+for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*NUM_DIR_LIGHT_SHADOWS\s*;\s*i\s*\+\+\s*\)\s*{([\s\S]+?)}\s+#pragma unroll_loop_end/g, (_, body) => [0, 1].map((k) => body.replace(/\[\s*i\s*\]/g, `[ ${k} ]`).replace(/UNROLLED_LOOP_INDEX/g, k)).join('\n'));
 GRASS['grass-shadowed'] = [SHADOWED + lit('VERT'), SHADOWED + lit('FRAG')];
 for (const [k, [v, f]] of Object.entries(BLADE_SHADERS)) GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f];
+// the great meadows' flowers and clouds (leaFlowers.js, leaClouds.js)
+const { FLOWER_SHADERS } = await import('../src/leaFlowers.js'), { CLOUD_SHADERS } = await import('../src/leaClouds.js');
+for (const [k, [v, f]] of Object.entries(FLOWER_SHADERS)) { GRASS[k] = [DEFS + v, DEFS + f]; GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
+Object.assign(GRASS, CLOUD_SHADERS);
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };
@@ -114,7 +120,7 @@ const SMV = 'uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMa
 const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n' + FAR_SHADERS.vert().replace('uniform mat4 modelMatrix', '//'), DEFS + '#include <common>\n' + FAR_SHADERS.frag()] };
 const { OASIS_SHADERS } = await import('../src/oasisView.js');
 FAR.oasis = [DEFS + '#include <common>\n' + OASIS_SHADERS.vert(), DEFS + '#include <common>\n' + OASIS_SHADERS.frag()];
-const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader], 'terrain-fire': [DEFS + 'in vec3 color;\n' + tfire.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tfire.fragmentShader] };
+const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader], 'terrain-fire': [DEFS + 'in vec3 color;\n' + tfire.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tfire.fragmentShader], 'terrain-lea': [DEFS + 'in vec3 color;\n' + tlea.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tlea.fragmentShader] };
 // what swims in the sea (seaSwim.js): each way of swimming, one by one and in schools
 const { swimMaterial, swimU } = await import('../src/seaSwim.js'), SWIM = {};
 const LIMBS = { rig: true, front: [-0.2, 0, 0.1], rear: [0.2, 0, 0.1], root: [0, 0.05] };

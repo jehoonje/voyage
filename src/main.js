@@ -31,6 +31,7 @@ const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls 
 import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
+import { createLeaView } from './leaView.js';
 import { createWonderFlora } from './wonderFlora.js';
 import { createOases } from './oasisView.js';
 import { createArches } from './archView.js';
@@ -249,7 +250,7 @@ const draw = (now) => {
   post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
   dazeTick(now);
   if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
-  grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
+  leaView.view(camera, env.light); grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   if (LOOP.on) for (const r of FIGURES) { const m = r.visible ? rounds(r.position.x, r.position.z, P.x + LOOP.dx, P.z + LOOP.dz) : 0; if (m) { r.position.x += m * LOOP.Vx; r.position.z += m * LOOP.Vz; moved.push(r, m); } } // (and everyone about one)
   const little = LOOP.lap && pets.body ? pets.body.root.position : null; if (little) { little.x += LOOP.dx; little.z += LOOP.dz; }
@@ -345,7 +346,7 @@ function updateBio(dt, x, z, snap = false) {
       bioT.sea += b === 'sea' ? 1 : 0;
       const wa = winterAt(x + ox, z + oz) * (1 - d) * land; // December round the plazas: cold, its rain falls as snow
       bioT.snow += Math.max(b === 'snow' ? 1 : 0, wa * 0.6);
-      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d), wa);
+      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d) * (1 - s.lea), wa);
     }
     for (const k in bioT) bioT[k] /= RING.length;
   }
@@ -388,6 +389,7 @@ const oases = createOases(scene); // the desert's oases: their water (oasisView.
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
 const melt = createMelt(canvas); const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
+const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and clouds (greatMeadows.js)
 const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -3098,7 +3100,7 @@ const SIDE_NEEDS = {
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
 const rollSide = createRollSide(SIDE_NEEDS), side = either(lensSide, rollSide);
-if (NET_LOCAL) Object.assign(window, { __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+if (NET_LOCAL) Object.assign(window, { __lea: leaView, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3494,6 +3496,7 @@ function stepInner(now) {
   if (seasons) seasons.update(dt, P.x, standY, P.z, camera, env.shadowBox); // (camera: the season trees well behind the view are left out; the sun's box: only trees that can shadow it go into the shadow map)
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
+  leaView.update(dt, P.x, P.z, now * 0.001, camera, wait.on); // (and so do the great meadows)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.treesTo = curl.treesTo; flora.update(dt, PS.x, PS.z, now * 0.001);
   oases.update(dt, P.x, P.z);

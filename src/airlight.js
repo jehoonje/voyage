@@ -63,6 +63,16 @@ export function noiseTexture() {
   return NOISE;
 }
 AIR.uAirNoise = { value: noiseTexture() };
+/** the hills' own shadows out in the great meadows (leaLight.js works them out: past the few dozen metres of the sun's shadow maps a hill
+ *  threw none). uLeaL: x: 1 / m the map covers; y: how far from the last picture of them to the next; w: on (0 everywhere else, and
+ *  then nothing is looked up). uLeaMap: r, g: how much sun reaches a place past the hills, the last picture and the next; b, a: past the firs */
+export const LEA_N = 256;
+AIR.uLeaL = { value: v4(1 / 2048, 0, 0, 0) };
+{
+  const t = new THREE.DataTexture(new Uint8Array(LEA_N * LEA_N * 4).fill(255), LEA_N, LEA_N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.clone = () => t; t.needsUpdate = true;
+  AIR.uLeaMap = { value: t };
+}
 
 /** how the clouds lie over the land at p (m), before any cover is cut out of it: about .5 on the whole, .1–.9 */
 export const CLOUD_FIELD = /* glsl */ `
@@ -140,7 +150,7 @@ export function patchAir() {
   // the clouds' shadows: at each corner, up along the light to where the clouds are
   C.shadowmap_pars_vertex += `
 #ifdef USE_SHADOWMAP
-	varying float vCloudSh; uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise;
+	varying float vCloudSh; uniform vec4 uCloudA, uCloudB, uLeaL; uniform sampler2D uAirNoise, uLeaMap;
 	${CLOUD_FIELD}
 #endif
 `;
@@ -148,6 +158,14 @@ export function patchAir() {
 #ifdef USE_SHADOWMAP
 	vCloudSh = 1.;
 	if ( uCloudA.w > .001 ) vCloudSh = 1. - uCloudA.w * smoothstep( .0, .13, cloudField( worldPosition.xz + uCloudB.xy * ( uCloudB.z - worldPosition.y ) ) - uCloudA.z - .02 );
+	if ( uLeaL.w > .001 ) {
+		vec4 leaS = textureLod( uLeaMap, worldPosition.xz * uLeaL.x, 0. );
+		float leaK = mix( leaS.r, leaS.g, uLeaL.y );
+		#ifndef USE_INSTANCING
+			leaK *= mix( 1., mix( leaS.b, leaS.a, uLeaL.y ), smoothstep( 26., 44., distance( worldPosition.xyz, cameraPosition ) ) ); // (near by the firs throw their own: the sun's shadow maps)
+		#endif
+		vCloudSh *= 1. - uLeaL.w * ( 1. - leaK );
+	}
 #endif
 `;
   C.shadowmap_pars_fragment = `

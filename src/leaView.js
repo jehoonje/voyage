@@ -1,0 +1,37 @@
+// The great meadows (greatMeadows.js) as you are in them: the hills' long shadows (leaLight.js), the daisies and the small yellow flowers
+// (leaFlowers.js), the firs too far off for the chunks' own (leaFirs.js), the great white clouds that stand over the horizon there
+// (leaClouds.js), and the fair sky that goes with them. Made the first time one comes near one; asleep everywhere else.
+import * as THREE from 'three';
+import { compileFor } from './warm.js';
+import { leaVista } from './greatMeadows.js';
+import { PART } from './grass.js';
+import { createLeaLight } from './leaLight.js';
+import { createLeaFlowers } from './leaFlowers.js';
+import { createLeaFirs } from './leaFirs.js';
+import { createLeaClouds } from './leaClouds.js';
+
+/** ground: the squares' own material for it (chunks.js leaGround); target: what the world is drawn into (post.js) */
+export function createLeaView(scene, env, weather, { farland, renderer, ground, target }) {
+  const light = createLeaLight(); let near = 0, want = null, parts = null; const at = [0, 0];
+  /** its shaders, built in the background while one is still on the way there: nothing is drawn with them till they are done */
+  function build(camera) {
+    const g = new THREE.Group(), sq = new THREE.PlaneGeometry(1, 1), P = parts, one = (m) => { const i = new THREE.InstancedMesh(m.geometry, m.material, 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); return i; };
+    sq.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3)); sq.setAttribute('aL', new THREE.Float32BufferAttribute(new Float32Array(16), 4));
+    g.add(new THREE.Mesh(sq, ground()), one(P.firs.made[0]), new THREE.Mesh(P.flowers.mesh.geometry, P.flowers.mesh.material), new THREE.Mesh(P.clouds.mesh.geometry, P.clouds.mesh.material));
+    for (const m of g.children) m.receiveShadow = true;
+    const done = () => { P.ready = true; sq.dispose(); }; compileFor(renderer, g, camera, scene, target()).then(done, done); setTimeout(done, 5000);
+  }
+  return {
+    get near() { return near; }, light, get parts() { return parts; },
+    /** just before the picture is drawn: the flowers in view (as grass.js view) */
+    view(camera, L) { if (parts && parts.ready) parts.flowers.update(camera, at[0], at[1], L, near); },
+    /** each frame before the weather moves on (it may steer the sky). x, z: where you are; now: s */
+    update(dt, x, z, now, camera, still = false) {
+      near = leaVista(x, z, 420);
+      const w = near > 0.35 ? 'fair' : null; if (w !== want) { want = w; weather.steer(w); } // (the blossom hills do the same: blossomView.js)
+      if (near > 0 && !parts) { parts = { flowers: createLeaFlowers(scene, PART), firs: createLeaFirs(scene, farland.ready), clouds: createLeaClouds(scene, env.skyUniforms, renderer), ready: false }; build(camera); }
+      if (parts && parts.ready) { parts.firs.update(x, z, near, still); at[0] = x; at[1] = z; const c = env.skyUniforms.uCover.value; parts.clouds.update(Math.min(1, near * 1.6) * (1 - Math.min(1, Math.max(0, (c - 0.45) / 0.3))), camera.position, now); } // (under a closed sky there are none)
+      light.update(dt, x, z, near, env.skyUniforms.uDir.value, still ? 12 : 0.7);
+    },
+  };
+}

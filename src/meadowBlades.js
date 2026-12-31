@@ -33,6 +33,13 @@ float gustAt(vec2 p, float t){
   float a = dot(p, WIND), b = dot(p, vec2(-WIND.y, WIND.x));
   return smoothstep(.36, .92, gustN(vec2((a - t * 5.) * .048, b * .027)) * .7 + gustN(vec2((a - t * 6.5) * .17 + 31., b * .1)) * .42);
 }
+/** the long waves the wind drives over tall fine grass (the great meadows' plain of it, greatMeadows.js), 0 in a trough .. 1 on a crest:
+ *  the blades bow by it, and the ground far beyond them, where no blade is drawn, is light and dark by it (leaGround.js, farland.js) */
+float leaWave(vec2 p, float t){
+  float a = dot(p, WIND), b = dot(p, vec2(-WIND.y, WIND.x));
+  float w = gustN(vec2((a - t * 7.5) * .052, b * .0135 + a * .004)) * .62 + gustN(vec2((a - t * 9.) * .13 + 31., b * .034)) * .3 + gustN(vec2((a - t * 10.) * .34 + 7., b * .1)) * .14;
+  return smoothstep(.3, .78, w);
+}
 ${PET_GLSL}
 `;
 
@@ -41,11 +48,12 @@ const VERT = /* glsl */ `
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
 attribute vec4 aOff;   // the tuft: world xyz, size
-attribute vec3 aCol;   // its tint (blue below 0: autumn's straw)
+attribute vec3 aCol;   // its tint (blue below 0: autumn's straw; green below 0: the great meadows' fine grass; red below 0, too: its tall one, that goes in waves)
 attribute vec2 aSlope; // the ground's rise per metre, x and z
 attribute vec4 aB;     // the blade: which edge (-1, 0 the tip, 1), a random number (below 0: an old leaf low in the thatch), where it is gone (m), its length
 attribute vec4 aF;     // which way it leans (x, z), how far it hangs over (radians), its width
 uniform float uTime, uPart; uniform vec3 uPlayer, uAmb, uSun, uSunWay;
+uniform vec3 uEyeFix; // (what is left over of the eye's place once it is a float: 40 km out that is millimetres, half a blade)
 uniform vec2 uStraight; // (between these distances a blade's curve is drawn out to a straight one)
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
 ${GUST_GLSL}
@@ -54,20 +62,27 @@ void main(){
   mat2 turn = mat2(c, -s, s, c);
   vec2 at = turn * position.xz, f = turn * aF.xy;
   float old = step(aB.y, 0.), r1 = fract(rnd * 13.7 + abs(aB.y)), r2 = fract(rnd * 41.3 + abs(aB.y) * 7.1);
-  vec3 root = aOff.xyz + vec3(at.x, dot(at, aSlope), at.y);
-  vec3 eye = cameraPosition - root;
+  vec3 foot = vec3(at.x, dot(at, aSlope), at.y), root = aOff.xyz + foot;
+  float fine = step(aCol.g, 0.), tall = step(aCol.r, 0.);
+  vec3 near = aOff.xyz - cameraPosition - uEyeFix + foot; // (from the eye: all the blade's own small lengths are added to this, not to a place 40 km out)
+  vec3 eye = -near;
   float d = length(eye);
   // thinning out: a blade narrows away to nothing by its own distance, and those left are wider to cover for it
   float show = 1. - smoothstep(aB.z * .78, aB.z, d);
   // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
   // old leaves under them spread
   float steep = smoothstep(.4, .92, eye.y / d);
-  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old));
+  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old)) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
   float gust = gustAt(root.xz, uTime);
   float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
   vec2 b = f * (aF.z * (.7 + .6 * r2) + steep * .5) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
+  float wave = 0.;
+  if (tall > .5) { // young barley: every blade laid over the one way, further as a wave goes over
+    wave = leaWave(root.xz, uTime);
+    b = f * aF.z * .34 + WIND * (.62 + .95 * wave + .22 * r1) + vec2(-WIND.y, WIND.x) * (shake * .8 + (r2 - .5) * .3) + WIND * shake * .5;
+  }
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
   b = b * (1. - push * .6) + (ad > .001 ? away / ad : vec2(0.)) * push * 1.35;
@@ -78,29 +93,31 @@ void main(){
   float th = m * (.25 + .75 * t), k = len / (.75 * m);
   vec2 way = vec2(cos(.25 * m) - cos(th), sin(th) - sin(.25 * m)) * k, tipAt = vec2(cos(.25 * m) - cos(m), sin(m) - sin(.25 * m)) * k;
   way = mix(way, tipAt * t, smoothstep(uStraight.x, uStraight.y, d)); // (so the far level's one-piece blades take over unseen)
-  vec3 p = root + vec3(dir.x * way.x, way.y, dir.y * way.x);
+  vec3 q = near + vec3(dir.x * way.x, way.y, dir.y * way.x);
   // its width: across its own face, turned somewhat to the eye so it is never only an edge
   vec2 across = vec2(-f.y, f.x), ev = normalize(eye.xz + 1e-4), pv = vec2(-ev.y, ev.x);
   across = normalize(mix(across, dot(pv, across) < 0. ? -pv : pv, .3 + .45 * smoothstep(3., 12., d)));
   vec3 side = vec3(across.x, 0., across.y);
-  p += side * aB.x * w * (t < .3 ? .85 + .5 * t : 1. - (t - .3) * .7);
+  q += side * aB.x * w * (t < .3 ? .85 + .5 * t : 1. - (t - .3) * .7);
   vec3 tang = vec3(dir.x * sin(th), cos(th), dir.y * sin(th));
-  vec3 n = normalize(cross(side, tang)); vec3 toEye = normalize(cameraPosition - p);
+  vec3 p = cameraPosition + q;
+  vec3 n = cross(side, tang); n = dot(n, n) > 1e-4 ? normalize(n) : vec3(0., 1., 0.); vec3 toEye = normalize(-q);
   if (dot(n, toEye) < 0.) n = -n;
   n = normalize(n + side * aB.x * .45);
   // its colour: from deep to light green, some of them dry; dark at the root, light toward the tip, now and then a dry tip
   float straw = step(aCol.b, 0.);
   vec3 col = mix(mix(vec3(.2, .33, .12), vec3(.42, .54, .215), r1), mix(vec3(.5, .36, .17), vec3(.71, .6, .35), r1), straw);
-  col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old)); // (autumn's: some rust, some bleached)
-  col *= mix(mix(mix(.3, .44, max(straw, steep)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2, old);
-  vCol = col * abs(aCol) * (1. + .15 * gust * t * t); // (bowed, it shows its paler side)
+  col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old) * (1. - .8 * fine)); // (autumn's: some rust, some bleached)
+  col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
+  vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
+  if (tall > .5) vCol *= (.68 + .56 * wave) * (.8 + .3 * t); // (and so a whole wave of it does: light and dark run over the field)
   float up = min(1., t * 1.15), nl = dot(n, uSunWay);
   vec3 hv = normalize(uSunWay + toEye);
   vLit = vec3(.65 + .5 * up,                                             // the sky's light on it
     (.5 + .4 * smoothstep(-.35, .85, abs(nl) * .85 + nl * .15) + .3 * max(uSunWay.y, 0.)) * (.8 + .3 * up), // the sun's (it shines through a blade too)
     pow(max(dot(n, hv), 0.), 26.) * .34 * up * (.5 + gust));             // and its wax shining
   vWorld = p; vB = vec2(aB.x, t);
-  vec4 mvPosition = viewMatrix * vec4(p, 1.);
+  vec4 mvPosition = vec4(mat3(viewMatrix) * q, 1.);
   gl_Position = projectionMatrix * mvPosition;
   vec4 worldPosition = vec4(p, 1.);
   vec3 transformedNormal = (viewMatrix * vec4(0., 1., 0., 0.)).xyz;
@@ -219,7 +236,7 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
     return far - (far - Math.max(near, far * 0.6)) * ((i - less) / (n - less));
   };
   const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
-    uPlayer: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) },
+    uPlayer: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Color(0x8c8c8c) }, uSun: { value: new THREE.Color(0x737373) }, uFire: { value: new THREE.Vector4(0, -999, 0, 0) }, uEyeFix: { value: new THREE.Vector3() },
     uStraight: { value: new THREE.Vector2(LV[LV.length - 2][0] * 0.72, LV[LV.length - 2][0] * 0.96) },
   }]);
   uniforms.uTime = windTime; uniforms.uSunWay = ATMOS.sunDir; uniforms.uDew = ATMOS.dew; uniforms.uFrost = ATMOS.frost; uniforms.uPart = part; uniforms.uPet = PET_AT;
@@ -268,6 +285,7 @@ export function createBlades(scene, { spacing, reach, levels: LV, thatch = 40, p
     },
     /** send the tufts in view: near ones to the full geometry, the others to the light one */
     show(cull) {
+      uniforms.uEyeFix.value.set(cull.x - Math.fround(cull.x), cull.y - Math.fround(cull.y), cull.z - Math.fround(cull.z));
       if (!on || (!dirty && seen === cull.turn)) return;
       dirty = false; seen = cull.turn;
       for (const L of levels) L.n = 0;

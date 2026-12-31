@@ -15,6 +15,7 @@ import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { onBankWay } from './bankWays.js';
 import { crossingAside } from './plazaCrossings.js';
+import { firAt, firSize, leaDaisy, leaYellow } from './greatMeadows.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
 import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
@@ -127,7 +128,7 @@ const burntWood = (x, z) => Math.min(1, Math.max(0, vnoise(x * 0.0085 + 90, z * 
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 /** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
 export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
-const TRUNK_R = { pine: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.42, birch: 0.18, willow: 0.58 };
+const TRUNK_R = { pine: 0.22, spire: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.42, birch: 0.18, willow: 0.58 };
 /* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms
    or cabbage trees (no nikau: jehoon, Dec 25, "이나무는 빼줘"; don't bring them back) — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
    field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
@@ -169,7 +170,7 @@ export function palmLean(t, rr, x, z, ground, sea = null) {
    way (rad at most): the birches most (their groves full of leaning stems), the willows out over the water, the broadleaf
    and jungle trees a touch, the firs hardly at all. Only how each is set down (the hook and the felling follow it):
    nothing more drawn. */
-const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, snowpine: 0.02, snag: 0.24 }; // (a snag: dead on its feet, its roots rotting, leaning more than the living)
+const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, spire: 0.02, snowpine: 0.02, snag: 0.24 }; // (a snag: dead on its feet, its roots rotting, leaning more than the living)
 const LEANS = new Set(['palm', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
 /* Up toward the treeline the firs grow smaller and bent, as they do on a real mountainside (the last ones low, wind-shorn,
    all leaning away from the prevailing west wind): how far into that, 0..1, from where one stands. Only how each is set
@@ -185,6 +186,7 @@ const PROPS = { charred: [0.3, 0.75, 0.6], charred2: [0.3, 0.75, 0.6], charred3:
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
   pine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
+  spire: [[1.4, 1.7], [3.6, 1.3], [5.9, 0.9], [8.2, 0.5]],
   snowpine: [[1.6, 2.1], [3.8, 1.6], [5.9, 1.1], [7.9, 0.6]],
   broad: [[1.2, 0.5], [3.8, 2.0]],
   jungle: [[2, 0.6], [4.5, 0.6], [7.4, 3.0]],
@@ -227,6 +229,7 @@ export class ChunkManager {
   constructor(scene) {
     this.scene = scene;
     this.mat = createTerrainMaterial();
+    this.leaMat = null; // (the great meadows' ground, the same way: leaGround)
     this.fireMat = null; // (the burning ring's ground, made when one first comes near it: fireGround)
     this.chunks = new Map();
     this.hookSources = []; // more trees a grapple can bite into, drawn by others (addGrappleSource)
@@ -262,14 +265,14 @@ export class ChunkManager {
     // (gone round the ring of the blossom hills, curl/loop.js: X, Z is the ground it is made of; x0, z0 where it lies as it is drawn)
     const x0 = cx * CHUNK, z0 = cz * CHUNK, lap = lapOf(x0 + CHUNK / 2, z0 + CHUNK / 2), X = x0 - lap * LOOP.Vx, Z = z0 - lap * LOOP.Vz;
     let hmin = 1e9, hmax = -1e9;
-    const ss = []; let burns = null, flows = null; // (aV: only where the square reaches into the burning ring, volcano.js)
+    const ss = []; let burns = null, flows = null, leas = null; // (aV: only where the square reaches into the burning ring, volcano.js)
     // one extra ring of samples so normals match across chunk seams
     for (let j = -1; j <= SEG + 1; j++) {
       for (let i = -1; i <= SEG + 1; i++) {
         const s = sample(X + i * STEP, Z + j * STEP);
         hg[(j + 1) * W + i + 1] = s.h;
         if (s.lava > -14) { if (!flows) flows = new Uint8Array(W * W); flows[(j + 1) * W + i + 1] = 1; }
-        if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) { const k = j * n + i; ss[k] = s; if (s.fire > 0) { if (!burns) { burns = new Float32Array(n * n * 4); for (let q = 1; q < burns.length; q += 4) burns[q] = -20; } burns[k * 4] = s.fire; burns[k * 4 + 1] = s.lava; burns[k * 4 + 2] = s.dead; burns[k * 4 + 3] = s.crust; } }
+        if (i >= 0 && j >= 0 && i <= SEG && j <= SEG) { const k = j * n + i; ss[k] = s; if (s.fire > 0) { if (!burns) { burns = new Float32Array(n * n * 4); for (let q = 1; q < burns.length; q += 4) burns[q] = -20; } burns[k * 4] = s.fire; burns[k * 4 + 1] = s.lava; burns[k * 4 + 2] = s.dead; burns[k * 4 + 3] = s.crust; } else if (s.lea > 0) { if (!leas) leas = new Float32Array(n * n * 4); leas[k * 4] = s.lea; leas[k * 4 + 1] = leaDaisy(X + i * STEP, Z + j * STEP, s); leas[k * 4 + 2] = s.wind; leas[k * 4 + 3] = leaYellow(X + i * STEP, Z + j * STEP, s); } }
       }
       if ((j & 3) === 3) yield;
     }
@@ -283,7 +286,7 @@ export class ChunkManager {
       const a = (j + 1) * W + i + 1;
       const gx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * STEP), gz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * STEP);
       const sl = Math.hypot(gx, gz), st = steepness(sl);
-      const d = st > 0 && !(flows && flows[a]) ? cliffPush(X + i * STEP, hg[a], Z + j * STEP, st) : 0;
+      const d = st > 0 && !leas && !(flows && flows[a]) ? cliffPush(X + i * STEP, hg[a], Z + j * STEP, st) : 0;
       push[a] = d;
       dg[a * 2] = d ? (-gx / sl) * d : 0; dg[a * 2 + 1] = d ? (-gz / sl) * d : 0; // (downhill: out into the open air)
       if (d) anySteep = true;
@@ -327,7 +330,8 @@ export class ChunkManager {
 
     const group = new THREE.Group();
     if (burns) geo.setAttribute('aV', new THREE.BufferAttribute(burns, 4));
-    const ground = new THREE.Mesh(geo, burns ? this.fireGround() : this.mat); ground.name = 'ground';
+    if (leas) geo.setAttribute('aL', new THREE.BufferAttribute(leas, 4));
+    const ground = new THREE.Mesh(geo, burns ? this.fireGround() : leas ? this.leaGround() : this.mat); ground.name = 'ground';
     ground.receiveShadow = true;
     group.add(ground);
     yield;
@@ -349,6 +353,7 @@ export class ChunkManager {
   }
 
   /** the material of the squares that reach into the burning ring */
+  leaGround() { return this.leaMat || (this.leaMat = createTerrainMaterial({ lea: true })); }
   fireGround() { return this.fireMat || (this.fireMat = createTerrainMaterial({ fire: true })); }
 
   *_vegetation(cx, cz, group, out, lap = 0, X = cx * CHUNK, Z = cz * CHUNK) {
@@ -366,7 +371,8 @@ export class ChunkManager {
         // landmarks: a rare colossal stone head somewhere in the dunes
         if (s.wet) continue; // (nothing grows in an oasis's water)
         if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
-        let t = b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
+        let t = s.lea > 0.3 ? (firAt(x, z) ? 'spire' : null) // the great meadows: nothing but their firs (greatMeadows.js)
+          : b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
           : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
           : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
           : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'datepalm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
@@ -400,7 +406,7 @@ export class ChunkManager {
         if (onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
         let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
         if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
-        (lists[t] || (lists[t] = [])).push(x + dx, fy, z + dz, hash2(wi + 77, wj - 31), wi, wj);
+        const rr = hash2(wi + 77, wj - 31); (lists[t] || (lists[t] = [])).push(x + dx, fy, z + dz, s.lea > 0.3 ? firSize(rr) : rr, wi, wj);
       }
       if ((gj & 3) === 3) yield;
     }

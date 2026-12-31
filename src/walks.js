@@ -37,14 +37,14 @@ function good(x, z, nx, nz, half, loose = false) {
   if (nearWinter(x, z, half + 60)) return false;
   if (blossomField(x, z) > 0) return false; // nor into the blossom hills' spring (blossom.js)
   const s = sample(x, z);
-  if (s.riv || s.h < 2.6 || s.h > 30) return false;
+  if (s.riv || s.h < 2.6 || s.h > 30 || s.lea) return false; // (nor across the great meadows' open green: greatMeadows.js)
   const b = biome(s);
   if (b !== 'meadow' && b !== 'forest' && !(loose && b === 'jungle')) return false;
   if (slope(x, z) > (loose ? 0.22 : 0.17)) return false;
   const side = Math.min(half, 30) * 0.7;
   for (const k of [-1, 1]) {
     const q = sample(x + nx * side * k, z + nz * side * k);
-    if (q.riv || q.h < 1.4 || q.h > 34) return false;
+    if (q.riv || q.h < 1.4 || q.h > 34 || q.lea) return false;
   }
   return true;
 }

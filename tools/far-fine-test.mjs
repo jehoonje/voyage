@@ -35,5 +35,5 @@ ok('the game hands the far land how high the camera is', /farland\.update\(PS\.x
 // and lit as the near ground's own material is (the sky's light by which way it faces, and the sun's), so from the air
 // the land just past the real ground's edge is not a dark brown band beside the pale sand
 const fl = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8'), sky = fs.readFileSync(new URL('../src/sky.js', import.meta.url), 'utf8');
-ok('the far land is lit as the near ground is', fl.includes('(mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * vSh) / .92') && fl.includes('shared.uSunL.value.copy(L.sunLin)') && sky.includes('light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI)') && sky.includes('light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI)'));
+ok('the far land is lit as the near ground is', fl.includes('(mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * shade) / .92') && fl.includes('float shade = vSh, nl = max(dot(n, uLDir), 0.);') && fl.includes('shared.uSunL.value.copy(L.sunLin)') && sky.includes('light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI)') && sky.includes('light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI)'));
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');

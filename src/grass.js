@@ -77,6 +77,7 @@ void main(){
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
   float size = abs(aOff.w), blades = aOff.w < 0. ? uBlades : 0.; // (blades: how far the meadow's single blades reach, m)
+  float shortG = aCol.g < 0. && aCol.r > 0. ? 1. : 0.; // (the great meadows' close sward: too low for painted cards; past the single blades the ground's own nap is it: leaGround.js)
   float sc = size * (blades > 0. ? 1. : 1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. && uNearW <= 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
   // the far field's tufts (nearAndFar) are some of the near field's own, at the same places, and just as wide: a tuft
   // keeps its width, height and turn at any distance. Only out at the far edge, where they are already fading in
@@ -92,7 +93,7 @@ void main(){
     vThin = 1. - smoothstep(from, from + blades * .2, distance(cameraPosition, aOff.xyz));
     sc *= 1. - smoothstep(end * .84, end, d);
     p.y *= .74 + .48 * fract(rnd * 23.7 + aCard.z * 3.3); // (no two cards as tall as each other: the field's top is ragged, as the blades' is)
-    if (uNearW <= 0. && aCard.z > .7) sc = 0.; // (where they stand close, two cards a tuft cover the ground as three did)
+    if (shortG > .5 || (uNearW <= 0. && aCard.z > .7)) sc = 0.; // (where they stand close, two cards a tuft cover the ground as three did)
   }
   if (uPart > 0.) sc *= .12 + .88 * smoothstep(uPart * .5, uPart, d); // pressed flat under the ride
   if (uPet.z > 0.) sc *= petLow(aOff.xz);
@@ -117,12 +118,14 @@ void main(){
   float hh = h * h;
   float wave = sin(uTime * 1.7 + wp.x * .18 + wp.z * .11) * .6 + sin(uTime * 2.9 + wp.x * .5 - wp.z * .3) * .25;
   float gust = gustAt(aOff.xz, uTime); // (the same gusts that bow the single blades)
-  vec2 bend = vec2(.8, .6) * (wave * .18 + gust * .38) * hh * sc * uStiff;
+  float wv = aCol.r < 0. ? leaWave(aOff.xz, uTime) : 0.;
+  vec2 bend = vec2(.8, .6) * (wave * .18 + gust * (aCol.r < 0. ? .2 : .38) + (aCol.r < 0. ? .15 + .32 * wv : 0.)) * hh * sc * uStiff;
   vec2 away = aOff.xz - uPlayer.xz; float ad = length(away);
   bend += (ad > .001 ? away / ad : vec2(0.)) * (1. - smoothstep(.3, max(1.6, uPart * 1.7), ad)) * .75 * hh * sc;
   wp.xz += bend;
-  wp.y -= dot(bend, bend) * .5;
-  vCol = aCol * (1. + .15 * gust * hh);
+  wp.y -= aCol.r < 0. ? min(dot(bend, bend) * .5, .45 * h * sc) : dot(bend, bend) * .5;
+  vCol = abs(aCol) * (1. + .15 * gust * hh);
+  if (aCol.r < 0.) vCol *= mix(vec3(1.4, 1.66, 1.25), vec3(.95, 1.16, .88), tilt) * (.68 + .56 * wv); // (the tall grass of the great meadows: light on a wave's back, dark between: meadowBlades.js)
   vWorld = wp;
   vec4 mvPosition = viewMatrix * vec4(wp, 1.);
   gl_Position = projectionMatrix * mvPosition;
@@ -349,11 +352,23 @@ const DRY = [1.25, 1.05, 0.62];
 /** how far the meadow's single blades go from the eye (m): meadowBlades.js */
 export const BLADES = QUALITY === 'low' ? 12 : touch ? 18 : 24;
 const FLOWER_DENSITY = { meadow: 0.55, forest: 0.08, jungle: 0.2, mountain: 0.18 };
+const LEA_BLADE = [0.36, 0.46, 0.2]; // (the blades' own middling colour, which a tint is laid over)
 const SPRING = [1.62, 1.8, 1.08]; // the blossom hills' grass: a light, fresh yellow-green (blossom.js)
 
 export function createGrass(scene) {
   const T = natureTextures();
   const sw = [0, 0, 0, 0], tmp = [0, 0, 0];
+
+  /** the great meadows' grass (greatMeadows.js): short and close on the hills, tall and fine on the plain of it. Its tint: the ground's own colour there */
+  function leaGrass(x, z, r, s, out, jx) {
+    const tr = trampled(x, z); if (!tr || jx > s.lea * 1.4 - 0.4) return 0;
+    groundColor(s, x, z, tmp);
+    const v = 0.9 + jx * 0.2, tall = r < s.wind * 1.5 - 0.25;
+    for (let k = 0; k < 3; k++) out[k] = (tmp[k] / LEA_BLADE[k]) * v;
+    out[1] = -out[1]; if (tall) out[0] = -out[0]; // (below 0: the shaders know it by that)
+    const swell = Math.max(0, 1 - s.fir - s.daisy - s.fold - s.wind), short = swell * 0.44 + s.fir * 0.5 + s.daisy * 0.56 + s.fold * 0.34 + s.wind * 0.6;
+    return -(tall ? 1.2 + 0.35 * r : short * (0.8 + r * 0.45)) * tr * (0.98 + 0.2 * vnoise(x * 0.09 + 13, z * 0.09 - 21));
+  }
 
   const grass = nearAndFar(scene, {
     blades: BLADES, bladeGrid: touch ? 86 : 108,
@@ -361,6 +376,7 @@ export function createGrass(scene) {
     sparse: (s) => (GRASS_DENSITY[biome(s)] || 0) < 0.2, // (a beach's odd tuft, a swamp's hummocks: kept whole, never thinned)
     place(x, z, r, s, out, jx) {
       if (s.h < 0.6) return 0;
+      if (s.lea > 0.3) return leaGrass(x, z, r, s, out, jx);
       const b = biome(s), dens = GRASS_DENSITY[b] || 0;
       if (!dens) return 0;
       splat(s, sw, 0);
@@ -393,6 +409,7 @@ export function createGrass(scene) {
     grid: touch ? 36 : 46, spacing: 1.8, geometry: crossedCards(2, 1.0), map: T.flowers,
     place(x, z, r, s, out) {
       if (s.h < 0.6) return 0;
+      if (s.lea > 0.3) return 0; // (the great meadows have their own: leaFlowers.js)
       const b = biome(s), dens = (FLOWER_DENSITY[b] || 0) + (s.bloom || 0) * 0.9; // (the blossom hills: a carpet of them)
       if (!dens) return 0;
       if (trampled(x, z) < 1) return 0;

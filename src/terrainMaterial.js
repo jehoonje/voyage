@@ -13,6 +13,7 @@ import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
 import { FIRE_HEAD, FIRE_FRAG } from './volcanoGround.js';
+import { LEA_HEAD, LEA_FRAG } from './leaGround.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying float vS; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
@@ -339,8 +340,8 @@ export function cliffTextures() {
   return (CLIFF = { map: get('cliff.jpg', true), nrm: get('cliff_n.jpg', false) });
 }
 
-/** fire: the one the squares reaching into the burning ring wear (volcanoGround.js) */
-export function createTerrainMaterial({ fire = false } = {}) {
+/** fire: the one the squares reaching into the burning ring wear (volcanoGround.js); lea: the great meadows' (leaGround.js) */
+export function createTerrainMaterial({ fire = false, lea = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
@@ -394,7 +395,17 @@ if (tWet > .02 || tPud > .01) {
       put('fragmentShader', '\n{\n  vec2 p = vWP.xz;\n  float fade', '\nif (vV.x < .996) {\n  vec2 p = vWP.xz;\n  float fade');
       put('fragmentShader', '#include <opaque_fragment>', 'outgoingLight += fGlow;\n#include <opaque_fragment>');
     }
+    if (lea) { // (the same way: and where it is all meadow the common ground isn't worked out at all)
+      const put = (k, a, b) => { if (!sh[k].includes(a)) throw new Error('meadow ground: ' + a.slice(0, 40)); sh[k] = sh[k].replace(a, b); };
+      put('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aL; varying vec4 vL;');
+      put('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvL = aL;');
+      put('fragmentShader', TRIPLANAR_GLSL, TRIPLANAR_GLSL + LEA_HEAD);
+      put('fragmentShader', FRAG_SPLAT, FRAG_SPLAT + LEA_FRAG);
+      // a sward is no flat floor: its blades stand up and take a low sun full on, so a field glows where bare ground would lie dark (farland.js has it so, too)
+      put('fragmentShader', '#include <emissivemap_fragment>', '#if NUM_DIR_LIGHTS > 0\nnormal = normalize(normal + directionalLights[0].direction * .32 * vL.x);\n#endif\n#include <emissivemap_fragment>');
+      put('fragmentShader', '\n{\n  vec2 p = vWP.xz;\n  float fade', '\nif (vL.x < .996) {\n  vec2 p = vWP.xz;\n  float fade');
+    }
   };
-  mat.customProgramCacheKey = () => (fire ? 'land:fire' : 'land');
+  mat.customProgramCacheKey = () => (fire ? 'land:fire' : lea ? 'land:lea' : 'land');
   return mat;
 }
