@@ -3122,8 +3122,8 @@ const twister = createTornado({ early: () => (progress.state.lvl || 1) < SCENE_L
     setTimeout(() => progress.toast('Sandstorm', tt('The sandstorm carried you {km} km', { km }), tt('Look round: this is where it let go')), 900);
   },
 });
-/** may it take you now? Not out of a room, a mine, the sea, a boat, or in the middle of something with a screen of its own */
-const canBeTaken = () => !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy && !dolphins.riding
+/** may it take you now? Not out of a room, a mine, the sea, a boat, a conversation, or in the middle of something with a screen of its own */
+const canBeTaken = () => !folk.talking && !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy && !dolphins.riding
   && !camp.observing && !camp.building && !camp.busy && !homes.busy && !homes.holding && !iglooGame.active && !coffee.active && !drinking.on && !hunting.down && !echoes.reading && !treasures.busy && !feedback.active
   && !bottles.busy && !bottles.writing && !hero.edging && !dive.fainting && !driverView.locked && !(actions.busy && !actions.sitting) && !props.busy && !mines.busy && !ruins.busy && !map.open;
 /** nothing answers a finger or a key while it has you (the letting go of one still gets through) */

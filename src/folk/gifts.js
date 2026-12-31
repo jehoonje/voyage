@@ -53,7 +53,7 @@ export function createGifts(ctx) {
   let blooms = null; const bed = []; let last = null, nextBloom = 0, foot = 1;
   function bloomStep(dt) {
     const on = rewards.on('flowerpouch') && !ctx.hidden(); if (!on && !bed.length) return;
-    if (!blooms) { const m = makeProp('bloom'); blooms = new THREE.InstancedMesh(m.geometry, m.material, BLOOMS); blooms.frustumCulled = false; blooms.count = 0; blooms.setColorAt(0, col.setHex(0xffffff)); scene.add(blooms); }
+    if (!blooms) { const m = makeProp('bloom'); blooms = new THREE.InstancedMesh(m.geometry, m.material.clone(), BLOOMS); /* (a material of its own: the folding chair and all their things wear that one, drawn one by one; shared between the two ways of drawing it went back and forth every frame, and on somebody's phone the chair was not there) */ blooms.frustumCulled = false; blooms.count = 0; blooms.setColorAt(0, col.setHex(0xffffff)); scene.add(blooms); }
     if (on && P.grounded && !P.swim && !ctx.riding()) {
       if (!last) last = { x: P.x, z: P.z };
       const d = Math.hypot(P.x - last.x, P.z - last.z);

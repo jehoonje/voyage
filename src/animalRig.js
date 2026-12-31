@@ -67,7 +67,14 @@ export function gaitAt(kind, v, out = {}) {
   return out;
 }
 
-/* what is each one's own. shank: how far the hind shank leans over the hoof;
+/** worn by someone who runs at twenty metres a second (folk/beasts.js), a hare two and a half times its size was thrown up and down by 60 cm, more than it
+ *  stands high, and half of that into the ground, twice a second: on a phone with few pictures a second it flickered up and down (jehoon, Jan 1).
+ *  So worn it goes low and long: k: [how much it rises at most, how much its back bends, how much longer each bound] */
+export function lower(g, [up, bend, long]) {
+  const q = ss(0.06, 0.16, g.b1); g.b1 = Math.min(g.b1, up); g.flex = Math.min(g.flex, bend); const f = 1 + (long - 1) * q; g.stride *= f; g.down = Math.max(0.05, g.down / f); return g;
+}
+
+/* what is each one's own. low: how it goes worn as a mask (lower, above); shank: how far the hind shank leans over the hoof;
    mouth: where it bites the grass (rest pose); planti: walks on the whole hind foot;
    air: when in the round the body is highest; graze: [how far the chest dips, how much the legs give, the face's tip];
    heads: [neck, upper neck, head] angles going about; tail: [resting, running, flourish] pitch (up +), how loosely it
@@ -77,7 +84,7 @@ const OWN = {
   wolf: { shank: 1.1, mouth: [0, 0.872, 0.745], air: 0.88, graze: [0.1, 0.05, 0.45], walk: [0.3, 0.16, 0.08], run: [0.42, 0.2, 0.0], alert: [-0.04, -0.06, 0.02], stalk: [0.62, 0.2, 0.02], tail: [0.12, 0.72, 0.16], ear: 0.8, side: 0.1, mid: 0.66, droop: 0.12 },
   bear: { mouth: [0, 0.752, 1.075], planti: true, air: 0.9, graze: [0.12, 0.08, 0.35], walk: [0.14, 0.06, 0.1], run: [0.12, 0.08, 0.06], alert: [-0.22, -0.18, -0.02], stalk: [0.26, 0.1, 0.12], tail: [0, 0, 0.05], ear: 0.4, side: 0.25, mid: 0.79, droop: 0.2 },
   boar: { shank: 1.05, mouth: [0, 0.415, 0.93], air: 0.9, graze: [0.2, 0.07, 0.28], walk: [0.08, 0.04, 0.06], run: [0.0, 0.0, 0.1], alert: [-0.16, -0.1, -0.1], stalk: [0, 0, 0], tail: [0, 1.7, 0.5], ear: 0.6, side: 0.145, mid: 0.56, droop: 0.08 },
-  rabbit: { mouth: [0, 0.208, 0.208], planti: true, air: 0.34, graze: [0.24, 0.02, 0.35], walk: [0.06, 0, 0.02], run: [0.32, 0.12, -0.05], alert: [-0.1, -0.05, 0.1], stalk: [0, 0, 0], tail: [0.3, 0.9, 0.2], ear: 0.7, side: 0.045, mid: 0.145, droop: 0.02, sits: true },
+  rabbit: { low: [0.085, 0.42, 1.25], mouth: [0, 0.208, 0.208], planti: true, air: 0.34, graze: [0.24, 0.02, 0.35], walk: [0.06, 0, 0.02], run: [0.32, 0.12, -0.05], alert: [-0.1, -0.05, 0.1], stalk: [0, 0, 0], tail: [0.3, 0.9, 0.2], ear: 0.7, side: 0.045, mid: 0.145, droop: 0.02, sits: true },
 };
 /* in the air: where the feet are carried, by how it goes (rising, over the top, coming down): [behind (−) or ahead, off the
    ground it would stand on] in leg lengths, how far the leg is folded, how far the hoof is tipped */
@@ -221,7 +228,8 @@ export function createRig(kind, bones) {
     const yr = clamp(wrap(a.hdg - st.hdg) / dt, -7, 7); st.yaw += (yr - st.yaw) * Math.min(1, dt * 9);
     st.x = a.x; st.z = a.z; st.hdg = a.hdg;
     const v = Math.min(a.speed, Math.hypot(st.vx, st.vz) * 1.05 + 0.02) / s; st.v = v;
-    const g = gaitAt(kind, v, G), going = v > (own.sits ? 0.08 : 0.16), T = g.stride / Math.max(v, 0.05); // (seconds a round)
+    const g = gaitAt(kind, v, G); if (a.py !== undefined && own.low) lower(g, own.low);
+    const going = v > (own.sits ? 0.08 : 0.16), T = g.stride / Math.max(v, 0.05); // (seconds a round)
     const runK = ss(own.sits ? 2 : 3.5, own.sits ? 6 : 8, v), walkK = ss(0.05, 0.5, v) * (1 - runK);
     const flying = !!a.air; st.air += ((flying ? 1 : 0) - st.air) * (1 - Math.exp(-dt * (flying ? 14 : 10)));
     const under = ground(a.x, a.z); // (going over a rise the body goes with the land at once, and settles over its feet from there)

@@ -71,7 +71,7 @@
     "test:falls": "node tools/falls-test.mjs",
     "test:bots": "node tools/bots-test.mjs",
     "test:firstdays": "node tools/route-test.mjs && node tools/first-days-test.mjs && node tools/next-steps-test.mjs",
-    "test:folk": "node tools/folk-test.mjs && node tools/folk-hasty-test.mjs && node tools/ladder-test.mjs && node tools/gifts-test.mjs && node tools/beasts-test.mjs && node tools/givers-test.mjs",
+    "test:folk": "node tools/folk-test.mjs && node tools/folk-hasty-test.mjs && node tools/ladder-test.mjs && node tools/gifts-test.mjs && node tools/beasts-test.mjs && node tools/givers-test.mjs && node tools/folk-places-test.mjs",
     "test:admin": "node tools/admin-test.mjs",
     "test:map": "node tools/map-zoom-test.mjs",
     "test:stream": "node tools/chunk-stream-test.mjs && node tools/warm-test.mjs && node tools/shadow-turns-test.mjs",
@@ -111,7 +111,7 @@
     "test:scenewarm": "node tools/scene-warmer-test.mjs",
     "test:greatmesa": "node tools/great-mesa-test.mjs",
     "test:farfine": "node tools/far-fine-test.mjs",
-    "test:roll": "node tools/roll-test.mjs && node tools/curl-test.mjs",
+    "test:roll": "node tools/roll-test.mjs && node tools/curl-test.mjs && node tools/cool-hills-test.mjs",
     "test:ready": "node tools/ready-first-test.mjs"
   },
   "dependencies": {
