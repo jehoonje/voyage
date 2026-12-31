@@ -18,7 +18,7 @@ export function createLeaView(scene, env, weather, { farland, renderer, ground, 
   function build(camera) {
     const g = new THREE.Group(), sq = new THREE.PlaneGeometry(1, 1), P = parts, one = (m) => { const i = new THREE.InstancedMesh(m.geometry, m.material, 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); return i; };
     sq.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3)); sq.setAttribute('aL', new THREE.Float32BufferAttribute(new Float32Array(16), 4));
-    g.add(new THREE.Mesh(sq, ground()), one(P.firs.made[0]), new THREE.Mesh(P.flowers.mesh.geometry, P.flowers.mesh.material), new THREE.Mesh(P.clouds.mesh.geometry, P.clouds.mesh.material));
+    g.add(new THREE.Mesh(sq, ground()), one({ geometry: P.firs.shapes[1], material: P.firs.material }), new THREE.Mesh(P.flowers.mesh.geometry, P.flowers.mesh.material), new THREE.Mesh(P.clouds.mesh.geometry, P.clouds.mesh.material));
     for (const m of g.children) m.receiveShadow = true;
     const done = () => { P.ready = true; sq.dispose(); }; compileFor(renderer, g, camera, scene, target()).then(done, done); setTimeout(done, 5000);
   }

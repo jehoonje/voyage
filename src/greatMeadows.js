@@ -32,7 +32,7 @@ const OUT = HALF + EDGE + WOB, SEA_OUT = 1000; // (the bay reaches out further)
 export const LEA_FIELDS = MESA_FIELDS.map(({ a }, i) => ({ a, x: Math.sin(a) * LEA_R, z: Math.cos(a) * LEA_R, s: Math.sin(a), c: Math.cos(a), flip: i & 1 ? -1 : 1 }));
 
 /* where everything lies in a field: u outward, v across (m) */
-const BOWL = { u: -330, v: 330, foot: 190, rim: 47, high: 45, deep: 7.5 };
+const BOWL = { u: -330, v: 330, foot: 190, rim: 47, high: 45, deep: 6 };
 const SPOTS = [['fir', -1230, -960, 430], ['daisy', -1240, 930, 400], ['wind', -240, -1010, 350], ['wind', 560, 1560, 330]]; // kind, u, v, how wide
 const GROVES = [[-560, 1540, 125], [420, 420, 105]];
 const SEA = { u: 2280, v: 1480, r: 1090 };
@@ -61,12 +61,12 @@ function ridges(x, z) {
   const wx = x + vnoise(x * 0.0029 - 3, z * 0.0029 + 6) * 120, wz = z + vnoise(x * 0.0029 + 14, z * 0.0029 - 2) * 120;
   const a = Math.max(0, 1 - round(vnoise(wx * 0.0043 - 21, wz * 0.0043 + 17), 0.09) * 1.32), b = Math.max(0, 1 - round(vnoise(wx * 0.0098 + 5, wz * 0.0098 - 9), 0.08) * 1.35), c = vnoise(wx * 0.021 - 8, wz * 0.021 + 3);
   const big = a * a * (1.5 - 0.5 * a); // (steepest halfway up, round over the top)
-  return big * (55 + 14 * vnoise(x * 0.0017 + 4, z * 0.0017 - 7)) + b * b * (7 + 16 * big * (1.25 - big)) + c * (1 + 2.2 * big);
+  return big * (64 + 16 * vnoise(x * 0.0017 + 4, z * 0.0017 - 7)) + b * b * (7 + 16 * big * (1.25 - big)) + c * (1 + 2.2 * big);
 }
 /** the open fields: slow swells, and long low crests, gentle on one side and breaking over on the other */
 function waves(x, z) {
   const p = (x * 0.0142 + z * 0.0061 + vnoise(x * 0.0052 + 2, z * 0.0052) * 2.3), f = p - Math.floor(p), c = sstep(0, 0.74, f) * (1 - sstep(0.78, 1, f));
-  return 6 + vnoise(x * 0.0041 + 2, z * 0.0041 + 9) * 6 + c * 3.4 * (0.55 + 0.45 * vnoise(x * 0.009 - 4, z * 0.009 + 1));
+  return 6 + vnoise(x * 0.0041 + 2, z * 0.0041 + 9) * 8 + c * 5.2 * (0.55 + 0.45 * vnoise(x * 0.009 - 4, z * 0.009 + 1));
 }
 
 export const makeLea = () => ({ k: 0, h: 0, fir: 0, daisy: 0, fold: 0, wind: 0, bowl: 0, wood: 0, lawn: 0, river: 0, shore: 1e9, long: 0 });
@@ -126,7 +126,7 @@ export function greatMeadowAt(x, z, h, out = LM) {
 const TREES = [], TM = makeLea();
 /** the one broad tree in the basin of field n: x, z; y the ground's height there; r: the basin's rim from it (m); tall: how high it stands (m) */
 export function basinTree(n) {
-  if (!TREES[n]) { const [x, z] = facePlace('bowl', n); TREES[n] = { x, z, y: greatMeadowAt(x, z, 0, TM).h, r: BOWL.rim, tall: 11.5 }; }
+  if (!TREES[n]) { const [x, z] = facePlace('bowl', n); TREES[n] = { x, z, y: greatMeadowAt(x, z, 0, TM).h, r: BOWL.rim, tall: 15.5 }; }
   return TREES[n];
 }
 /** 0..1: in one of the meadows, fading out over `fade` m past its edge (the view, the sky) */
@@ -135,15 +135,19 @@ export function leaVista(x, z, fade = 500) {
   const dx = x - f.x, dz = z - f.z, u = dx * f.s + dz * f.c, v = (dx * f.c - dz * f.s) * f.flip, q = Math.sqrt(Math.sqrt((u < 0 ? u * 0.88 : u) ** 4 + v ** 4));
   return Math.max(1 - sstep(HALF, HALF + fade, q), 1 - sstep(SEA.r - 200, SEA.r - 200 + fade, Math.hypot(u - SEA.u, v - SEA.v)));
 }
-const PLACES = { bowl: [BOWL.u, BOWL.v], fold: [-880, -60], wood: [1420, -700], lawn: [1130, -700], river: [riverU(-330) - riverW(-330) - 9, -330], sea: [SEA.u - (SEA.r + 60) * 0.86, SEA.v - (SEA.r + 60) * 0.5], grove: [GROVES[1][0], GROVES[1][1]] };
-/** the middle of a field's place of a kind, as world [x, z] (river: on the bank of its mere; sea: near the shore) */
-export function facePlace(kind, n = 0) { const f = LEA_FIELDS[n], s = PLACES[kind] || SPOTS.find((q) => q[0] === kind).slice(1); return leaPlace(f, s[0], s[1] * f.flip); }
+const PLACES = { bowl: [BOWL.u, BOWL.v], fold: [-880, -60], wood: [1600, -500], lawn: [1600, -500], river: [riverU(-330) - riverW(-330) - 9, -330], sea: [SEA.u - (SEA.r + 60) * 0.86, SEA.v - (SEA.r + 60) * 0.5], grove: [GROVES[1][0], GROVES[1][1]] };
+/** the middle of a field's place of a kind, as world [x, z] (river: on the bank of its mere; sea: near the shore; lawn: before the wood) */
+export function facePlace(kind, n = 0) {
+  const f = LEA_FIELDS[n], s = PLACES[kind] || SPOTS.find((q) => q[0] === kind).slice(1); let [u, v] = s; v *= f.flip;
+  if (kind === 'lawn') { const M = makeLea(); while (u > 800 && greatMeadowAt(...leaPlace(f, u, v), 0, M).wood > 0) u -= 8; u -= 26; } // (out of the wood, onto the lawn before it)
+  return leaPlace(f, u, v);
+}
 
 /* ------------------------------------------------------------------------------------------------ what grows there */
 
 /** 0..1: how golden the grass is, in soft patches some tens of metres wide (the fir hills most, a little in the swells) */
 export function leaGold(x, z, M) {
-  const much = M.fir + M.fold * 0.1 + M.daisy * 0.12;
+  const much = M.fir * 0.55 + M.fold * 0.1 + M.daisy * 0.12;
   if (much < 0.02) return 0;
   const n = vnoise(x * 0.011 + 8, z * 0.017 - 5) * 0.62 + vnoise(x * 0.034 - 2, z * 0.05 + 7) * 0.3 + vnoise(x * 0.11, z * 0.16) * 0.12;
   return much * sstep(-0.42, 0.55, n);
@@ -179,7 +183,7 @@ export function firGroup(i, j) {
   if (groups.size > 6000) groups.clear();
   groups.set(key, g); return g;
 }
-const WM = makeLea(), CLOSE = 0.3; // (of the planting grid's squares in the wood, how many have a tree)
+const WM = makeLea(), CLOSE = 0.24; // (of the planting grid's squares in the wood, how many have a tree)
 /** ...in the wood: at (x, z), the place of square (wi, wj)? */
 const inWood = (x, z, wi, wj) => { const n = hash2(wi * 7 - 3, wj * 13 + 5); return n < CLOSE && greatMeadowAt(x, z, BASE, WM).k > 0.9 && n < CLOSE * WM.wood; };
 /** does a fir stand at (x, z), the place the chunks' planting has for its square (wi, wj)? */
@@ -200,9 +204,9 @@ export const plantAt = (wi, wj) => [(wi + hash2(wi, wj * 5 + 9)) * VG, (wj + has
 export const firSize = (rr) => 0.3 + 0.7 * rr;
 const WOOD_BLOCK = 32, BM = makeLea();
 /** every fir within a square of land, into out: [x, z, its number] each (for the far ones: leaFirs.js) */
-export function firsIn(x0, z0, x1, z1, out = []) { for (const _ of firsBy(x0, z0, x1, z1, out)); return out; }
-/** the same, a strip at a time (yields between) */
-export function* firsBy(x0, z0, x1, z1, out) {
+export function firsIn(x0, z0, x1, z1, out = [], groupsOnly = false) { for (const _ of firsBy(x0, z0, x1, z1, out, groupsOnly)); return out; }
+/** the same, a strip at a time (yields between); groupsOnly: not the woods' */
+export function* firsBy(x0, z0, x1, z1, out, groupsOnly = false) {
   const has = (wi, wj) => hash2(wi * 3 + 1, wj * 7 + 2) <= 0.82; // (the chunks' planting leaves the others empty)
   const put = (wi, wj, x, z) => { if (x >= x0 && x < x1 && z >= z0 && z < z1) out.push([x, z, firSize(hash2(wi + 77, wj - 31))]); };
   for (let cj = Math.floor(z0 / CLUMP) - 1; cj <= Math.floor(z1 / CLUMP) + 1; cj++) {
@@ -216,6 +220,7 @@ export function* firsBy(x0, z0, x1, z1, out) {
     }
     yield;
   }
+  if (groupsOnly) return;
   // the wood: block by block, only where there is any
   for (let bz = Math.floor(z0 / WOOD_BLOCK); bz * WOOD_BLOCK < z1; bz++) {
     for (let bx = Math.floor(x0 / WOOD_BLOCK); bx * WOOD_BLOCK < x1; bx++) {

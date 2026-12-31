@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { AIR } from './airlight.js';
 
-const LOW = -0.02, HIGH = 0.44, W = 2048, H = 256; // (how high the band reaches, as the tangent of the angle over the horizon; the picture's size)
-const ROUND = Math.PI * 2;
+const LOW = -0.02, HIGH = 0.44, W = 1024, H = 160; // (how high the band reaches, as the tangent of the angle over the horizon; the picture's size)
+const ROUND = Math.PI * 2, SOFT = 0.0066; // (radians between the smoothing's thirteen looks)
 
 /** the billows of every cloud, the farthest first: [round the horizon (radians), height (tangent), half-width (radians), how deep in shade 0..1, a number, where its cloud's flat base lies] */
 export function billows(seed = 77) {
@@ -55,14 +55,28 @@ void main(){
   vec4 p = textureLod(uPic, uv, 0.); if (p.a < .01) discard;
   p.rgb /= p.a;
   vec2 q = p.rg * 2. - 1.; vec3 side = normalize(vec3(v.z, 0., -v.x)), n = normalize(side * q.x + vec3(0., 1., 0.) * q.y - v * sqrt(max(.05, 1. - dot(q, q))));
-  float ahead = max(dot(v, uDir), 0.), lit = smoothstep(-.6, .95, dot(n, uDir)) * (1. - .6 * p.b); // (light wanders about inside a cloud: no hard night side)
+  float ahead = max(dot(v, uDir), 0.), lit = smoothstep(-.7, .9, dot(n, uDir)) * (1. - .7 * p.b); // (light wanders about inside a cloud: no hard night side)
   lit = mix(lit, .35 + .3 * lit, ahead * ahead * .7); // (looking toward the sun, one sees them from their shaded side)
-  vec3 c = mix(uCloudShade * (1.02 - .3 * p.b), uCloudLit * 1.22, lit);
+  vec3 c = mix(uCloudShade * (1.1 - .3 * p.b), uCloudLit * 1.2, lit);
   float rim = (1. - smoothstep(.25, .95, p.a)) * pow(ahead, 6.); c += uCloudLit * rim * .7; // (and their edges alight)
   float far = exp(-max(up, 0.) * 16.); c = mix(c, uHorizon * vec3(.96, .98, 1.), .08 + .6 * far); // (the air before them)
-  gl_FragColor = vec4(c, p.a * uK * smoothstep(-.012, .03, up) * mix(.55, 1., uDay));
+  gl_FragColor = vec4(c, p.a * .93 * uK * smoothstep(-.012, .03, up) * mix(.55, 1., uDay));
 }`;
-export const CLOUD_SHADERS = { 'lea-clouds-paint': [PAINT_V, PAINT_F], 'lea-clouds': [V, F] };
+// Heaped billows have the edges of cotton wool; vapour has none. So the picture is smoothed once each way, wide, and its rim then frayed into
+// wisps: thin at the edges, one billow melting into the next, as the sky's own clouds are (cloudSea.js).
+const SOFT_V = 'varying vec2 vU; void main(){ vU = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }';
+const SOFT_F = /* glsl */ `
+uniform sampler2D uFrom, uAirNoise; uniform vec2 uStep; uniform float uFray; varying vec2 vU;
+float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
+void main(){
+  vec4 c = vec4(0.); float w = 0.; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 13.); c += textureLod(uFrom, vU + uStep * float(i), 0.) * k; w += k; } c /= w;
+  if (uFray > .5) {
+    vec2 p = vec2(vU.x * 128., vU.y * 10.); // (whole rounds of the noise: no seam)
+    float n = tn(p) * .5 + tn(p * vec2(2., 2.3) + 5.) * .3 + tn(p * vec2(4., 5.) + 9.) * .2, a = c.a, b = smoothstep(.02 + n * .62, .75 + n * .45, a * (.84 + .3 * n)); c = a > .003 ? c / a * b : vec4(0.);
+  }
+  gl_FragColor = c;
+}`;
+export const CLOUD_SHADERS = { 'lea-clouds-soft': [SOFT_V, SOFT_F], 'lea-clouds-paint': [PAINT_V, PAINT_F], 'lea-clouds': [V, F] };
 
 export function createLeaClouds(scene, S, renderer) {
   const pic = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping });
@@ -80,6 +94,11 @@ export function createLeaClouds(scene, S, renderer) {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uAirNoise: AIR.uAirNoise }, vertexShader: PAINT_V, fragmentShader: PAINT_F, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor })); m.frustumCulled = false;
     const sc = new THREE.Scene(), cam = new THREE.Camera(), was = renderer.getRenderTarget(), col = renderer.getClearColor(new THREE.Color()), al = renderer.getClearAlpha(), auto = renderer.autoClear; sc.add(m);
     renderer.setRenderTarget(pic); renderer.setClearColor(0, 0); renderer.autoClear = true; renderer.clear(); renderer.render(sc, cam);
+    // softened: along it, then up and down it, then back into the picture
+    const two = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, wrapS: THREE.RepeatWrapping }), sm = new THREE.ShaderMaterial({ uniforms: { uFrom: { value: null }, uAirNoise: AIR.uAirNoise, uStep: { value: new THREE.Vector2() }, uFray: { value: 0 } }, vertexShader: SOFT_V, fragmentShader: SOFT_F, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), sm); sheet.frustumCulled = false; sc.remove(m); sc.add(sheet);
+    for (const [from, to, x, y, fray] of [[pic, two, SOFT, 0, 0], [two, pic, 0, SOFT, 1]]) { sm.uniforms.uFrom.value = from.texture; sm.uniforms.uStep.value.set(x / ROUND, y / (HIGH - LOW)); sm.uniforms.uFray.value = fray; renderer.setRenderTarget(to); renderer.render(sc, cam); }
+    two.dispose(); sm.dispose(); sheet.geometry.dispose();
     renderer.setRenderTarget(was); renderer.setClearColor(col, al); renderer.autoClear = auto; g.dispose(); m.material.dispose(); painted = true;
   }
   return {

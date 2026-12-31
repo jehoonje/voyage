@@ -77,7 +77,7 @@ void main(){
   p.xz = mat2(c, -s, s, c) * p.xz;
   float d = length(aOff.xz - uPlayer.xz);
   float size = abs(aOff.w), blades = aOff.w < 0. ? uBlades : 0.; // (blades: how far the meadow's single blades reach, m)
-  float shortG = aCol.g < 0. && aCol.r > 0. ? 1. : 0.; // (the great meadows' close sward: too low for painted cards; past the single blades the ground's own nap is it: leaGround.js)
+  float shortG = aCol.g < 0. ? 1. : 0.; // (the great meadows: painted cards stand up, and their grass lies laid over by the wind; past the single blades the ground's own nap is it: leaGround.js)
   float sc = size * (blades > 0. ? 1. : 1. - smoothstep(uRadius * .72, uRadius, d)) * (uInner > 0. && uNearW <= 0. ? smoothstep(uInner * .6, uInner, d) : 1.); // uInner: left to 3D models up close
   // the far field's tufts (nearAndFar) are some of the near field's own, at the same places, and just as wide: a tuft
   // keeps its width, height and turn at any distance. Only out at the far edge, where they are already fading in
@@ -118,14 +118,12 @@ void main(){
   float hh = h * h;
   float wave = sin(uTime * 1.7 + wp.x * .18 + wp.z * .11) * .6 + sin(uTime * 2.9 + wp.x * .5 - wp.z * .3) * .25;
   float gust = gustAt(aOff.xz, uTime); // (the same gusts that bow the single blades)
-  float wv = aCol.r < 0. ? leaWave(aOff.xz, uTime) : 0.;
-  vec2 bend = vec2(.8, .6) * (wave * .18 + gust * (aCol.r < 0. ? .2 : .38) + (aCol.r < 0. ? .15 + .32 * wv : 0.)) * hh * sc * uStiff;
+  vec2 bend = vec2(.8, .6) * (wave * .18 + gust * .38) * hh * sc * uStiff;
   vec2 away = aOff.xz - uPlayer.xz; float ad = length(away);
   bend += (ad > .001 ? away / ad : vec2(0.)) * (1. - smoothstep(.3, max(1.6, uPart * 1.7), ad)) * .75 * hh * sc;
   wp.xz += bend;
-  wp.y -= aCol.r < 0. ? min(dot(bend, bend) * .5, .45 * h * sc) : dot(bend, bend) * .5;
+  wp.y -= dot(bend, bend) * .5;
   vCol = abs(aCol) * (1. + .15 * gust * hh);
-  if (aCol.r < 0.) vCol *= mix(vec3(1.4, 1.66, 1.25), vec3(.95, 1.16, .88), tilt) * (.68 + .56 * wv); // (the tall grass of the great meadows: light on a wave's back, dark between: meadowBlades.js)
   vWorld = wp;
   vec4 mvPosition = viewMatrix * vec4(wp, 1.);
   gl_Position = projectionMatrix * mvPosition;
@@ -434,7 +432,7 @@ export function createGrass(scene) {
       if (b === 'sea') return 0; // open sea shallows stay clear
       const shore = sstep(-0.6, 0.2, s.h) * (1 - sstep(1.2, 2.2, s.h)); // band around the water's edge
       // reeds belong to rivers and lakes; sandy sea beaches only get the odd clump
-      if (r >= shore * (b === 'beach' ? 0.015 : 0.75)) return 0;
+      if (r >= shore * (b === 'beach' ? 0.015 : s.lea > 0 || s.wind > 0 ? 0.75 * sstep(0.35, 0.6, vnoise(x * 0.03 + 5, z * 0.03) + 0.1) * (1 - sstep(0.25, 0.6, s.h)) : 0.75)) return 0; // (the great meadows' stream: a clump here and there at the very edge, its banks the meadow's own)
       const wa = winterAt(x, z); // in winter, dry and pale
       out[0] = 0.95 + wa * 0.2; out[1] = 0.95; out[2] = 0.9 - wa * 0.25;
       // a sea beach's odd clump is dune grass in the sun and salt, pale grey-green and straw, not a riverbank's dark

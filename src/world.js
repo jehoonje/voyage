@@ -407,7 +407,7 @@ const C = {
   ash: [0.07, 0.066, 0.071], lavaRock: [0.135, 0.118, 0.117], cinder: [0.3, 0.105, 0.07], deadMud: [0.36, 0.25, 0.195], crust: [0.5, 0.43, 0.39], lava: [1.9, 0.42, 0.06],
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
-  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], leaFir: [0.53, 0.58, 0.25], leaGold: [0.78, 0.66, 0.3], leaDaisy: [0.4, 0.515, 0.225], leaFold: [0.36, 0.5, 0.215], leaLawn: [0.4, 0.55, 0.19], leaFloor: [0.21, 0.3, 0.13], daisyWhite: [0.93, 0.93, 0.88], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
+  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], leaFir: [0.45, 0.555, 0.235], leaGold: [0.78, 0.66, 0.3], leaDaisy: [0.4, 0.515, 0.225], leaFold: [0.36, 0.5, 0.215], leaLawn: [0.4, 0.55, 0.19], leaFloor: [0.21, 0.3, 0.13], daisyWhite: [0.93, 0.93, 0.88], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
 };
 
 /** how sun-dried the open meadow is here (0..1): straw-coloured patches some tens of metres wide, ragged at the edges,

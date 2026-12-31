@@ -1,9 +1,9 @@
-// The great meadows past the mesas (greatMeadows.js): four stretches of open grass hills 40 to 45 km out, each with its firs, daisies, folded
-// hills and wind-blown plain; soft to walk everywhere, dry, one land (no line between its faces), and not a metre of ground nearer in changed.
+// The great meadows past the mesas (greatMeadows.js): four stretches of steep grass ridges 40 to 45 km out, long grass over nearly all of them,
+// each with a lone tree in its bowl, a stream and its mere, a wood with lawns round it, and a bay; one land, and not a metre of ground nearer in changed.
 import fs from 'fs';
 import { sample, biome, groundColor, autumnAt } from '../src/world.js';
 import { MESA_FIELDS } from '../src/greatMesas.js';
-import { LEA_FIELDS, LEA_FROM, FACES, facePlace, leaPlace, greatMeadowAt, makeLea, leaVista, leaDaisy, firsIn, firAt, plantAt, firSize } from '../src/greatMeadows.js';
+import { LEA_FIELDS, LEA_FROM, facePlace, leaPlace, basinTree, greatMeadowAt, makeLea, leaVista, leaDaisy, firsIn, firAt, plantAt, firSize } from '../src/greatMeadows.js';
 import '../src/walks.js';
 let failed = 0;
 const ok = (name, cond, extra = '') => { if (!cond) failed++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${extra ? '  ' + extra : ''}`); };
@@ -17,19 +17,46 @@ for (let r = 0; r < LEA_FROM; r += 400) for (let a = 0; a < 6.28; a += 0.02) if 
 for (let r = LEA_FROM - 60; r < LEA_FROM; r += 20) for (let a = 0; a < 6.28; a += 0.001) if (sample(Math.sin(a) * r, Math.cos(a) * r).lea > 0) inside++;
 ok('the land within 40 km is as it was', inside === 0, `${inside} places`);
 
-let n = 0, wet = 0, notMeadow = 0, steep = 0, very = 0, autumn = 0, top = 0, jump = 0, colour = 0; const share = Object.fromEntries(FACES.map((k) => [k, 0])), c = [0, 0, 0], d = [0, 0, 0];
-for (const f of LEA_FIELDS) for (let u = -2100; u <= 2100; u += 42) for (let v = -2100; v <= 2100; v += 42) {
-  const [x, z] = leaPlace(f, u, v), s = sample(x, z); if (s.lea < 0.97) continue;
-  n++; if (s.h < 1) wet++; if (biome(s) !== 'meadow') notMeadow++; if (autumnAt(x, z) > 0) autumn++; top = Math.max(top, s.h);
-  const hx = sample(x + 2, z).h, hz = sample(x, z + 2).h, g = Math.hypot(hx - s.h, hz - s.h) / 2; if (g > 0.7) steep++; if (g > 1.05) very++; jump = Math.max(jump, Math.abs(hx - s.h));
-  for (const k of FACES) if (s[k] > 0.6) share[k]++;
-  groundColor(s, x, z, c, 1); const t = sample(x + 4, z); groundColor(t, x + 4, z, d, 1); colour = Math.max(colour, Math.abs(c[0] - d[0]), Math.abs(c[1] - d[1]), Math.abs(c[2] - d[2]));
+const c = [0, 0, 0], d = [0, 0, 0];
+let n = 0, wet = 0, odd = 0, autumn = 0, top = 0, jump = 0, colour = 0, flat = 0, slopes = 0, sheer = 0, dry = 0, long = 0, wood = 0, lawn = 0, sea = 0, river = 0;
+for (const f of LEA_FIELDS) for (let u = -2050; u <= 2050; u += 41) for (let v = -2050; v <= 2050; v += 41) {
+  const [x, z] = leaPlace(f, u, v), s = sample(x, z), h = s.h; greatMeadowAt(x, z, 0, M); if (M.k < 0.99) continue;
+  n++; if (autumnAt(x, z) > 0) autumn++; top = Math.max(top, h);
+  if (h < 0) { wet++; const b = biome(s); if (b === 'sea') sea++; else if (b === 'river') river++; continue; }
+  if (s.lea < 0.97) continue; // (the sand by the water)
+  dry++; if (biome(s) !== 'meadow') odd++; if (s.wind > 0.6) long++; if (s.wood > 0.5) wood++; if (s.lawn > 0.6) lawn++; const lw = s.wood > 0.02 || s.lawn > 0.02;
+  groundColor(s, x, z, c, 1);
+  const hx = sample(x + 2, z).h, hz = sample(x, z + 2).h, g = Math.hypot(hx - h, hz - h) / 2; if (g < 0.1 && !lw) flat++; if (g > 0.25) slopes++; if (g > 1.4) sheer++; jump = Math.max(jump, Math.abs(hx - h));
+  const t = sample(x + 4, z); if (t.lea < 0.97) continue; groundColor(t, x + 4, z, d, 1); colour = Math.max(colour, Math.abs(c[0] - d[0]), Math.abs(c[1] - d[1]), Math.abs(c[2] - d[2]));
 }
-ok('all of it dry grassland, no autumn walk across it', wet === 0 && notMeadow === 0 && autumn === 0, `${n} places looked at: ${wet} wet, ${notMeadow} of another kind, ${autumn} in autumn`);
-ok('soft hills: nowhere too steep to walk up', very === 0 && steep / n < 0.02, `steeper than 0.7: ${((100 * steep) / n).toFixed(2)} %, the highest ground ${top.toFixed(0)} m`);
-ok('one land: neither its ground nor its colour jumps', jump < 2.2 && colour < 0.2, `at most ${jump.toFixed(2)} m in 2 m, ${colour.toFixed(3)} of colour in 4 m`);
-ok('each face has its share, and open swells between', FACES.every((k) => share[k] / n > 0.04 && share[k] / n < 0.3), FACES.map((k) => `${k} ${((100 * share[k]) / n).toFixed(0)} %`).join(', '));
-for (const k of FACES) { let good = 0; for (let i = 0; i < 4; i++) { const [x, z] = facePlace(k, i); if (sample(x, z)[k] > 0.95) good++; } ok(`the middle of every ${k} face is that face`, good === 4); }
+const pc = (q) => Math.round((100 * q) / n);
+ok('all of its dry land is grassland, no autumn walk across it', odd === 0 && autumn === 0, `${n} places looked at: ${odd} of another kind, ${autumn} in autumn`);
+ok('ridges and slopes, little of it flat', flat / dry < 0.18 && slopes / dry > 0.42 && top > 110, `open and flat ${((100 * flat) / dry).toFixed(0)} %, sloping ${((100 * slopes) / dry).toFixed(0)} %, the highest ground ${top.toFixed(0)} m`);
+ok('steep, but hardly anywhere too steep to walk up', sheer / dry < 0.012, `${((100 * sheer) / dry).toFixed(2)} %`);
+ok('one land: neither its ground nor its colour jumps', jump < 5 && colour < 0.2, `at most ${jump.toFixed(2)} m in 2 m, ${colour.toFixed(3)} of colour in 4 m`);
+ok('most of it long grass; a wood and its lawns, a stream and a bay', long / n > 0.5 && pc(wood) >= 5 && pc(lawn) >= 8 && river > 0 && sea > 0, `long grass ${pc(long)} %, wood ${pc(wood)} %, lawn ${pc(lawn)} %, stream ${((100 * river) / n).toFixed(1)} %, bay ${((100 * sea) / n).toFixed(1)} %`);
+for (const [k, is] of Object.entries({ fir: (s) => s.fir > 0.9, daisy: (s) => s.daisy > 0.9, wind: (s) => s.wind > 0.9, fold: (s) => s.wind > 0.5, wood: (s) => s.wood > 0.9 && s.h > 2, lawn: (s) => s.lawn > 0.9 && s.wood < 0.1, river: (s, x, z) => riverNear(x, z), sea: (s, x, z) => seaNear(x, z) })) {
+  let good = 0; for (let i = 0; i < 4; i++) { const [x, z] = facePlace(k, i); if (is(sample(x, z), x, z)) good++; } ok(`the place told for its ${k} is one`, good === 4, `${good} of 4`);
+}
+function near(x, z, r, is) { for (let a = 0; a < 6.28; a += 0.3) for (let q = 0; q <= r; q += r / 6) { const s = sample(x + Math.sin(a) * q, z + Math.cos(a) * q); if (is(s)) return true; } return false; }
+function riverNear(x, z) { return near(x, z, 90, (s) => s.h < -0.5 && biome(s) === 'river'); }
+function seaNear(x, z) { return near(x, z, 500, (s) => s.h < -0.5 && biome(s) === 'sea'); }
+// the lone tree: on open ground in its bowl, a rim all round it higher than its foot
+for (let i = 0; i < 4; i++) {
+  const b = basinTree(i); let rim = 1e9, foot = -1e9; for (let a = 0; a < 6.28; a += 0.2) { rim = Math.min(rim, sample(b.x + Math.sin(a) * b.r, b.z + Math.cos(a) * b.r).h); foot = Math.max(foot, sample(b.x + Math.sin(a) * 190, b.z + Math.cos(a) * 190).h); }
+  ok(`field ${i}: its lone tree stands in a bowl on a hill's top`, Math.abs(sample(b.x, b.z).h - b.y) < 0.02 && rim > b.y + 3 && foot < b.y - 8, `the rim ${(rim - b.y).toFixed(1)} m over its foot, the hill's foot ${(b.y - foot).toFixed(0)} m under it`);
+}
+// and one can walk to all of it: no place shut in by what is too steep to climb, or by the water
+{ let shut = []; const S = 20, R = 105;
+  LEA_FIELDS.forEach((f, i) => {
+    const H = new Float32Array((2 * R + 1) ** 2), seen = new Uint8Array(H.length), at = (a, b) => (a + R) * (2 * R + 1) + b + R, q = [];
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) H[at(a, b)] = sample(...leaPlace(f, a * S, b * S)).h;
+    seen[at(-R, 0)] = 1; q.push([-R, 0]); // (from the mesas' side)
+    while (q.length) { const [a, b] = q.pop(); for (const [p, r] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = a + p, v = b + r; if (Math.abs(u) > R || Math.abs(v) > R || seen[at(u, v)] || H[at(u, v)] < -0.6 || H[at(u, v)] - H[at(a, b)] > S * 1.25) continue; seen[at(u, v)] = 1; q.push([u, v]); } }
+    let land = 0, got = 0; for (let k = 0; k < H.length; k++) if (H[k] > 0.2) { land++; got += seen[k]; } if (got / land < 0.75) shut.push(`${i}: ${((100 * got) / land).toFixed(0)} %`);
+    for (const k of ['bowl', 'fir', 'daisy', 'wind', 'fold', 'wood', 'lawn', 'river']) { const [x, z] = facePlace(k, i), dx = x - f.x, dz = z - f.z, u = Math.round((dx * f.s + dz * f.c) / S), v = Math.round((dx * f.c - dz * f.s) / S); if (![-1, 0, 1].some((p) => [-1, 0, 1].some((r) => seen[at(u + p, v + r)]))) shut.push(`${i} ${k}`); }
+  });
+  ok('one can walk to every place told of, and to nearly all the land this side of the stream', shut.length === 0, shut.join(', ')); }
 
 // the firs: in groups, where the chunks plant and where the far ones stand the very same
 { let bad = 0, all = 0; for (let i = 0; i < 4; i++) { const [x, z] = facePlace('fir', i), l = firsIn(x - 400, z - 400, x + 400, z + 400); all += l.length; for (const q of l) { const wi = Math.floor(q[0] / 4), wj = Math.floor(q[1] / 4); let hit = false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const p = plantAt(wi + a, wj + b); if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6 && firAt(...p)) hit = true; } if (!hit || q[2] < 0.29) bad++; } }

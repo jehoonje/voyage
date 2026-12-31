@@ -12,9 +12,10 @@ const NEXT = 2.6; // s: from one picture to the next (the sun goes on a degree o
 const LM = makeLea();
 /** the ground's height, the quick way where it is all meadow */
 export const layAt = (x, z) => { const M = greatMeadowAt(x, z, 0, LM); return M.k >= 1 ? M.h : land(x, z).h; };
+const CANOPY = 11; // m: a wood's trees, as one tall cover
 
 export function createLeaLight() {
-  const H = new Float32Array(N * N), T = new Float32Array(N * N), at = new Int32Array(N * N).fill(1 << 30); // (heights; the firs' tops over them; which cell of the world each holds)
+  const H = new Float32Array(N * N), T = new Float32Array(N * N), W = new Float32Array(N * N), at = new Int32Array(N * N).fill(1 << 30); // (heights; the firs' tops over them; which cell of the world each holds)
   const L = AIR.uLeaL.value, tex = AIR.uLeaMap.value, px = tex.image.data, next = new Uint8Array(N * N * 2);
   L.x = 1 / SPAN;
   let row = 0, holes = N * N, firAt = '', ci = 1e9, cj = 1e9, k = 0, strip = -1, sun = [0, 1, 0], since = 0, shown = 0, on = false;
@@ -26,15 +27,15 @@ export function createLeaLight() {
       const j = j0 + row; row = (row + 1) % N;
       for (let i = i0; i < i0 + N; i++) {
         const q = idx(i, j), key = (i * 7919 + j) | 0; if (at[q] === key) continue;
-        at[q] = key; T[q] = 0; holes--; H[q] = layAt((i + 0.5) * CELL, (j + 0.5) * CELL);
+        at[q] = key; T[q] = 0; holes--; H[q] = layAt((i + 0.5) * CELL, (j + 0.5) * CELL); W[q] = LM.wood > 0.5 ? CANOPY : 0;
       }
       if (performance.now() - t0 > ms) break;
     }
   }
   function count() { let n = 0; const i0 = ci - N / 2, j0 = cj - N / 2; for (let j = j0; j < j0 + N; j++) for (let i = i0; i < i0 + N; i++) if (at[idx(i, j)] !== ((i * 7919 + j) | 0)) n++; return n; }
   function plantFirs() { // (a group of them stands as one tall lump)
-    T.fill(0); const x0 = (ci - N / 2) * CELL, z0 = (cj - N / 2) * CELL;
-    for (const [x, z, s] of firsIn(x0, z0, x0 + SPAN, z0 + SPAN)) { const q = idx(Math.floor(x / CELL), Math.floor(z / CELL)); T[q] = Math.max(T[q], 10 + 7 * s); }
+    T.set(W); const x0 = (ci - N / 2) * CELL, z0 = (cj - N / 2) * CELL;
+    for (const [x, z, s] of firsIn(x0, z0, x0 + SPAN, z0 + SPAN, [], true)) { const q = idx(Math.floor(x / CELL), Math.floor(z / CELL)); T[q] = Math.max(T[q], 10 + 7 * s); }
   }
   /** how much sun reaches the cells of row j, past the hills and past the firs */
   function shine(j0) {

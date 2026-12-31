@@ -93,7 +93,12 @@ vec3 heatF(float h){ vec3 c = mix(vec3(.02, .014, .015), vec3(.3, .024, .004), s
 void main(){
   if (vW.x > uInner.x && vW.x < uInner.z && vW.z > uInner.y && vW.z < uInner.w) discard; // the finer sheet is there
   ivec2 ch = ivec2(floor(vW.xz / ${CHUNK}.));
-  if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(vW.xz - cameraPosition.xz), vec2(${CHUNK * 7}.)))) discard; // the ground itself is
+  if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(vW.xz - cameraPosition.xz), vec2(${CHUNK * 7}.)))) { // the ground itself is
+    // (the great meadows' steep hills: coarser than the ground, this lies some metres off it there, and between the two one saw through to the sky. So it reaches a little way in under the ground's edge)
+    if (vL.a < .05 || vL.a > .09) discard;
+    vec2 e = (step(.5, fract(vW.xz / ${CHUNK}.)) * 2. - 1.) * 4.;
+    if (min(min(texelFetch(tReady, ivec2(floor((vW.xz + vec2(e.x, 0.)) / ${CHUNK}.)) & 15, 0).r, texelFetch(tReady, ivec2(floor((vW.xz + vec2(0., e.y)) / ${CHUNK}.)) & 15, 0).r), texelFetch(tReady, ivec2(floor((vW.xz + e) / ${CHUNK}.)) & 15, 0).r) > .5) discard;
+  }
   vec3 v = vW - cameraPosition; float d = length(v); v /= d;
   vec3 n = normalize(vN), col;
   float sea = smoothstep(.75, .95, vL.a) * (1. - smoothstep(.3, 1.4, vW.y)), wood = (1. - smoothstep(.2, .3, abs(vL.a - .5))) * (1. - sea);
@@ -116,7 +121,7 @@ void main(){
   // the great mesas past the burning ring (greatMesas.js; only there is desert rock this high): their walls not grey but
   // in thick red, orange and buff beds a few metres deep, streaked dark with desert varnish down from the ledges, as the
   // near ground has them (terrainMaterial.js), so a mesa a few hundred metres off is the same red wall close to
-  float gmW = smoothstep(34800., 35600., length(vW.xz)) * smoothstep(42., 70., vW.y) * (1. - fire);
+  float gmW = smoothstep(34800., 35600., length(vW.xz)) * smoothstep(42., 70., vW.y) * (1. - fire) * (1. - lea);
   vec3 rockG = mix(vec3(.45, .43, .39), g, .35) * (.8 + .25 * m + .18 * sin(vW.y * .9 + a * 4.) * fine);
   if (gmW > 0.) {
     float bedY = vW.y / 7.5 + tn(vW.xz * .012) * .7, bedN = fract(sin(floor(bedY) * 12.9898 + 3.1) * 43758.5453);
@@ -143,8 +148,15 @@ void main(){
   if (lea > .01) nl = max(dot(normalize(n + uLDir * .32 * lea), uLDir), 0.);
   if (lea > .01) { // the nap of the sward, the waves in its tall grass, and the hills' long shadows, as the near ground has them (leaGround.js, leaLight.js)
     g *= 1. + lea * ((leaN(vW.xz * .5) - .5) * .2 * (1. - smoothstep(150., 420., d)) + (leaN(vW.xz * .19) - .5) * .14 * fine);
-    if (vHot > .01) g *= mix(1., .64 + .58 * leaWave(vW.xz, uTime), lea * vHot * (1. - .5 * smoothstep(300., 900., d)));
-    if (vHot < -.01) { float q = leaN(vW.xz * 1.3) * .62 + leaN(vW.xz * .47 + 9.) * .38; g = mix(g, vec3(.86, .87, .82), lea * min(-vHot, 1.) * smoothstep(.56, .74, q) * (.75 - .35 * smoothstep(200., 700., d))); } // (daisies: white flecks, a whole hillside of them)
+    if (vHot > .01) { // (combed by the wind as the near ground's is: leaGround.js)
+      vec2 D, f = leaLay(vW.xz, D); D += n.xz / max(n.y, .3) * .5; D /= max(length(D), .35);
+      float fx = fwidth(f.x), fy = fwidth(f.y), w = leaWave(f, uTime), s0 = leaN(vec2(f.x * .026, f.y * .3)) - .5, s1 = leaN(vec2(f.x * .09 + s0 * .6, f.y * 1.1 + 7.)) - .5;
+      s0 *= 1. - smoothstep(.4, 1.1, max(fy * .3, fx * .026)); s1 *= 1. - smoothstep(.4, 1.1, max(fy * 1.1, fx * .09));
+      float s2 = (leaN(vec2(f.x * .32 + s1 * .5, f.y * 3.9)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 3.9, fx * .32))), tuft = (leaN(vec2(f.x * .3 + s2, f.y * 2.2)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 2.2, fx * .3)));
+      vec3 T = normalize(vec3(D.x, .28 - dot(n.xz, D) / max(n.y, .3) + s0 * .8 + s1 * 1.1 + s2 * .7 - .3 * w, D.y));
+      g *= mix(vec3(1.), LEA_FAR * (.62 + .5 * w) * (.8 + .5 * leaSheen(T, uLDir, -v)) * (1. + s0 * .3 + s1 * .36 + s2 * .5 + tuft * .5), lea * vHot);
+    }
+    if (vHot < -.01) { float q = leaN(vW.xz * 2.7) * .66 + leaN(vW.xz * 1.1 + 9.) * .34, w = smoothstep(.12, .5, max(length(fwidth(vW.xz)), d * .0015)); g = mix(g, vec3(.86, .87, .82), lea * min(-vHot, 1.) * mix(smoothstep(.56, .74, q), .2 + .1 * leaN(vW.xz * .06), w) * (.75 - .35 * smoothstep(200., 700., d))); } // (daisies: white flecks, a whole hillside of them)
     if (uLeaL.w > .001) { vec4 L = textureLod(uLeaMap, vW.xz * uLeaL.x, 0.); shade *= 1. - uLeaL.w * lea * (1. - mix(L.r, L.g, uLeaL.y) * mix(L.b, L.a, uLeaL.y)) * (1. - smoothstep(820., 980., d)); }
   }
   // lit as the near ground's own material is (sky.js light.hemi…, sunLin: the sky's light by which way it faces, and the
@@ -231,7 +243,7 @@ export function* tileOf(sheet, ti, tj, fine = false) {
           if (step < 64 && s.fire > 0.5) hot[k / 4] = s.flow > s.lava - 6 ? -40 : s.lava; else LAVA_LOOK.wide = step * 0.72; LAVA_LOOK.rivers = true; groundColor(s, x, z, c, step); LAVA_LOOK.wide = 0; LAVA_LOOK.rivers = false; // (a stream of lava narrower than a step of the sheet still shows: as a glow)
           const tone = wd && b === 'forest' && wd !== CHERRY ? woodTone(x, z) : null; // (which wood: firs, birches or broadleaf)
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 * (tone ? tone[q] : 1) : c[q] * 0.92;
-          if (s.lea > 0.5) { hot[k / 4] = s.wind - leaDaisy(x, z, s); for (let q = 0; q < 3; q++) land[k + q] = c[q] * LEA_FAR[q]; }
+          if (s.lea > 0.5) { const ds = leaDaisy(x, z, s); hot[k / 4] = ds > 0.12 ? -ds : s.wind; for (let q = 0; q < 3; q++) land[k + q] = c[q] * LEA_FAR[q]; }
           else if (hot[k / 4] === -40 && x * x + z * z > 1.444e9) hot[k / 4] = 0; // (out there it says wind and daisies, not how far the lava is)
           land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : s.lea > 0.5 ? 0.07 : 0; // (.07: the great meadows; .2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }

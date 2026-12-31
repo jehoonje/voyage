@@ -15,6 +15,7 @@ import { DEW_HEAD } from './dew.js';
 import { windTime } from './wind.js';
 import { groundVersion, changedSince } from './homeGround.js';
 import { LOOP, stale } from './curl/loop.js';
+import { LEA_FIELDS } from './greatMeadows.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
 /** the little one that goes along (pets/): where it stands (x, z), and how far the grass gives way to it (0: there is none) */
@@ -23,7 +24,10 @@ export const PET_AT = { value: new THREE.Vector4() };
 const PET_GLSL = /* glsl */ `
 uniform vec4 uPet;
 float petLow(vec2 at){ vec2 q = at - uPet.xy, e = normalize(cameraPosition.xz - uPet.xy + 1e-4); float l = dot(q, e); l *= l > 0. ? .4 : 1.; return 1. - uPet.z * .8 * (1. - smoothstep(.3, 1., length(vec2(l, dot(q, vec2(-e.y, e.x)))))); }`;
+const leaO = LEA_FIELDS.map((f, i) => `#define LEA_O${i} vec2(${f.x.toFixed(1)}, ${f.z.toFixed(1)})`).join('\n');
 export const GUST_GLSL = /* glsl */ `
+${leaO}
+#define LEA_FAR vec3(.86, .82, .95)
 const vec2 WIND = vec2(.8, .6);
 float gustH(vec2 i){ i = mod(i, 289.); return fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); }
 float gustN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -33,13 +37,27 @@ float gustAt(vec2 p, float t){
   float a = dot(p, WIND), b = dot(p, vec2(-WIND.y, WIND.x));
   return smoothstep(.36, .92, gustN(vec2((a - t * 5.) * .048, b * .027)) * .7 + gustN(vec2((a - t * 6.5) * .17 + 31., b * .1)) * .42);
 }
-/** the long waves the wind drives over tall fine grass (the great meadows' plain of it, greatMeadows.js), 0 in a trough .. 1 on a crest:
- *  the blades bow by it, and the ground far beyond them, where no blade is drawn, is light and dark by it (leaGround.js, farland.js) */
-float leaWave(vec2 p, float t){
-  float a = dot(p, WIND), b = dot(p, vec2(-WIND.y, WIND.x));
-  float w = gustN(vec2((a - t * 7.5) * .052, b * .0135 + a * .004)) * .62 + gustN(vec2((a - t * 9.) * .13 + 31., b * .034)) * .3 + gustN(vec2((a - t * 10.) * .34 + 7., b * .1)) * .14;
+/** the great meadows' long grass (greatMeadows.js): which way the wind has laid it at p (D), and p told as metres along the wind's own bending
+ *  lines (x) and across them (y). Every field has a wind of its own, and in each it turns and swirls over the land, so the grass lies combed
+ *  in long curves. (Told from the field's own middle, so the numbers stay small: LEA_FIELDS.) */
+vec2 leaLay(vec2 p, out vec2 D){
+  vec2 W, O;
+  if (p.x > 0.) { if (p.y > 0.) { W = vec2(.8, .6); O = LEA_O0; } else { W = vec2(-.42, .907); O = LEA_O1; } }
+  else if (p.y < 0.) { W = vec2(.94, -.341); O = LEA_O2; } else { W = vec2(-.7, -.714); O = LEA_O3; }
+  vec2 q = p - O, X = vec2(-W.y, W.x);
+  vec4 a = vec4(dot(q, vec2(.0098, .0061)) + 1.3, dot(q, vec2(-.0084, .0146)) + 4.1, dot(q, vec2(.0262, -.0149)) + .4, dot(q, vec2(.031, .0605)) + 2.2), s = sin(a), c = cos(a) * vec4(50., 27., 12., 5.2);
+  // (across them first: a height whose level lines the grass lies along, so whatever is drawn stretched in these numbers follows D exactly)
+  vec2 g = X + vec2(.0098, .0061) * c.x + vec2(-.0084, .0146) * c.y + vec2(.0262, -.0149) * c.z + vec2(.031, .0605) * c.w; D = vec2(g.y, -g.x);
+  return vec2(dot(q, W) + sin(dot(q, vec2(.007, -.011)) + 2.) * 22., dot(q, X) + dot(s, vec4(50., 27., 12., 5.2)));
+}
+/** the waves the wind drives over it, 0 in a trough .. 1 on a crest, f: leaLay's: the blades bow by it, and the ground far beyond them,
+ *  where no blade is drawn, is light and dark by it (leaGround.js, farland.js) */
+float leaWave(vec2 f, float t){
+  float w = gustN(vec2((f.x - t * 7.5) * .05, f.y * .016)) * .6 + gustN(vec2((f.x - t * 9.) * .13 + 31., f.y * .038)) * .32 + gustN(vec2((f.x - t * 10.) * .34 + 7., f.y * .1)) * .14;
   return smoothstep(.3, .78, w);
 }
+/** the light running along grass that lies over T, as along combed hair: 0..1 */
+float leaSheen(vec3 T, vec3 L, vec3 V){ float t = dot(T, normalize(L + V)); return pow(max(0., 1. - t * t), 14.); }
 ${PET_GLSL}
 `;
 
@@ -79,16 +97,18 @@ void main(){
   float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
   vec2 b = f * (aF.z * (.7 + .6 * r2) + steep * .5) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
   float wave = 0.;
-  if (tall > .5) { // young barley: every blade laid over the one way, further as a wave goes over
-    wave = leaWave(root.xz, uTime);
-    b = f * aF.z * .34 + WIND * (.62 + .95 * wave + .22 * r1) + vec2(-WIND.y, WIND.x) * (shake * .8 + (r2 - .5) * .3) + WIND * shake * .5;
+  vec2 LD = WIND;
+  if (tall > .5) { // the great meadows': every blade laid over the way the wind goes there, and down the hill, further as a wave goes over
+    vec2 lf = leaLay(root.xz, LD); LD -= aSlope * .8; LD /= max(length(LD), .35);
+    wave = leaWave(lf, uTime);
+    b = f * aF.z * .3 + LD * (.85 + .8 * wave + .3 * r1) + vec2(-LD.y, LD.x) * (shake * .7 + (r2 - .5) * .34) + LD * shake * .5;
   }
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
   b = b * (1. - push * .6) + (ad > .001 ? away / ad : vec2(0.)) * push * 1.35;
   if (uPart > 0.) len *= .12 + .88 * smoothstep(uPart * .5, uPart, ad); // pressed flat under the ride
   if (uPet.z > 0.) len *= petLow(root.xz);
-  float m = max(length(b), .04); vec2 dir = b / m; m = min(m, 1.75);
+  float m = max(length(b), .04); vec2 dir = b / m; m = min(m, 1.8);
   // an even curve: .25 of the bend at the root, all of it at the tip (the way along it, summed up)
   float th = m * (.25 + .75 * t), k = len / (.75 * m);
   vec2 way = vec2(cos(.25 * m) - cos(th), sin(th) - sin(.25 * m)) * k, tipAt = vec2(cos(.25 * m) - cos(m), sin(m) - sin(.25 * m)) * k;
@@ -110,7 +130,7 @@ void main(){
   col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old) * (1. - .8 * fine)); // (autumn's: some rust, some bleached)
   col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
   vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
-  if (tall > .5) vCol *= (.68 + .56 * wave) * (.8 + .3 * t); // (and so a whole wave of it does: light and dark run over the field)
+  if (tall > .5) vCol *= (.6 + .55 * wave) * (.74 + .36 * t); // (and so a whole wave of it does: light and dark run over the field)
   float up = min(1., t * 1.15), nl = dot(n, uSunWay);
   vec3 hv = normalize(uSunWay + toEye);
   vLit = vec3(.65 + .5 * up,                                             // the sky's light on it

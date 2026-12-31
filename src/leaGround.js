@@ -1,7 +1,7 @@
 // The ground of the great meadows (greatMeadows.js) as the squares near you wear it, in the place of the common ground's own
 // (terrainMaterial.js): one close sward, soft as velvet. Grass over grass over grass: clumps, tufts and blades, each size left out where
-// it would be finer than a pixel; the shallow ruts of an old field; the waves the wind drives over the tall grass (the same the blades
-// bow to: meadowBlades.js leaWave); and out past where the daisies stand one by one (leaFlowers.js) their heads, as specks, down to
+// it would be finer than a pixel; where it stands long it is laid over and combed by the wind, in strands
+// (which way: meadowBlades.js leaLay), light running along them, and waves over all (the same the blades bow to: leaWave); and out past where the daisies stand one by one (leaFlowers.js) their heads, as specks, down to
 // where they are only a paler hillside.
 import { GUST_GLSL } from './meadowBlades.js';
 
@@ -23,7 +23,8 @@ float specks(vec2 at, float n, float size, float px, float low, float cell, vec2
 }`;
 
 export const LEA_HEAD = /* glsl */ `
-varying vec4 vL;
+varying vec4 vL; uniform sampler2D uAirNoise;
+float leaN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; } // (farland.js has the very same: the strands run on from the one into the other)
 ${GUST_GLSL.replace(/uniform vec4 uPet;[\s\S]*$/, '')}
 ${SPECKS_GLSL}
 `;
@@ -34,23 +35,31 @@ if (vL.x > .004) {
   vec3 c = vColor.rgb; vec2 way = normalize(p - cameraPosition.xz + 1e-3);
   float a0 = vn(p * .19), a = vn(p * 1.1), b = vn(p * 3.7 + 5.), e = vn(p * 11. - 3.), g = vn(p * vec2(31., 27.));
   float kb = 1. - smoothstep(.09, .3, px), ke = 1. - smoothstep(.03, .1, px), kg = 1. - smoothstep(.011, .035, px);
-  float nap = (a0 - .5) * .1 + (a - .5) * .12 + (b - .5) * .2 * kb + (e - .5) * .34 * ke + (g - .5) * .36 * kg;
+  float nap = mix(1., .35, vL.z) * ((a0 - .5) * .1 + (a - .5) * .12 + (b - .5) * .2 * kb + (e - .5) * .34 * ke + (g - .5) * .36 * kg);
   // among the blades: their shade, old leaves; and out where they thin away the field as it looks from here
   vec3 field = c * vec3(.8, .82, .62) * (1. + nap), under = c * mix(vec3(.6, .66, .4), vec3(.42, .48, .26), vL.z) * (1. + nap * 1.2);
   vec3 lea = mix(under, field, smoothstep(9., 30., d));
-  // the ruts of an old field, faint, all the one way
-  float rut = sin(dot(p, vec2(.5, .866)) * 3.3 + (a0 - .5) * 4.) * (1. - smoothstep(.04, .2, px)) * (1. - vL.z) * (1. - vL.y);
-  lea *= 1. + .035 * rut;
-  if (vL.z > .01) { float w = leaWave(p, uTime); lea *= mix(1., .64 + .58 * w, vL.z * smoothstep(6., 26., d)); }
+  float rough = 0.;
+  if (vL.z > .01) { // long grass, laid over by the wind: combed in strands along its way, each as fine as can still be told apart from here
+    vec2 D, f = leaLay(p, D); vec3 N = normalize(vWN); D += N.xz / max(N.y, .3) * .5; D /= max(length(D), .35);
+    float fx = fwidth(f.x), fy = fwidth(f.y), w = leaWave(f, uTime);
+    float s0 = leaN(vec2(f.x * .026, f.y * .3)) - .5, s1 = leaN(vec2(f.x * .09 + s0 * .6, f.y * 1.1 + 7.)) - .5, s2 = leaN(vec2(f.x * .32 + s1 * .5, f.y * 3.9)) - .5, s3 = leaN(vec2(f.x * .8, f.y * 12.)) - .5;
+    s0 *= 1. - smoothstep(.4, 1.1, max(fy * .3, fx * .026)); s1 *= 1. - smoothstep(.4, 1.1, max(fy * 1.1, fx * .09)); s2 *= 1. - smoothstep(.4, 1.1, max(fy * 3.9, fx * .32)); s3 *= 1. - smoothstep(.4, 1.1, max(fy * 12., fx * .8));
+    float tuft = (leaN(vec2(f.x * .3 + s2, f.y * 2.2)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 2.2, fx * .3))), comb = s0 * .3 + s1 * .36 + s2 * .5 + s3 * .6 + tuft * .5;
+    vec3 T = normalize(vec3(D.x, .28 - dot(N.xz, D) / max(N.y, .3) + s0 * .8 + s1 * 1.1 + s2 * .7 - .3 * w, D.y));
+    float sheen = leaSheen(T, uSunDir, normalize(cameraPosition - vWP)), out2 = smoothstep(6., 26., d);
+    lea *= mix(vec3(1.), LEA_FAR * (.62 + .5 * w) * (.8 + .5 * sheen) * (1. + comb), vL.z * out2) * mix(1., 1. + comb, vL.z * (1. - out2));
+    rough = (s1 * .16 + s2 * .07 + s3 * .02) * vL.z;
+  }
   float white = vL.y > .01 ? specks(p, vL.y * 12., .034, px, low, .25, way) * smoothstep(13., 25., d) : 0.;
   if (vL.y > .01) white = max(white, specks(p * 1.07 + 33., vL.y * .8, .12, px, low, .9, way) * smoothstep(.035, .1, px) * .85); // (too far for one head to show: where a few stand together)
-  if (vL.y > .01) white = max(white, vL.y * smoothstep(.56, .74, vn(p * 2.3) * .62 + vn(p * .8 + 9.) * .38) * .75 * smoothstep(32., 80., d)); // (and further, as the far land has them: farland.js)
+  if (vL.y > .01) white = max(white, vL.y * mix(smoothstep(.56, .74, vn(p * 2.7) * .66 + vn(p * 1.1 + 9.) * .34), .2 + .1 * vn(p * .06), smoothstep(.12, .5, max(px * 1.7, d * .0015))) * .75 * smoothstep(32., 80., d)); // (and further, as the far land has them: farland.js)
   float gold = vL.w > .01 ? specks(p + 71., vL.w * 7., .017, px, low, .33, way) * smoothstep(9., 19., d) : 0.;
   lea = mix(lea, vec3(.93, .93, .88), white); lea = mix(lea, vec3(.95, .74, .1) * .9, gold);
   lea *= 1. - .22 * uWet;
   lea = mix(lea, vec3(.84, .89, .95), uFrost * uDew * (.3 + .35 * b));
   diffuseColor.rgb = mix(diffuseColor.rgb, lea, vL.x);
-  tBump = mix(tBump, ((a - .5) * .16 + (b - .5) * .1 * kb + (e - .5) * .05 * ke + rut * .012) * (1. - smoothstep(60., 170., d)), vL.x);
+  tBump = mix(tBump, ((a - .5) * .16 + (b - .5) * .1 * kb + (e - .5) * .05 * ke + rough) * (1. - smoothstep(60., 170., d)), vL.x);
   tWet *= 1. - vL.x; tPud *= 1. - vL.x; tRockW *= 1. - vL.x;
 }
 `;

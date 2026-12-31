@@ -597,10 +597,10 @@ export function buildModels() {
       limbs.push(limb(from, knee, 0.26, true), limb(knee, tip, 0.15, true), limb(knee, tip.clone().add(V(rnd() * 2 - 1, 0.8, rnd() * 2 - 1)), 0.1, true));
     }
     M.loneTrunk = barkGeometry([trunk(3.4, 0.62, 0.3, { bend: 0.03, flare: 1.7, roots: 7, gnarl: 0.08, wander: 0.02, seg: 14 }), ...surfaceRoots(0.62, 6, 1.9, 0.15), ...limbs]);
-    crown(cards, c, V(R.x * 0.9, R.y * 0.86, R.z * 0.9), 190, 1.9, { ao: [0.36, 0.95] });
+    crown(cards, c, V(R.x * 0.9, R.y * 0.86, R.z * 0.9), 240, 2.3, { ao: [0.3, 0.8] });
     for (let k = 0; k < 24; k++) { // billows all over the dome, close together, and round its lower rim
       const y = k < 8 ? -0.35 + rnd() * 0.12 : 1 - ((k - 8) / 16) * 1.15, r = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.4;
-      crown(cards, V(c.x + Math.cos(a) * R.x * r * 0.84, c.y + y * R.y * 0.82, c.z + Math.sin(a) * R.z * r * 0.84), V(1.75, 1.25, 1.75), 15, 1.5, { ao: [0.5, 1.05] });
+      crown(cards, V(c.x + Math.cos(a) * R.x * r * 0.84, c.y + y * R.y * 0.82, c.z + Math.sin(a) * R.z * r * 0.84), V(1.9, 1.3, 1.9), 17, 1.75, { ao: [0.5, 1.05] });
     }
     M.loneCrown = cards.geometry();
   }

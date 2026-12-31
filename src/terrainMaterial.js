@@ -13,6 +13,7 @@ import { windTime } from './wind.js';
 import { ATMOS } from './atmos.js';
 import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
 import { FIRE_HEAD, FIRE_FRAG } from './volcanoGround.js';
+import { AIR } from './airlight.js';
 import { LEA_HEAD, LEA_FRAG } from './leaGround.js';
 
 const FRAG_HEAD = /* glsl */ `
@@ -396,6 +397,7 @@ if (tWet > .02 || tPud > .01) {
       put('fragmentShader', '#include <opaque_fragment>', 'outgoingLight += fGlow;\n#include <opaque_fragment>');
     }
     if (lea) { // (the same way: and where it is all meadow the common ground isn't worked out at all)
+      sh.uniforms.uAirNoise = AIR.uAirNoise;
       const put = (k, a, b) => { if (!sh[k].includes(a)) throw new Error('meadow ground: ' + a.slice(0, 40)); sh[k] = sh[k].replace(a, b); };
       put('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aL; varying vec4 vL;');
       put('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvL = aL;');
