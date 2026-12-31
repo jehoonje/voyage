@@ -40,6 +40,7 @@ export const STATIONS = [
 const KEY = 'echo-radio';
 
 import { createStreamPlayer } from './radioStream.js';
+import { radioAt } from './deepSound.js';
 
 /** muffled (Settings open): what's left of the radio — its level, and the low-pass's corner */
 const MUFFLE_GAIN = 0.45, MUFFLE_HZ = 650;
@@ -73,16 +74,18 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
   let on = false, byRide = false, status = 'off', tuneT = 0;
 
   /* the audio context: the stream's pieces and the static while tuning */
-  let ac = null, hiss = null, filt = null, muffled = false; // filt: the low-pass the settings screen closes (muffle)
+  let ac = null, hiss = null, filt = null, filt2 = null, muffled = false, eye = 0; // filt: the low-pass the settings screen closes (muffle), and the sea (filt2 with it: steeper); eye: how far under the ears are
+  const cut = () => Math.min(muffled ? MUFFLE_HZ : 20000, radioAt(eye).hz), left = () => (muffled ? MUFFLE_GAIN : 1) * radioAt(eye).gain;
   function ctx() {
-    if (ac && ac.state === 'closed') { ac = null; vol = null; hiss = null; filt = null; } // gone for good (the system took it): a new one
+    if (ac && ac.state === 'closed') { ac = null; vol = null; hiss = null; filt = filt2 = null; } // gone for good (the system took it): a new one
     if (!ac) {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ } // play through the silent switch, like a music app
       const AC = window.AudioContext || window.webkitAudioContext;
       try { ac = new AC({ latencyHint: 'playback', sampleRate: 44100 }); } catch { ac = new AC(); } // most stations are 44.1 kHz: no resampling
-      vol = ac.createGain(); vol.gain.value = prefs.vol * (muffled ? MUFFLE_GAIN : 1);
-      filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = 0.7; filt.frequency.value = muffled ? MUFFLE_HZ : 20000;
-      vol.connect(filt).connect(ac.destination);
+      vol = ac.createGain(); vol.gain.value = prefs.vol * left();
+      filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = 0.7; filt.frequency.value = cut();
+      filt2 = ac.createBiquadFilter(); filt2.type = 'lowpass'; filt2.Q.value = 0.6; filt2.frequency.value = radioAt(eye).hz;
+      vol.connect(filt).connect(filt2).connect(ac.destination);
     }
     wake();
     return ac;
@@ -106,10 +109,10 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
     for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, () => { if (on || hiss) wake(); }, { capture: true, passive: true });
   }
   function setVolume() {
-    const k = muffled ? MUFFLE_GAIN : 1;
+    const k = left();
     if (direct) direct.volume = useStream ? 1 : prefs.vol * k;
     if (vol) vol.gain.setTargetAtTime(prefs.vol * k, ac.currentTime, 0.05);
-    if (hiss) hiss.g.gain.value = 0.12 * prefs.vol;
+    if (hiss) hiss.g.gain.value = 0.12 * prefs.vol * radioAt(eye).gain;
     const note = $('rwVolNote');
     if (note) note.hidden = !(useStream && on && via === 'element');
   }
@@ -122,7 +125,7 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
       const src = ac.createBufferSource(); src.buffer = b; src.loop = true;
       const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 0.6;
       const g = ac.createGain(); g.gain.value = 0.12 * prefs.vol;
-      src.connect(bp); bp.connect(g); g.connect(ac.destination); src.start();
+      src.connect(bp); bp.connect(g); g.connect(filt); src.start();
       hiss = { src, g };
     } catch { hiss = null; }
   }
@@ -402,7 +405,12 @@ export function createRadio({ tt = (s) => s, onState = () => {} } = {}) {
       if (muffled === !!v) return;
       muffled = !!v;
       setVolume();
-      if (filt && ac) { const t = ac.currentTime; filt.frequency.cancelScheduledValues(t); filt.frequency.setTargetAtTime(muffled ? MUFFLE_HZ : 20000, t, muffled ? 0.06 : 0.12); }
+      if (filt && ac) { const t = ac.currentTime; filt.frequency.cancelScheduledValues(t); filt.frequency.setTargetAtTime(cut(), t, muffled ? 0.06 : 0.12); }
+    },
+    /** the ears are d m under the sea (0: over it): duller and softer the deeper (deepSound.js). A station played the plain way only gets softer */
+    sea(d) {
+      const to = Math.max(0, +d || 0), cross = to > 0 !== eye > 0; if (!cross && Math.abs(to - eye) < 0.15) return; eye = to;
+      setVolume(); if (filt && ac) { const t = ac.currentTime, k = cross ? 0.045 : 0.2; filt.frequency.setTargetAtTime(cut(), t, k); filt2.frequency.setTargetAtTime(radioAt(eye).hz, t, k); }
     },
     get on() { return on; },
     get station() { return STATIONS[prefs.st]; },

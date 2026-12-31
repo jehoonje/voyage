@@ -26,7 +26,7 @@ ok('a low rise or a gentle slope sends nothing back', echoesAt(X, Z, 5, (x) => (
 const L = LENSES[0], under = echoesAt(L.x + 5, L.z, sample(L.x + 5, L.z).h + 1, (x, z) => sample(x, z).h);
 ok("under a lens' drop: a quick slap back off its underside", under.some((e) => e.delay < 0.15 && e.delay > 0.05), JSON.stringify(under.map((e) => e.delay.toFixed(3))));
 const sfx = readFileSync(new URL('../src/sfx.js', import.meta.url), 'utf8'), main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-ok('only your own one-shots come back, quieter and duller', sfx.includes('if (!at && !S.ui && !ui && !S.loop) for (const e of echoes)') && sfx.includes("lp.type = 'lowpass'") && sfx.includes('g * e.gain * 0.55'));
+ok('only your own one-shots come back, quieter and duller', sfx.includes('if (!at && !S.ui && !ui && !S.loop && !wet && !S.sea && !S.ear) for (const e of echoes)') && sfx.includes("lp.type = 'lowpass'") && sfx.includes('g * e.gain * 0.55'));
 ok('none indoors; worked out as you go', main.includes("sfx.setEcho([]); } } // (a room has none") && main.includes('echoesAt(P.x, P.z, P.y'));
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

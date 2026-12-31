@@ -211,6 +211,8 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
 - `sfx/21_splash_step_*.mp3`, `sfx/amb/falls-near.mp3`, `falls-far.mp3`, `rapids.mp3` and `swamp.mp3`,
   `swamp-night.mp3`, `swamp-rainy.mp3` — made for this game by its
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
+- `sfx/23_underwater_stroke.mp3`, `sfx/24_plunge_under.mp3`, `sfx/25_break_surface.mp3` and `sfx/amb/underwater.mp3` — made for
+  this game by its author with ElevenLabs' sound-effects generator (trimmed, and the bed looped, here).
 - `models/wonder-flora.glb`, `models/swamp-flora.glb`, `models/blossom-flora.glb` and `models/desert-flora.glb` — plants (and a few rocks) generated with TreeGen Studio
   (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its
   presets Black Alder, River Birch, Red Osier Dogwood, Salmonberry, Western Sword Fern, Ostrich Fern, Lady Fern,
