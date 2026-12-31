@@ -6,6 +6,8 @@ import { clamp, mix } from './noise.js';
 import { sample, land, biome, weights, winterAt, WATER_LEVEL } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
+import { shadesIn } from './layers.js';
+import { groundUp } from './lowShade.js';
 import { createCharacter, loadSpec, saveSpec, setLodEye, FIGURES } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
 import { createCreator, randomSpec } from './creator.js';
@@ -199,6 +201,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings → Graphics)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
+shadesIn(renderer); // (the figures' shadows: layers.js)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 3600);
 let post = null;
@@ -359,6 +362,7 @@ weather.onChange((st) => {
   if (msg) progress.toast('Weather', tt(msg[0]), ''); // the word says it: no sentence under it
 });
 const hero = createCharacter(scene); hero.keepGlow(scene); // (its lantern's light always in the scene, dark when out: lighting it rebuilds no shader)
+const upAt = [Infinity, 0]; // (where the ground's slope was last looked at)
 setLodEye(camera); // (other figures far off draw their coarser parts: character.js)
 const FIRST_VISIT = wantsTour(); // the very first visit starts with a short walk, before any sign-in
 // the saved look arrives after sign-in; a first visit walks in a random outfit of its own (restyled before setting off for real)
@@ -3356,6 +3360,7 @@ function stepInner(now) {
   wading.update(dt, now, P, hs, onFoot && !glider.active && !vehicles.riding && !raft.aboard && !actions.sitting, worldTime(), env.light, ph.impact || 0);
   const eatP = eatStep(dt, inp.mag > 0.35 || !onFoot || P.swim); // a gingerbread man in hand (walking off finishes it at once)
   const posed = taken ? side.passage.pose : feedback.pose || bottles.pose || glidePose || benchPose || folk.pose || eatP || lookPose || campPose || homePose || raftPose || vehPose || dolphins.pose || actPose || propPose || minePose || ruinPose || fishing.pose || emotePose;
+  if (P.grounded && !P.swim && Math.abs(P.x - upAt[0]) + Math.abs(P.z - upAt[1]) > 0.1) { upAt[0] = P.x; upAt[1] = P.z; groundUp((x, z, y) => homes.cabin.roomY ?? physics.footing.floor(x, z, y), P.x, P.y, P.z, hero.shadeUp, 0.5); } // (for your shadow, on a slope)
   hero.animate(dt, P, hs, tour.pose(posed));
   mask.update(dt, now, !!posed || !!taken);
   glider.after(dt, now, camera.position); // (a wingsuit's webs, between the limbs as they now are)

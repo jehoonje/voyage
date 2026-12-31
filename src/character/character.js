@@ -17,7 +17,7 @@ import { models } from '../glb.js';
 import { SWIM_Y } from '../physics.js';
 import { store } from '../store.js';
 
-import { SHADOW_ONLY } from '../layers.js';
+import { createShade, casts } from './shade.js';
 import { LOOP } from '../curl/loop.js';
 import { dressFolk, folkFace, drawMarks } from './folkParts.js'; // (the people of the land: folk.js)
 import { steadyLanding } from './landing.js';
@@ -308,8 +308,10 @@ function here(kind, params, quality) {
   return inline.then((m) => new Promise((r) => setTimeout(() => r(m.bake(kind, params, quality)), 0)));
 }
 const GEO = new Map();
-/** the shadow-casting copy's grid (bake.js quality: twice as coarse each way) */
-const SHADOW_Q = (kind) => (FINE.has(kind) ? 2.4 : QUALITY * 2);
+/** the grid of the figure seen from far (bake.js quality: twice as coarse each way) … */
+const FAR_Q = (kind) => (FINE.has(kind) ? 2.4 : QUALITY * 2);
+/** … and of what throws its shadow (shade.js) */
+const SHADE_Q = 4;
 const FINE = new Set(['hands', 'glove', 'zip', 'armband', 'rope', 'ropeBelt', 'placket', 'neckrib', 'shirtcollar']); // thin parts keep a finer grid
 function geometry(kind, params, q = FINE.has(kind) ? 1.2 : QUALITY) {
   const key = kind + JSON.stringify(params) + (q === (FINE.has(kind) ? 1.2 : QUALITY) ? '' : '@' + q);
@@ -793,11 +795,9 @@ export function createCharacter(scene, { cull = false } = {}) {
   glass.castShadow = flame.castShadow = flameCore.castShadow = false; // light casts no shadow
   lantern.visible = false;
 
-  let meshes = [], outlines = [], proxies = [], token = 0, spec = null, fine = false, lodFar = false;
-  // The figure's shadow is cast by a coarser copy of each part (about a quarter of the triangles: the head alone is
-  // some 40,000), seen only by the sun's shadow cameras (layers.js). A shadow on the ground from a 1024 map over some
-  // 80 m is a few texels wide, so it looks the same; up close in the wardrobe (fineShadows) the parts cast their own.
-  const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  let meshes = [], outlines = [], token = 0, spec = null, fine = false, lodFar = false;
+  // The figure's shadow is cast by one coarse copy of it all (shade.js); up close in the wardrobe (fineShadows) the parts cast their own.
+  const shade = createShade(root, skeleton, IDENT);
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap', 'placket', 'neckrib']);
   const hiddenKinds = new Set(); // parts put away for now (hideParts)
   // the diving suit (suit): its parts are cut once it is first worn, and take the clothes' place while one is in the water
@@ -809,7 +809,7 @@ export function createCharacter(scene, { cull = false } = {}) {
     if (on && !gear) gear = createDiveGear(J, bodyPos);
     if (gear) gear.show(on);
     for (const m of [...meshes, ...outlines]) m.visible = seen(m.userData.kind);
-    for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
+    shade.show(seen);
   }
   const bodyPos = (n) => BONES[BONE[n]].pos; // (drawn on the m body: on a shorter one each piece rides lower with its bone)
 
@@ -819,13 +819,12 @@ export function createCharacter(scene, { cull = false } = {}) {
     const my = ++token;
     const list = partsFor(s); if (suited) list.push(...suitParts(s));
     if (x) dressFolk(list, s, x, { cloth, plain, skin: (marks) => skinMat(s.skin, s.freckles, marks) });
-    const [geos, coarse] = await Promise.all([Promise.all(list.map((p) => geometry(p.kind, p.params))), Promise.all(list.map((p) => geometry(p.kind, p.params, SHADOW_Q(p.kind))))]);
+    const [geos, coarse] = await Promise.all([Promise.all(list.map((p) => geometry(p.kind, p.params))), Promise.all(list.map((p) => geometry(p.kind, p.params, FAR_Q(p.kind))))]);
     if (my !== token) return false; // a newer choice arrived meanwhile
     restOn(kit(s.body).key); // the skeleton to the body the new parts were cut for
     for (const m of meshes) { root.remove(m); m.material.dispose(); }
     for (const o of outlines) root.remove(o);
-    for (const o of proxies) root.remove(o);
-    outlines = []; proxies = [];
+    outlines = [];
     meshes = list.map((p, i) => {
       const m = new THREE.SkinnedMesh(geos[i], p.mat());
       m.userData.lod = [geos[i], coarse[i]];
@@ -835,10 +834,6 @@ export function createCharacter(scene, { cull = false } = {}) {
       m.frustumCulled = false;
       root.add(m);
       m.bind(skeleton, IDENT);
-      const sh = new THREE.SkinnedMesh(coarse[i], proxyMat);
-      sh.userData.kind = p.as || p.kind; sh.userData.shadowOnly = true; sh.visible = !fine && seen(p.as || p.kind);
-      sh.layers.set(SHADOW_ONLY); sh.castShadow = true; sh.frustumCulled = false;
-      root.add(sh); sh.bind(skeleton, IDENT); proxies.push(sh);
       if (!NO_OUTLINE.has(p.kind) && !p.as) {
         const o = new THREE.SkinnedMesh(geos[i], outlineMat());
         o.userData.lod = [geos[i], coarse[i]];
@@ -851,11 +846,16 @@ export function createCharacter(scene, { cull = false } = {}) {
     // someone else's figure (cull): skipped, with its outline and its shadow, wherever it can't be seen or throw a
     // shadow into view — one sphere round the whole body, kept wide enough for any pose (arms up, a climb, a lean),
     // so a figure on screen is never cut. (Your own stays drawn always: it is in view anyway.)
+    let round = null;
     if (cull) {
       const sph = new THREE.Sphere(), tmp = new THREE.Sphere();
       geos.forEach((g, i) => { if (!g.boundingSphere) g.computeBoundingSphere(); tmp.copy(g.boundingSphere); if (i === 0) sph.copy(tmp); else sph.union(tmp); });
       sph.radius = sph.radius * 1.5 + 1.0; // (model metres: a whole arm's reach and a step beyond the rest pose)
-      for (const o of [...meshes, ...outlines, ...proxies]) { o.boundingSphere = sph; o.frustumCulled = true; }
+      round = sph; for (const o of [...meshes, ...outlines]) { o.boundingSphere = sph; o.frustumCulled = true; }
+    }
+    { // its shadow, once that is cut too (soon: it is coarse); till then the last one's
+      const own = list.filter((p) => casts(p.kind));
+      Promise.all(own.map((p) => geometry(p.kind, p.params, (FINE.has(p.kind) ? 1.2 : QUALITY) * SHADE_Q))).then((g) => { if (my === token) { shade.wear(g.map((geo, i) => ({ kind: own[i].as || own[i].kind, geo })), round); shade.show(seen); } }).catch(() => { /* none */ });
     }
     if (face) { J.head.remove(face); face.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
     face = new THREE.Group(); face.position.set(-HEAD_PIVOT[0], -HEAD_PIVOT[1], -HEAD_PIVOT[2]); J.head.add(face);
@@ -935,12 +935,12 @@ export function createCharacter(scene, { cull = false } = {}) {
       if (fine && lodFar) { lodFar = false; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[0]; } // (the wardrobe: the whole figure at once)
       for (const m of meshes) m.castShadow = fine;
       if (face) face.traverse((o) => { if (o.isMesh) o.castShadow = fine; });
-      for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
+      shade.on = !fine;
     },
     hideParts(kinds, on) {
       for (const k of kinds) { if (on) hiddenKinds.add(k); else hiddenKinds.delete(k); }
       for (const m of [...meshes, ...outlines]) m.visible = seen(m.userData.kind);
-      for (const m of proxies) m.visible = !fine && seen(m.userData.kind);
+      shade.show(seen);
     },
     /** one of the people of the land speaking: how far the mouth is open now (0..1), and the eyes held shut (asleep) */
     speak(k) { if (!mouth) return; mouth.open.visible = k > 0.08; mouth.arc.visible = !mouth.open.visible; mouth.open.scale.set(1, Math.max(0.1, k), 1); },
@@ -948,6 +948,8 @@ export function createCharacter(scene, { cull = false } = {}) {
     /** world position of a hand ('L' = the −x hand, which holds the top of a rod) */
     hand(side, out = new THREE.Vector3()) { root.updateMatrixWorld(true); return J[side === 'L' ? 'handL' : 'handR'].getWorldPosition(out); },
     apply,
+    /** the ground's own up under the feet, for its shadow (lowShade.js) */
+    get shadeUp() { return shade.up; },
     /** wears the diving suit (diveGear.js): in the water it takes the place of the clothes, with the tank and the regulator */
     suit(on) { on = !!on; if (on === suited) return; suited = on; if (!on) dress(false); else if (spec && !meshes.some((m) => m.userData.kind === 'sTop')) apply(spec).catch(() => { /* its own clothes stay */ }); },
     get dressed() { return dressed; },
@@ -973,13 +975,14 @@ export function createCharacter(scene, { cull = false } = {}) {
       if (rightProp) { rightProp.visible = false; rightProp.rotation.order = 'YXZ'; root.add(rightProp); }
     },
     /** take this character out of the world (other players who leave) */
-    dispose() { if (gear) gear.dispose(); FIGURES.delete(root); scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
+    dispose() { token++; shade.dispose(); if (gear) gear.dispose(); FIGURES.delete(root); scene.remove(root); for (const m of meshes) m.material.dispose(); meshes = []; outlines = []; },
     /**
      * speed: actual ground speed (world m/s) so slopes and inertia show in the stride.
      * target: action pose or null for locomotion.
      */
     animate(dt, p, speed, target) {
-      // someone else's figure far from the eye (lodEye): drawn from the coarser parts the shadow uses — at that
+      shade.step();
+      // someone else's figure far from the eye (lodEye): drawn from the coarser parts — at that
       // distance it is a few dozen pixels tall, and the head alone would be 40,000 triangles
       // your own figure too, only when the camera is pulled well back (past the usual 9 m: zoomed out), never in the
       // wardrobe (fine), with room between the two distances so it never flips back and forth at the edge
