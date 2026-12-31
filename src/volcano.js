@@ -91,10 +91,12 @@ function coneHeight(v, r, sx, cz) {
   const f = Math.abs(vnoise(sx * 5.2 + v.seed, cz * 5.2 + r * 0.0011)), g = Math.abs(vnoise(sx * 13 - v.seed, cz * 13 + r * 0.003)), k = sstep(0.06, 0.24, s) * sstep(1.1, 0.55, s);
   return broad + ((f - 0.3) * 26 + (g - 0.3) * 9) * k * (v.H / 440);
 }
+/** how far out the crater's ragged rim is, the way (sx, cz) */
+export const rimOf = (v, sx, cz) => v.rc * (1 + 0.1 * vnoise(sx * 3 + v.seed, cz * 3));
 const CR = { h: 0, lake: -99 };
 /** shape the crater at r into what the flank there would be (h) */
 function crater(v, r, sx, cz, h) {
-  const rim = v.rc * (1 + 0.1 * vnoise(sx * 3 + v.seed, cz * 3)), out = CR; out.h = h; out.lake = -99;
+  const rim = rimOf(v, sx, cz), out = CR; out.h = h; out.lake = -99;
   if (r > rim * 1.9) return out;
   const top = coneHeight(v, rim, sx, cz) + vnoise(sx * 7 + v.seed, cz * 7) * 7 + vnoise(sx * 19, cz * 19 - v.seed) * 3; // (its rim: ragged)
   let low = 0; for (const q of v.streams) low = Math.max(low, 1 - sstep(0.05, 0.3, Math.abs(wrap(Math.atan2(sx, cz) - q.a)))); // (broken down where the lava runs over it)

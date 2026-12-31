@@ -112,6 +112,7 @@ else { WATER.ocean = [DEFS + seaVertex(), DEFS + seaFragment(WATER_SHADERS.frag(
 const { FAR_SHADERS } = await import('../src/farland.js');
 const SMV = 'uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix; uniform mat3 normalMatrix; uniform vec3 cameraPosition;\n';
 const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n' + FAR_SHADERS.vert().replace('uniform mat4 modelMatrix', '//'), DEFS + '#include <common>\n' + FAR_SHADERS.frag()] };
+FAR['farland-cone'] = FAR.farland.map((t) => '#define CONE\n' + t); // (a great volcano's own mountain: volcanoFar.js)
 const { OASIS_SHADERS } = await import('../src/oasisView.js');
 FAR.oasis = [DEFS + '#include <common>\n' + OASIS_SHADERS.vert(), DEFS + '#include <common>\n' + OASIS_SHADERS.frag()];
 const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader], 'terrain-fire': [DEFS + 'in vec3 color;\n' + tfire.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tfire.fragmentShader] };

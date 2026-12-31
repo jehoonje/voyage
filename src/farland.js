@@ -72,8 +72,15 @@ void main(){
   vW = wp.xyz; vN = normal; vL = aLand; vHot = aHot;
   vSh = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02);
   gl_Position = projectionMatrix * viewMatrix * wp;
+#ifdef CONE
+  gl_Position.z = min(gl_Position.z, gl_Position.w * .99999); // (never cut off by the far plane: one behind the other as they are drawn, out there)
+#endif
 }`;
+// CONE: a great volcano's own mountain (volcanoFar.js), seen from far past where the rest of the land ends
 const FRAG = /* glsl */ `
+#ifdef CONE
+uniform float uShow;
+#endif
 uniform vec4 uInner; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
 uniform sampler2D uAirNoise, tReady;
 varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
@@ -91,6 +98,9 @@ void main(){
   if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(vW.xz - cameraPosition.xz), vec2(${CHUNK * 7}.)))) discard; // the ground itself is
   vec3 v = vW - cameraPosition; float d = length(v); v /= d;
   vec3 n = normalize(vN), col;
+#ifdef CONE
+  float foot = uShow * smoothstep(12., mix(95., 260., smoothstep(60., 240., cameraPosition.y)), vW.y) * smoothstep(-80., -44., vHot); if (foot < .004) discard; // (its foot is lost in the haze: from the air, where there is no nearer land before it, more softly)
+#endif
   float sea = smoothstep(.75, .95, vL.a) * (1. - smoothstep(.3, 1.4, vW.y)), wood = (1. - smoothstep(.2, .3, abs(vL.a - .5))) * (1. - sea);
   float fine = 1. - smoothstep(500., 1800., d);
   // crowns: lumps of light and dark a tree or so across, each lit on its sunny side
@@ -124,7 +134,11 @@ void main(){
   g *= 1. + fire * 1.9 * (1. - smoothstep(350., 1700., d)) * (1. - smoothstep(.46, .62, vL.r)) * smoothstep(60., 240., cameraPosition.y - vW.y); // (its cinders glint: as light, from the air, as the ground they go on from; from the ground itself, looking along it, they don't: there the far floor stood out as a bright band beside the dark ground one stands on)
   // the burning ring from the air: slabs of old lava, ash and cinders between them, as sharp as the ground one stands on
   float lava = 0., bank = 0.; vec2 fp = vW.xz; float f2 = 0.;
+#ifdef CONE
+  if (d < 1400.) { // (past that none of it shows)
+#else
   if (fire > .01) {
+#endif
     float f0 = 1. - smoothstep(170., 460., d), f1 = 1. - smoothstep(500., 1400., d), n1 = fbm3(fp * .13), big = fbm3(fp * .031 + 40.); f2 = mix(.5, fbm3(fp * .9 + 3.), f0);
     float md = tn(fp * .46 + 11.) * .6 + tn(fp * 1.1 - 6.) * .4, cr = ridge(fp * .19 + n1 * 1.5), cs = ridge(fp * .52 + 9. + n1), slab = smoothstep(.4, .52, fbm3(fp * .052 + 31.) + (f2 - .5) * .2 + (md - .5) * .24 * f1), crack = smoothstep(.86, .97, cr) * f1 * .7 + smoothstep(.86, .97, cs) * f0 * .5;
     vec3 ash = g * (.7 + .3 * n1 + .5 * (f2 - .5) + .2 * big + .85 * (md - .5) * f1) * (1. + (tn(fp * 2.7) - .5) * .7 * f0);
@@ -147,6 +161,7 @@ void main(){
     col = mix(col, heatF(h), lava);
   }
   col += g * uAmb * .55 * snowK; // (snow in shade is lit by the whole sky: blue-white, never grey)
+#ifndef CONE
   if (sea > .01) {
     // the open water: the sky low down thrown back, and the sun's road over it
     vec3 r = normalize(vec3(v.x, abs(v.y) + .03 + (tn(vW.xz * .06 + uTime * .1) - .5) * .05, v.z));
@@ -158,6 +173,7 @@ void main(){
     vec3 w = mix(mix(vec3(.012, .035, .085), vec3(.05, .3, .36), uDay), mix(sky * (1. - k.a) + k.rgb, sky, .3), .1 + .8 * fres) + uSunCol * road * .8;
     col = mix(col, w, sea);
   }
+#endif
   vec3 vv = (viewMatrix * vec4(v, 0.)).xyz;
   col += soundShell(vv * d, uPulseV, uPulseC) + soundShell(vv * d, uPulseV2, uPulseC2);
   // (its haze: the land's own near by, and with distance the sky's at the horizon)
@@ -166,10 +182,17 @@ void main(){
   // snow outshines the air in front of it: a snowfield reads white across many kilometres where rock and grass fade into
   // the haze, so a snowy peak is known for one from afar. The snow is hazed as if it stood half as far
   if (snowK > .01) hz = mix(hz, airOver(col, normalize(vv), d * .5, vW.y, far, fogNear, fogFar), snowK * .85);
+  // a great volcano stands out of the haze its land is lost in: a dark shape under its fire, as far off as that is seen
+  float mount = fire * smoothstep(80., 200., vW.y);
+  if (mount > .01) hz = mix(hz, col, mount * smoothstep(450., 1000., d) * .48 * exp(-d / 4000.));
   // smoke lies over what is too far off to be made out there, in banks that drift; the mountains stand out of it
   if (fire > .01) { float s = tn(vW.xz * .0046 + vec2(uTime * .012, 0.)) * .6 + tn(vW.xz * .013 - vec2(0., uTime * .02)) * .4, k = smoothstep(430., 1250., d + (s - .5) * 520.) * (1. - smoothstep(50., 270., vW.y + (s - .5) * 90.)); hz = mix(hz, mix(fogColor * .72, uHorizon * vec3(.62, .5, .5), .35) * (.72 + .5 * s), k * fire * .84); }
   col = hz;
+#ifdef CONE
+  gl_FragColor = vec4(col, foot);
+#else
   gl_FragColor = vec4(col, 1.);
+#endif
 }`;
 
 /** by the great falls' cliffs (a drop of thirty metres in a few): a sheet this coarse would lay a ramp of land out in
@@ -338,6 +361,8 @@ export function createFarland(scene, env, world) {
   const api = {
     /** told of every tile as it is laid, before it is first drawn (curl/index.js) */ laid: null,
     group, materials: sheets.map((s) => s.mat),
+    /** the same for a great volcano's own mountain (volcanoFar.js): it steps back where the finer sheet lies, as the coarse one does; uShow: how much of it shows */
+    coneMaterial: () => new THREE.ShaderMaterial({ defines: { CONE: '' }, uniforms: { ...shared, uInner: sheets[1].inner, uShow: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true }),
     /** testing aid: tiles laid, tiles still to come */
     get state() { let fine = 0; for (const t of sheets[0].tiles.values()) if (t.fine) fine++; return { near: sheets[0].tiles.size, far: sheets[1].tiles.size, fine, high, waiting: want.length + (job ? 1 : 0) }; },
     setOn(v) { on = v; group.visible = v; },

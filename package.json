@@ -49,7 +49,7 @@
     "test:echo": "node tools/echo-test.mjs",
     "test:fallsup": "node tools/falls-up-test.mjs",
     "test:dustdevil": "node tools/dust-devil-test.mjs",
-    "test:volcano": "node tools/volcano-test.mjs",
+    "test:volcano": "node tools/volcano-test.mjs && node tools/volcano-far-test.mjs",
     "test:tornado": "node tools/tornado-test.mjs && node tools/tornado-ride-test.mjs",
     "test:dew": "node tools/dew-test.mjs",
     "test:stone": "node tools/stone-detail-test.mjs",
