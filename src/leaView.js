@@ -9,6 +9,7 @@ import { createLeaLight } from './leaLight.js';
 import { createLeaFlowers } from './leaFlowers.js';
 import { createLeaFirs } from './leaFirs.js';
 import { createLeaClouds } from './leaClouds.js';
+import { createLeaTree } from './leaTree.js';
 
 /** ground: the squares' own material for it (chunks.js leaGround); target: what the world is drawn into (post.js) */
 export function createLeaView(scene, env, weather, { farland, renderer, ground, target }) {
@@ -22,15 +23,16 @@ export function createLeaView(scene, env, weather, { farland, renderer, ground, 
     const done = () => { P.ready = true; sq.dispose(); }; compileFor(renderer, g, camera, scene, target()).then(done, done); setTimeout(done, 5000);
   }
   return {
-    get near() { return near; }, light, get parts() { return parts; },
+    get near() { return near; },
+    /** the lone tree in its basin (leaTree.js: at, glow(k)), or null while no meadow is near */ get tree() { return parts && parts.tree; }, light, get parts() { return parts; },
     /** just before the picture is drawn: the flowers in view (as grass.js view) */
     view(camera, L) { if (parts && parts.ready) parts.flowers.update(camera, at[0], at[1], L, near); },
     /** each frame before the weather moves on (it may steer the sky). x, z: where you are; now: s */
     update(dt, x, z, now, camera, still = false) {
       near = leaVista(x, z, 420);
       const w = near > 0.35 ? 'fair' : null; if (w !== want) { want = w; weather.steer(w); } // (the blossom hills do the same: blossomView.js)
-      if (near > 0 && !parts) { parts = { flowers: createLeaFlowers(scene, PART), firs: createLeaFirs(scene, farland.ready), clouds: createLeaClouds(scene, env.skyUniforms, renderer), ready: false }; build(camera); }
-      if (parts && parts.ready) { parts.firs.update(x, z, near, still); at[0] = x; at[1] = z; const c = env.skyUniforms.uCover.value; parts.clouds.update(Math.min(1, near * 1.6) * (1 - Math.min(1, Math.max(0, (c - 0.45) / 0.3))), camera.position, now); } // (under a closed sky there are none)
+      if (near > 0 && !parts) { parts = { flowers: createLeaFlowers(scene, PART), firs: createLeaFirs(scene, farland.ready), clouds: createLeaClouds(scene, env.skyUniforms, renderer), tree: createLeaTree(scene), ready: false }; build(camera); }
+      if (parts && parts.ready) { parts.firs.update(x, z, near, still); parts.tree.update(x, z, near); at[0] = x; at[1] = z; const c = env.skyUniforms.uCover.value; parts.clouds.update(Math.min(1, near * 1.6) * (1 - Math.min(1, Math.max(0, (c - 0.45) / 0.3))), camera.position, now); } // (under a closed sky there are none)
       light.update(dt, x, z, near, env.skyUniforms.uDir.value, still ? 12 : 0.7);
     },
   };

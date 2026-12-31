@@ -52,7 +52,7 @@ export function createLeaFirs(scene, tReady) {
       for (let q = 0; q < L.length; q += 4) {
         const dx = L[q] - px, dz = L[q + 2] - pz, d2 = dx * dx + dz * dz; if (d2 > R2) continue;
         const k = d2 < NEAR * NEAR && n[0] < made[0].instanceMatrix.count ? 0 : 1, m = made[k]; if (n[k] >= m.instanceMatrix.count) continue;
-        const rr = L[q + 3], sc = 0.75 + rr * 0.6, w = sc * treeGirth(rr, 'spire'), v = 0.82 + rr * 0.36, hue = ((rr * 13.37) % 1) - 0.5, b = TINT.pine;
+        const rr = L[q + 3], sc = (0.75 + rr * 0.6) * SPIRE.size, w = sc * treeGirth(rr, 'spire'), v = 0.82 + rr * 0.36, hue = ((rr * 13.37) % 1) - 0.5, b = TINT.pine;
         o.position.set(L[q], L[q + 1], L[q + 2]); o.rotation.set(0, rr * 6.283, 0); o.scale.set(w, sc * treeStretch(rr, 'spire'), w); o.updateMatrix(); m.setMatrixAt(n[k], o.matrix);
         m.setColorAt(n[k]++, c.setRGB(b[0] * v * (1 + 0.16 * hue), b[1] * (0.9 + rr * 0.2), b[2] * v * (1 - 0.22 * hue)));
       }
