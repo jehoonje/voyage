@@ -103,6 +103,9 @@ const SHADOWED = DEFS.replace('#define NUM_DIR_LIGHT_SHADOWS 0', '#define NUM_DI
 const unroll = (src) => src.replace(/#pragma unroll_loop_start\s+for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*NUM_DIR_LIGHT_SHADOWS\s*;\s*i\s*\+\+\s*\)\s*{([\s\S]+?)}\s+#pragma unroll_loop_end/g, (_, body) => [0, 1].map((k) => body.replace(/\[\s*i\s*\]/g, `[ ${k} ]`).replace(/UNROLLED_LOOP_INDEX/g, k)).join('\n'));
 GRASS['grass-shadowed'] = [SHADOWED + lit('VERT'), SHADOWED + lit('FRAG')];
 for (const [k, [v, f]] of Object.entries(BLADE_SHADERS)) GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f];
+// the far grass, looked up from a picture of the land (sheetBlades.js; leaSheet.js)
+const { sheetShaders } = await import('../src/meadowBlades.js'), { leaSheetGlsl } = await import('../src/leaSheet.js');
+{ const [v, f] = sheetShaders(leaSheetGlsl('168.0')); GRASS['sheet-blades'] = [DEFS + v, DEFS + f]; GRASS['sheet-blades-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
 // the great meadows' flowers and clouds (leaFlowers.js, leaClouds.js)
 const { FLOWER_SHADERS } = await import('../src/leaFlowers.js'), { CLOUD_SHADERS } = await import('../src/leaClouds.js');
 for (const [k, [v, f]] of Object.entries(FLOWER_SHADERS)) { GRASS[k] = [DEFS + v, DEFS + f]; GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f]; }

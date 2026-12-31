@@ -23,7 +23,7 @@ float specks(vec2 at, float n, float size, float px, float low, float cell, vec2
 }`;
 
 export const LEA_HEAD = /* glsl */ `
-varying vec4 vL; uniform sampler2D uAirNoise;
+varying vec4 vL; uniform sampler2D uAirNoise; uniform float uLeaB;
 float leaN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; } // (farland.js has the very same: the strands run on from the one into the other)
 ${GUST_GLSL.replace(/uniform vec4 uPet;[\s\S]*$/, '')}
 ${SPECKS_GLSL}
@@ -39,10 +39,10 @@ if (vL.x > .004) {
   // among the blades: their shade, old leaves; and out where they thin away the field as it looks from here
   vec3 field = c * vec3(.8, .82, .62) * (1. + nap), under = c * mix(vec3(.6, .66, .4), vec3(.42, .48, .26), vL.z) * (1. + nap * 1.2);
   vec3 lea = mix(under, field, smoothstep(9., 30., d));
-  float rough = 0.;
+  float rough = 0., wv = .6;
   if (vL.z > .01) { // long grass, laid over by the wind: combed in strands along its way, each as fine as can still be told apart from here
     vec2 D, f = leaLay(p, D); vec3 N = normalize(vWN); D += N.xz / max(N.y, .3) * .5; D /= max(length(D), .35);
-    float fx = fwidth(f.x), fy = fwidth(f.y), w = leaWave(f, uTime);
+    float fx = fwidth(f.x), fy = fwidth(f.y), w = leaWave(f, uTime); wv = mix(wv, w, vL.z);
     float s0 = leaN(vec2(f.x * .026, f.y * .3)) - .5, s1 = leaN(vec2(f.x * .09 + s0 * .6, f.y * 1.1 + 7.)) - .5, s2 = leaN(vec2(f.x * .32 + s1 * .5, f.y * 3.9)) - .5, s3 = leaN(vec2(f.x * .8, f.y * 12.)) - .5;
     s0 *= 1. - smoothstep(.4, 1.1, max(fy * .3, fx * .026)); s1 *= 1. - smoothstep(.4, 1.1, max(fy * 1.1, fx * .09)); s2 *= 1. - smoothstep(.4, 1.1, max(fy * 3.9, fx * .32)); s3 *= 1. - smoothstep(.4, 1.1, max(fy * 12., fx * .8));
     float tuft = (leaN(vec2(f.x * .3 + s2, f.y * 2.2)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 2.2, fx * .3))), comb = s0 * .3 + s1 * .36 + s2 * .5 + s3 * .6 + tuft * .5;
@@ -50,6 +50,10 @@ if (vL.x > .004) {
     float sheen = leaSheen(T, uSunDir, normalize(cameraPosition - vWP)), out2 = smoothstep(6., 26., d);
     lea *= mix(vec3(1.), LEA_FAR * (.62 + .5 * w) * (.8 + .5 * sheen) * (1. + comb), vL.z * out2) * mix(1., 1. + comb, vL.z * (1. - out2));
     rough = (s1 * .16 + s2 * .07 + s3 * .02) * vL.z;
+  }
+  { // where the far blades stand (sheetBlades.js) it is what shows between them: their shade
+    float G = uLeaB * smoothstep(8., 22., d) * (1. - smoothstep(300., 460., d));
+    lea = mix(lea, c * LEA_FOOT * vec3(.8, .82, .62) * (.8 + .3 * wv) * (1. + nap), G); rough *= 1. - .6 * G;
   }
   float white = vL.y > .01 ? specks(p, vL.y * 12., .034, px, low, .25, way) * smoothstep(13., 25., d) : 0.;
   if (vL.y > .01) white = max(white, specks(p * 1.07 + 33., vL.y * .8, .12, px, low, .9, way) * smoothstep(.035, .1, px) * .85); // (too far for one head to show: where a few stand together)

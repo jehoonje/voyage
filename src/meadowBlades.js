@@ -28,6 +28,7 @@ const leaO = LEA_FIELDS.map((f, i) => `#define LEA_O${i} vec2(${f.x.toFixed(1)},
 export const GUST_GLSL = /* glsl */ `
 ${leaO}
 #define LEA_FAR vec3(.86, .82, .95)
+#define LEA_FOOT vec3(.8, .84, .72)
 const vec2 WIND = vec2(.8, .6);
 float gustH(vec2 i){ i = mod(i, 289.); return fract(sin(dot(i, vec2(12.9898, 78.233))) * 43758.5453); }
 float gustN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -65,9 +66,18 @@ const VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 #include <shadowmap_pars_vertex>
+#ifdef SHEET
+// (a whole square of blades far from the eye, sheetBlades.js: where each stands, how high the ground is there and what grows on it are looked up)
+attribute vec4 aCell;  // the square's middle, x and z; its quarter turn (cosine, sine)
+uniform vec4 uRing;    // m: its blades come in, one by one, from x to y, and are gone again from z to w
+uniform vec2 uRank;    // at d m only the first uRank.x / d of them stand (1: all); y: how much wider they are
+vec4 aOff; vec3 aCol; vec2 aSlope; float bloom = 0.;
+//SHEET_AT
+#else
 attribute vec4 aOff;   // the tuft: world xyz, size
 attribute vec3 aCol;   // its tint (blue below 0: autumn's straw; green below 0: the great meadows' fine grass; red below 0, too: its tall one, that goes in waves)
 attribute vec2 aSlope; // the ground's rise per metre, x and z
+#endif
 attribute vec4 aB;     // the blade: which edge (-1, 0 the tip, 1), a random number (below 0: an old leaf low in the thatch), where it is gone (m), its length
 attribute vec4 aF;     // which way it leans (x, z), how far it hangs over (radians), its width
 uniform float uTime, uPart; uniform vec3 uPlayer, uAmb, uSun, uSunWay;
@@ -76,8 +86,15 @@ uniform vec2 uStraight; // (between these distances a blade's curve is drawn out
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
 ${GUST_GLSL}
 void main(){
-  float t = position.y, rnd = gustH(aOff.xz * 7.3), a = rnd * 6.2831, c = cos(a), s = sin(a);
+  float t = position.y;
+#ifdef SHEET
+  float rnd = gustH(aCell.xy * .73); mat2 turn = mat2(aCell.z, -aCell.w, aCell.w, aCell.z);
+  { vec2 p = turn * position.xz; float h, size, tallHere; vec3 tint; sheetAt(aCell.xy + p, h, aSlope, tint, size, tallHere, bloom);
+    aOff = vec4(aCell.x, h - dot(p, aSlope), aCell.y, size); aCol = vec3(aB.y >= 0. && fract(aB.y * 71.7) < tallHere ? -tint.r : tint.r, -tint.g, tint.b); }
+#else
+  float rnd = gustH(aOff.xz * 7.3), a = rnd * 6.2831, c = cos(a), s = sin(a);
   mat2 turn = mat2(c, -s, s, c);
+#endif
   vec2 at = turn * position.xz, f = turn * aF.xy;
   float old = step(aB.y, 0.), r1 = fract(rnd * 13.7 + abs(aB.y)), r2 = fract(rnd * 41.3 + abs(aB.y) * 7.1);
   vec3 foot = vec3(at.x, dot(at, aSlope), at.y), root = aOff.xyz + foot;
@@ -86,7 +103,13 @@ void main(){
   vec3 eye = -near;
   float d = length(eye);
   // thinning out: a blade narrows away to nothing by its own distance, and those left are wider to cover for it
+#ifdef SHEET
+  float rk = fract(aB.y * 913.7 + rnd), r0 = mix(uRing.x, uRing.y, rk), r9 = mix(uRing.z, uRing.w, rk);
+  float show = smoothstep(r0 * .92, r0, d) * (1. - smoothstep(r9 * .92, r9, d)) * smoothstep(0., .1, uRank.x / d - aB.z) * uRank.y;
+  if (show < .02 || aOff.w < .03) { gl_Position = vec4(2., 2., 2., 1.); return; }
+#else
   float show = 1. - smoothstep(aB.z * .78, aB.z, d);
+#endif
   // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
   // old leaves under them spread
   float steep = smoothstep(.4, .92, eye.y / d);
@@ -97,10 +120,13 @@ void main(){
   float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
   vec2 b = f * (aF.z * (.7 + .6 * r2) + steep * .5) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
   float wave = 0.;
-  vec2 LD = WIND;
+  vec2 LD = WIND; float comb = 0.;
   if (tall > .5) { // the great meadows': every blade laid over the way the wind goes there, and down the hill, further as a wave goes over
     vec2 lf = leaLay(root.xz, LD); LD -= aSlope * .8; LD /= max(length(LD), .35);
     wave = leaWave(lf, uTime);
+#ifdef SHEET
+    comb = (gustN(vec2(lf.x * .026, lf.y * .3)) - .5) * .7 + (gustN(vec2(lf.x * .09, lf.y * 1.1 + 7.)) - .5) * .6; comb *= smoothstep(25., 90., d); len *= 1. + comb * .5; // (combed in locks, light and dark, long after a single blade can be told from the next)
+#endif
     b = f * aF.z * .3 + LD * (.85 + .8 * wave + .3 * r1) + vec2(-LD.y, LD.x) * (shake * .7 + (r2 - .5) * .34) + LD * shake * .5;
   }
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
@@ -109,16 +135,30 @@ void main(){
   if (uPart > 0.) len *= .12 + .88 * smoothstep(uPart * .5, uPart, ad); // pressed flat under the ride
   if (uPet.z > 0.) len *= petLow(root.xz);
   float m = max(length(b), .04); vec2 dir = b / m; m = min(m, 1.8);
+#ifdef SHEET
+  { float far = smoothstep(30., 220., d); m *= 1. - .42 * far; len *= 1. + .55 * far; } // (seen from there a sward is its tips: they stand up a little more, and are longer, or they would be lost in the ground)
+#endif
   // an even curve: .25 of the bend at the root, all of it at the tip (the way along it, summed up)
   float th = m * (.25 + .75 * t), k = len / (.75 * m);
   vec2 way = vec2(cos(.25 * m) - cos(th), sin(th) - sin(.25 * m)) * k, tipAt = vec2(cos(.25 * m) - cos(m), sin(m) - sin(.25 * m)) * k;
   way = mix(way, tipAt * t, smoothstep(uStraight.x, uStraight.y, d)); // (so the far level's one-piece blades take over unseen)
   vec3 q = near + vec3(dir.x * way.x, way.y, dir.y * way.x);
+#ifdef SHEET
+  q.y += .5 * smoothstep(40., 170., d); // (nor does it matter there that they stand a hand's breadth clear of a hill that is drawn flat between its corners)
+#endif
+  if (fine > .5) q.y += way.x * dot(dir, aSlope) * (dot(dir, aSlope) > 0. ? 1. : .7); // (the great meadows' long grass lies along the hill, whichever way that goes: blown uphill it would lie in the ground)
   // its width: across its own face, turned somewhat to the eye so it is never only an edge
   vec2 across = vec2(-f.y, f.x), ev = normalize(eye.xz + 1e-4), pv = vec2(-ev.y, ev.x);
   across = normalize(mix(across, dot(pv, across) < 0. ? -pv : pv, .3 + .45 * smoothstep(3., 12., d)));
   vec3 side = vec3(across.x, 0., across.y);
+#ifdef SHEET
+  side.y = dot(across, aSlope); // (so broad a blade follows the hill across itself as well)
+#endif
   q += side * aB.x * w * (t < .3 ? .85 + .5 * t : 1. - (t - .3) * .7);
+#ifdef SHEET
+  bool petal = fract(aB.y * 57.31) < bloom; // (a daisy's head, or a few of them together: a white fleck over the grass)
+  if (petal) { float wd = max(.045, d * .0016) * min(show, 1.); q = near + vec3(LD.x * .1, .36 + .22 * r2 + wd * t * 1.5, LD.y * .1) + side * aB.x * wd; }
+#endif
   vec3 tang = vec3(dir.x * sin(th), cos(th), dir.y * sin(th));
   vec3 p = cameraPosition + q;
   vec3 n = cross(side, tang); n = dot(n, n) > 1e-4 ? normalize(n) : vec3(0., 1., 0.); vec3 toEye = normalize(-q);
@@ -131,7 +171,14 @@ void main(){
   col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
   vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
   if (tall > .5) vCol *= (.6 + .55 * wave) * (.74 + .36 * t); // (and so a whole wave of it does: light and dark run over the field)
+#ifdef SHEET
+  { float far = smoothstep(40., 260., d); vCol *= mix(1., (1. + .9 * (1. - t)) * .92, far * .8); vCol *= 1. + comb * .85; } // (its dark foot is lost to the eye with distance)
+  if (petal) vCol = vec3(1.02, 1.05, 1.);
+#endif
   float up = min(1., t * 1.15), nl = dot(n, uSunWay);
+#ifdef SHEET
+  if (petal) up = 1.1;
+#endif
   vec3 hv = normalize(uSunWay + toEye);
   vLit = vec3(.65 + .5 * up,                                             // the sky's light on it
     (.5 + .4 * smoothstep(-.35, .85, abs(nl) * .85 + nl * .15) + .3 * max(uSunWay.y, 0.)) * (.8 + .3 * up), // the sun's (it shines through a blade too)
@@ -139,6 +186,9 @@ void main(){
   vWorld = p; vB = vec2(aB.x, t);
   vec4 mvPosition = vec4(mat3(viewMatrix) * q, 1.);
   gl_Position = projectionMatrix * mvPosition;
+#ifdef SHEET
+  gl_Position.z += projectionMatrix[3][2] * 2.5 * smoothstep(50., 200., d) / d; // (told as if a step or two nearer than it is: a blade less than a dot wide is so thin a triangle that a graphics chip gets its depth some metres wrong out there, and whole patches were lost behind the ground)
+#endif
   vec4 worldPosition = vec4(p, 1.);
   vec3 transformedNormal = (viewMatrix * vec4(0., 1., 0., 0.)).xyz;
   #include <shadowmap_vertex>
@@ -158,7 +208,11 @@ uniform vec3 uAmb, uSun; uniform vec4 uFire; uniform vec3 uSunWay;
 ${DEW_HEAD}
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
 void main(){
+#if defined( SHEET ) && defined( USE_SHADOWMAP )
+  float sunLit = receiveShadow ? sunShadowW() : vCloudSh; // (out past the sun's shadow maps: the hills' and the clouds' shadows alone)
+#else
   float sunLit = sunShadowW();
+#endif
   vec3 lit = uAmb * vLit.x + uSun * sunLit * vLit.y;
 #ifdef USE_FOG
   // with the sun behind it, the light comes through, warm and yellow-green (as the cards have it: grass.js)
@@ -171,10 +225,15 @@ void main(){
   gc = mix(vec3(dot(gc, vec3(.3, .59, .11))), gc, .9);
   gc *= 1. - .1 * uDew * (1. - uFrost);
   gc = mix(gc, vec3(.82, .88, .94), uFrost * uDew * (.3 + .55 * vB.y));
-  gl_FragColor = vec4(gc * lit * 1.24 + uSun * sunLit * vLit.z * vec3(.95, 1., .8) + dewLight(vWorld, uSunWay, uSun * 1.4, sunLit), 1.);
+  gl_FragColor = vec4(gc * lit * 1.24 + uSun * sunLit * vLit.z * vec3(.95, 1., .8), 1.);
+#ifndef SHEET
+  gl_FragColor.rgb += dewLight(vWorld, uSunWay, uSun * 1.4, sunLit);
+#endif
   #include <fog_fragment>
 }`;
 export const BLADE_SHADERS = { 'meadow-blades': [VERT, FRAG] };
+/** the same blades, but their places looked up from a picture of the land: glsl gives void sheetAt(vec2 p, out float h, out vec2 rise, out vec3 tint, out float size, out float tall, out float bloom) */
+export const sheetShaders = (glsl) => ['#define SHEET\n' + VERT.replace('//SHEET_AT', glsl), '#define SHEET\n' + FRAG];
 
 let seed = 1;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

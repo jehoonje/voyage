@@ -21,6 +21,7 @@ import { hash2, vnoise } from './noise.js';
 import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { mesaVista } from './greatMesas.js';
 import { leaVista, leaDaisy } from './greatMeadows.js';
+import { LEA_SINK, LEA_LIFT, LEA_STEP } from './leaSheet.js';
 import { GUST_GLSL } from './meadowBlades.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
@@ -36,6 +37,7 @@ const FIRE_SHEET = { step: 12, n: 32, sink: 0.7, shave: 0 };
 // over one like a slanting ceiling; at 6 m they stand up as walls
 const MESA_SHEET = { step: 6, n: 64, sink: 0.7, shave: 0 };
 const MESA_FAR = { step: 12, n: 32, sink: 0.7, shave: 0 }; // (the mesas' tiles further off than FINE_IN: 6 m everywhere about them drew a quarter of a million corners, and from a few hundred metres on 12 m looks the same)
+const LEA_SHEET = { step: LEA_STEP, n: 384 / LEA_STEP, sink: LEA_SINK, shave: 0 };
 /** the plain sheet's tiles nearest you while you are up in the air (gliding, flying): from up there the land just past
  *  the real ground's edge (100 to 400 m on a phone) is seen from above and close, and at 24 m its corners showed as big
  *  pale triangles. Laid only then, and only there (FINE_IN), and stepped back again once you are well past (FINE_OUT) */
@@ -77,7 +79,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FRAG = /* glsl */ `
-uniform vec4 uInner, uLeaL; uniform sampler2D uLeaMap; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime;
+uniform vec4 uInner, uLeaL; uniform sampler2D uLeaMap; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime, uLeaB;
 uniform sampler2D uAirNoise, tReady;
 varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 ${AIR_GLSL}
@@ -155,6 +157,7 @@ void main(){
       float s2 = (leaN(vec2(f.x * .32 + s1 * .5, f.y * 3.9)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 3.9, fx * .32))), tuft = (leaN(vec2(f.x * .3 + s2, f.y * 2.2)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 2.2, fx * .3)));
       vec3 T = normalize(vec3(D.x, .28 - dot(n.xz, D) / max(n.y, .3) + s0 * .8 + s1 * 1.1 + s2 * .7 - .3 * w, D.y));
       g *= mix(vec3(1.), LEA_FAR * (.62 + .5 * w) * (.8 + .5 * leaSheen(T, uLDir, -v)) * (1. + s0 * .3 + s1 * .36 + s2 * .5 + tuft * .5), lea * vHot);
+      g = mix(g, vL.rgb * LEA_FOOT * (.8 + .3 * w), uLeaB * lea * vHot * (1. - smoothstep(300., 460., d))); // (what shows between the far blades: leaGround.js)
     }
     if (vHot < -.01) { float q = leaN(vW.xz * 2.7) * .66 + leaN(vW.xz * 1.1 + 9.) * .34, w = smoothstep(.12, .5, max(length(fwidth(vW.xz)), d * .0015)); g = mix(g, vec3(.86, .87, .82), lea * min(-vHot, 1.) * mix(smoothstep(.56, .74, q), .2 + .1 * leaN(vW.xz * .06), w) * (.75 - .35 * smoothstep(200., 700., d))); } // (daisies: white flecks, a whole hillside of them)
     if (uLeaL.w > .001) { vec4 L = textureLod(uLeaMap, vW.xz * uLeaL.x, 0.); shade *= 1. - uLeaL.w * lea * (1. - mix(L.r, L.g, uLeaL.y) * mix(L.b, L.a, uLeaL.y)) * (1. - smoothstep(820., 980., d)); }
@@ -219,7 +222,7 @@ export function sheetFor(sheet, ti, tj, fine = false) {
   const T = sheet.step * sheet.n, cx = (ti + 0.5) * T, cz = (tj + 0.5) * T, r = Math.hypot(cx, cz);
   if (r > FIRE_FROM - T * 0.4 && r < FIRE_TO + T * 0.4) return FIRE_SHEET; // (seen from the air there, streams of lava want a finer one)
   if (mesaVista(cx, cz, T * 0.75) > 0) return fine ? MESA_SHEET : MESA_FAR; // (the great mesas' sheer walls, greatMesas.js, would be pyramids at 24 m: 6 m close by, as for flying, 12 m further)
-  if (leaVista(cx, cz, T * 0.75) > 0) return MESA_FAR; // (the great meadows' folds and ridges, seen across open ground: round at 12 m, not at 24)
+  if (leaVista(cx, cz, T * 0.75) > 0) return LEA_SHEET; // (the great meadows' folds and ridges, seen across open ground: round at 8 m, not at 24; the far grass stands on just these corners: leaSheet.js)
   return fine ? FINE_SHEET : sheet;
 }
 export function* tileOf(sheet, ti, tj, fine = false) {
@@ -232,6 +235,7 @@ export function* tileOf(sheet, ti, tj, fine = false) {
       let x = x0 + (i - 1) * step, z = z0 + (j - 1) * step; if (LOOP.lap) [x, z] = home(x, z); /* (gone round the ring: curl/loop.js) */ const s = sample(x, z), b = biome(s), wd = s.bed > 0.3 ? null : s.bloom > 0.5 ? (groveAt(x, z) > 0.35 ? CHERRY : null) : WOOD[b]; // (no tree stands on a sky lens' dry bed: lens.js)
       const sea = s.h < 0.1 && !s.salt && !(s.fire > 0.5); // (the burning ring's red pools: a stain on its floor)
       let y = sea ? -0.4 : s.h - sink, up = sea ? 0 : SAG;
+      if (s.lea > 0.5 && !sea) { y = s.h - LEA_SINK; up = LEA_LIFT; } // (there it is laid fine and lies close under the ground: the grass runs on over the edge)
       if (s.gmTop > 0) { y += sink * 0.85 * s.gmTop; up *= 1 - 0.85 * s.gmTop; } // (up on a great mesa's flat top, seen along it from close by: lying lower than the ground, its edge showed as a row of square steps; greatMesas.js)
       const foot = behindCliff(x, z, step * 1.5);
       if (foot < s.h - 3) { y = Math.min(y, Math.max(-1.5, foot)); up = 0; } else if (wd && !sea) { const t = wd[0] * (0.75 + 0.5 * hash2(x, z)); y += t; up += t; }
@@ -270,9 +274,10 @@ export function* tileOf(sheet, ti, tj, fine = false) {
     nrm[k] = nx / l; nrm[k + 1] = 2 * step / l; nrm[k + 2] = nz / l;
   }
   // (the finer one's edges as its neighbours have them, that lie twice as coarse: no gap between)
-  if (sheet === FIRE_SHEET || sheet === MESA_SHEET || sheet === MESA_FAR || sheet === FINE_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
+  if (sheet === FIRE_SHEET || sheet === MESA_SHEET || sheet === MESA_FAR || sheet === FINE_SHEET || sheet === LEA_SHEET) { // (every 24 m along its edges, as its neighbours of the plain sheet have it; between, straight from one to the next)
     const R = SHEETS[0].step / step;
-    for (const [o, d] of [[0, 1], [n * W, 1], [0, W], [n, W]]) for (let i = 0; i < n; i++) {
+    for (const [o, d, a, c] of [[0, 1, 0, -1], [n * W, 1, 0, 1], [0, W, -1, 0], [n, W, 1, 0]]) for (let i = 0; i < n; i++) {
+      if (sheet === LEA_SHEET && sheetFor(SHEETS[0], ti + a, tj + c, fine) === LEA_SHEET) break; // (its neighbour is as fine)
       const b = i - (i % R); if (b === i) continue;
       const t = (i - b) / R, ya = pos[(o + b * d) * 3 + 1], yb = pos[(o + (b + R) * d) * 3 + 1];
       pos[(o + i * d) * 3 + 1] = ya + (yb - ya) * t;
@@ -391,8 +396,10 @@ export function createFarland(scene, env, world) {
       shared.uAmb.value.copy(L.amb); shared.uSunC.value.copy(L.sun); if (L.hemiSky) { shared.uHemiS.value.copy(L.hemiSky); shared.uHemiG.value.copy(L.hemiGround); shared.uSunL.value.copy(L.sunLin); } shared.uLDir.value.copy(S.uDir.value);
       if (world && (readyT ^= 1)) markReady(px, pz);
       // the coarse sheet steps back where the finer one is, once it is all there
-      const r = sheets[0].reach * 0.86;
-      if (covered(px, pz, r)) sheets[1].inner.value.set(px - r, pz - r, px + r, pz + r); else sheets[1].inner.value.set(0, 0, 0, 0);
+      // (as wide a square as is all laid: the finer sheet's tiles fill a round, and where the widest square's corners stuck out of it, the
+      // coarse one was drawn right up to one's feet, and lay over the hollows between steep hills as pale flat boards)
+      let r = 0; for (const k of [0.86, 0.76, 0.66]) if (covered(px, pz, sheets[0].reach * k)) { r = sheets[0].reach * k; break; }
+      if (r) sheets[1].inner.value.set(px - r, pz - r, px + r, pz + r); else sheets[1].inner.value.set(0, 0, 0, 0);
     },
   };
   return api;

@@ -67,6 +67,8 @@ AIR.uAirNoise = { value: noiseTexture() };
  *  threw none). uLeaL: x: 1 / m the map covers; y: how far from the last picture of them to the next; w: on (0 everywhere else, and
  *  then nothing is looked up). uLeaMap: r, g: how much sun reaches a place past the hills, the last picture and the next; b, a: past the firs */
 export const LEA_N = 256;
+/** 0..1: the far blades stand (leaSheet.js): the ground under them is the shade between them, not a picture of them */
+AIR.uLeaB = { value: 0 };
 AIR.uLeaL = { value: v4(1 / 2048, 0, 0, 0) };
 {
   const t = new THREE.DataTexture(new Uint8Array(LEA_N * LEA_N * 4).fill(255), LEA_N, LEA_N, THREE.RGBAFormat);
