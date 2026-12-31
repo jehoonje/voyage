@@ -34,7 +34,7 @@ export function createLeaLight() {
   function count() { let n = 0; const i0 = ci - N / 2, j0 = cj - N / 2; for (let j = j0; j < j0 + N; j++) for (let i = i0; i < i0 + N; i++) if (at[idx(i, j)] !== ((i * 7919 + j) | 0)) n++; return n; }
   function plantFirs() { // (a group of them stands as one tall lump)
     T.fill(0); const x0 = (ci - N / 2) * CELL, z0 = (cj - N / 2) * CELL;
-    for (const [x, z, s] of firsIn(x0, z0, x0 + SPAN, z0 + SPAN)) { const q = idx(Math.floor(x / CELL), Math.floor(z / CELL)); T[q] = Math.max(T[q], 7 + 5 * s); }
+    for (const [x, z, s] of firsIn(x0, z0, x0 + SPAN, z0 + SPAN)) { const q = idx(Math.floor(x / CELL), Math.floor(z / CELL)); T[q] = Math.max(T[q], 10 + 7 * s); }
   }
   /** how much sun reaches the cells of row j, past the hills and past the firs */
   function shine(j0) {

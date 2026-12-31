@@ -265,6 +265,8 @@ M.basalt = vegShader(Lm(0x39312f), { stone: true });
 
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
+/** the great meadows' lone tree (leaTree.js): [trunk, bark], [crown, leaves]; the leaves its own, for the light it can be made to give */
+export const LONE = [[G.loneTrunk, M.bark], [G.loneCrown, foliage(T.broad)]];
 export const STONE_MAT = M.stone; // (painted stone: the desert's arches use it too, archView.js)
 
 /** per-instance colour variation; leaf colour itself comes from the textures */

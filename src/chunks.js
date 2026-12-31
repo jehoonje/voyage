@@ -15,7 +15,9 @@ import { createTerrainMaterial } from './terrainMaterial.js';
 import { cliffPush, steepness, onCliff } from './cliffShape.js';
 import { onBankWay } from './bankWays.js';
 import { crossingAside } from './plazaCrossings.js';
-import { firAt, firSize, leaDaisy, leaYellow } from './greatMeadows.js';
+import { firAt, firSize, leaDaisy, leaYellow, basinTree, leaFieldAt, LEA_FIELDS } from './greatMeadows.js';
+import { LONE_R } from './leaTree.js';
+import { SPIRE } from './treeModels.js';
 import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt } from './vegetation.js';
 import { cactusGrove, rockyPatch } from './desertFields.js';
 import { huntDepth } from './zones.js';
@@ -179,7 +181,7 @@ export function treelineK(t, y) {
   const k = t === 'pine' ? (y - 32) / 16 : t === 'snowpine' ? (y - 50) / 14 : -1;
   return k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
 }
-const treeSize = (t, rr, y) => (0.75 + rr * 0.6) * (1 - 0.42 * treelineK(t, y)); // (a tree's own size, shrunk toward the treeline)
+const treeSize = (t, rr, y) => (0.75 + rr * 0.6) * (t === 'spire' ? SPIRE.size : 1) * (1 - 0.42 * treelineK(t, y)); // (a tree's own size, shrunk toward the treeline)
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
 const BIG = new Set(['crag', 'snag', 'cactus', 'stonehead', 'giantbones']); // (what else stands as high as a rope bridge's low ends: kept from under them)
 const PROPS = { charred: [0.3, 0.75, 0.6], charred2: [0.3, 0.75, 0.6], charred3: [0.3, 0.75, 0.6], basalt: [0, 0.35, 1.9], crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
@@ -411,6 +413,7 @@ export class ChunkManager {
       if ((gj & 3) === 3) yield;
     }
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;
+    if (leaFieldAt(X, Z, CHUNK)) for (const n in LEA_FIELDS) { const T = basinTree(n); if (T.x >= X && T.x < X + CHUNK && T.z >= Z && T.z < Z + CHUNK) solids.push({ x: T.x, z: T.z, r: LONE_R, top: Infinity }); } // (the lone tree in its basin: leaTree.js)
     for (const t in lists) {
       const L = lists[t], cnt = L.length / 6, typeMeshes = [], lite = LOD_ON ? liteParts(t) : null;
       let leans = null;

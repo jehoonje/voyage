@@ -272,7 +272,7 @@ export function land(x, z) {
     way: BW.way, // 0..1 a trodden path: up out of a gorge by a plaza (bankWays.js), or to a bridge there (plazaCrossings.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
-    lea: 0, fir: 0, daisy: 0, fold: 0, wind: 0, // 0..1 the great meadows past the mesas (greatMeadows.js), and which of their faces this is
+    lea: 0, fir: 0, daisy: 0, fold: 0, wind: 0, lawn: 0, wood: 0, // 0..1 the great meadows past the mesas (greatMeadows.js), what kind of place in them this is, and (wind) how long the grass stands
   };
   out.fire = 0; out.lava = -99; out.flow = -99; out.dead = 0; out.crust = 0; out.bare = 0; out.red = 0;
   if (fire > 0) { // the burning ring (volcano.js): its own ground, in the place of all that
@@ -286,10 +286,10 @@ export function land(x, z) {
   // the great meadows past the mesas (greatMeadows.js), smooth hills in the place of all that lay there
   if (x * x + z * z > LEA_FROM * LEA_FROM && greatMeadowAt(x, z, out.h, LEA).k > 0) {
     const a = LEA.k, b = 1 - a;
-    out.h = LEA.h; out.lea = a; out.fir = LEA.fir; out.daisy = LEA.daisy; out.fold = LEA.fold; out.wind = LEA.wind;
+    out.h = LEA.h; out.lea = a * sstep(0.25, 1.1, LEA.h); out.fir = LEA.fir; out.daisy = LEA.daisy; out.fold = LEA.fold; out.wind = LEA.long; out.lawn = LEA.lawn; out.wood = LEA.wood; // (by the water the shore's own sand and the bed are the common ground's)
     out.t = mix(t, -0.05, a); out.m = mix(m, -0.3, a); // (open meadow: neither desert nor wood)
     out.rw *= b; out.lift *= b; out.salt *= b; out.swamp *= b; out.marsh *= b; out.deepen *= b; out.seaRock *= b; out.bed *= b; out.dune *= b; out.duneSea *= b; out.mesaRise *= b; out.gmesa *= b; out.gmTop *= b;
-    if (a > 0.5) { out.riv = false; out.duneF = -1; }
+    if (a > 0.5) { out.riv = LEA.river > 0.5; out.duneF = -1; }
     return out;
   }
   // the desert's oases (oasis.js), cut last. (Judging a site the first time samples the land again, which reuses this
@@ -407,7 +407,7 @@ const C = {
   ash: [0.07, 0.066, 0.071], lavaRock: [0.135, 0.118, 0.117], cinder: [0.3, 0.105, 0.07], deadMud: [0.36, 0.25, 0.195], crust: [0.5, 0.43, 0.39], lava: [1.9, 0.42, 0.06],
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
-  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], lea: [0.47, 0.575, 0.25], leaFir: [0.53, 0.58, 0.25], leaGold: [0.78, 0.66, 0.3], leaDaisy: [0.4, 0.515, 0.225], leaFold: [0.43, 0.565, 0.24], leaWind: [0.44, 0.58, 0.31], daisyWhite: [0.93, 0.93, 0.88], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
+  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], leaFir: [0.53, 0.58, 0.25], leaGold: [0.78, 0.66, 0.3], leaDaisy: [0.4, 0.515, 0.225], leaFold: [0.36, 0.5, 0.215], leaLawn: [0.4, 0.55, 0.19], leaFloor: [0.21, 0.3, 0.13], daisyWhite: [0.93, 0.93, 0.88], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
 };
 
 /** how sun-dried the open meadow is here (0..1): straw-coloured patches some tens of metres wide, ragged at the edges,
@@ -435,9 +435,10 @@ function fireColor(s, x, z, o) {
 }
 /** the great meadows' own ground (greatMeadows.js): the grass that stands there, seen as a field of it is */
 function leaColor(s, x, z, o, step) {
-  const swell = Math.max(0, 1 - s.fir - s.daisy - s.fold - s.wind), gold = leaGold(x, z, s) * 0.8, white = step > 8 ? leaDaisy(x, z, s) * 0.3 : 0, v = 1 + vnoise(x * 0.02 + 9, z * 0.02) * 0.05; // (the daisies: from afar only a paler hillside; near by the ground's own specks, leaGround.js)
+  const open = Math.max(0, 1 - s.lawn), gold = leaGold(x, z, s) * 0.8, white = step > 8 ? leaDaisy(x, z, s) * 0.3 : 0, v = 1 + vnoise(x * 0.02 + 9, z * 0.02) * 0.05; // (the daisies: from afar only a paler hillside; near by the ground's own specks, leaGround.js)
   for (let k = 0; k < 3; k++) {
-    let g = swell * C.lea[k] + s.fir * C.leaFir[k] + s.daisy * C.leaDaisy[k] + s.fold * C.leaFold[k] + s.wind * C.leaWind[k];
+    let g = open * C.leaFold[k] + s.lawn * C.leaLawn[k];
+    g = mix(g, C.leaFir[k], s.fir * 0.8 * open); g = mix(g, C.leaDaisy[k], s.daisy * open); g = mix(g, C.leaFloor[k], s.wood);
     g = mix(g, C.leaGold[k], gold); g = mix(g, C.daisyWhite[k], white);
     o[k] = g * v;
   }

@@ -363,11 +363,11 @@ export function createGrass(scene) {
   function leaGrass(x, z, r, s, out, jx) {
     const tr = trampled(x, z); if (!tr || jx > s.lea * 1.4 - 0.4) return 0;
     groundColor(s, x, z, tmp);
-    const v = 0.9 + jx * 0.2, tall = r < s.wind * 1.5 - 0.25;
+    const v = 0.9 + jx * 0.2, tall = r < s.wind * 1.7 - 0.2;
     for (let k = 0; k < 3; k++) out[k] = (tmp[k] / LEA_BLADE[k]) * v;
     out[1] = -out[1]; if (tall) out[0] = -out[0]; // (below 0: the shaders know it by that)
-    const swell = Math.max(0, 1 - s.fir - s.daisy - s.fold - s.wind), short = swell * 0.44 + s.fir * 0.5 + s.daisy * 0.56 + s.fold * 0.34 + s.wind * 0.6;
-    return -(tall ? 1.2 + 0.35 * r : short * (0.8 + r * 0.45)) * tr * (0.98 + 0.2 * vnoise(x * 0.09 + 13, z * 0.09 - 21));
+    const short = 0.27 + s.fir * 0.24 + s.daisy * 0.3 - s.wood * 0.08;
+    return -(tall ? (1.12 + 0.35 * r) * (0.5 + 0.5 * s.wind) : short * (0.8 + r * 0.45)) * tr * (0.98 + 0.2 * vnoise(x * 0.09 + 13, z * 0.09 - 21));
   }
 
   const grass = nearAndFar(scene, {
