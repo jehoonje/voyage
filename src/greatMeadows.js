@@ -27,6 +27,7 @@ import { vnoise, sstep, hash2 } from './noise.js';
 import { MESA_FIELDS } from './greatMesas.js';
 
 export const LEA_FROM = 40000; // m from the middle of the plazas: none of it nearer than this
+export const SPIRE_SIZE = 3.5; // how much larger its firs stand than the other woods' trees (treeModels.js SPIRE; growth.js, which knows no models)
 export const LEA_R = 42600, HALF = 2200, EDGE = 420; // m: how far out a field's middle lies; half its side; how wide its edge is
 const WOB = 190; // m: how far the edge wanders
 const OUT = HALF + EDGE + WOB, SEA_OUT = 1000; // (the bay reaches out further)

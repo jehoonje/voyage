@@ -1,26 +1,15 @@
 // Streams terrain chunks around the player: build near, drop far, cull off-screen.
 import * as THREE from 'three';
-import { hash2, vnoise } from './noise.js';
-import { sample, biome, groundColor, splat, weights, autumnAt, winterAt } from './world.js';
+import { vnoise } from './noise.js';
+import { sample, biome, groundColor, splat, weights } from './world.js';
 import { standing } from './turf.js';
-import { LOOP, home, stale, lapOf, as, FLAT } from './curl/loop.js';
-import { archClear } from './arches.js';
-import { bridgeClear } from './bridgeSites.js';
-import { FOOTED, footY, deadYaw } from './footing.js';
-import { wonderClear, floraGround } from './wonders.js';
-import { beaconClear, CLEAR } from './beacons.js';
-import { museumClear } from './museum.js';
-import { treasureClear } from './treasureSpots.js';
+import { LOOP, stale, lapOf, as, FLAT } from './curl/loop.js';
+import { deadYaw } from './footing.js';
 import { createTerrainMaterial } from './terrainMaterial.js';
-import { cliffPush, steepness, onCliff } from './cliffShape.js';
-import { onBankWay } from './bankWays.js';
-import { crossingAside } from './plazaCrossings.js';
-import { firAt, firSize, firFoot, leaDaisy, leaYellow, basinTree, leaFieldAt, LEA_FIELDS } from './greatMeadows.js';
+import { cliffPush, steepness } from './cliffShape.js';
+import { leaDaisy, leaYellow, basinTree, leaFieldAt, LEA_FIELDS } from './greatMeadows.js';
 import { LONE_R } from './leaTree.js';
-import { SPIRE } from './treeModels.js';
-import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, pickVegetation, pickDesert, pickBurnt, HUNT_THIN, liteParts, canopyAt, cactusKind } from './vegetation.js';
-import { cactusGrove, rockyPatch } from './desertFields.js';
-import { huntDepth } from './zones.js';
+import { TYPES, TINT, TREE_MAT, LOW_GROWTH, TALL, liteParts, canopyAt } from './vegetation.js';
 import { useTreeMaterials } from './glb.js';
 import { compileFor } from './warm.js';
 
@@ -28,14 +17,16 @@ useTreeMaterials(TREE_MAT); // models built to stand among the oaks wear the oak
 import { CHOPPABLE, felled, poseTree, treeStretch, treeTurn, treeGirth } from './forestry.js';
 
 import { CHUNK, CHUNK_RADIUS, FIR_MELT } from './reach.js';
+import { grow, VEG_GRID, CACTI, LEANS, palmLean, treelineK, treeSize, pineHeightShade, palmShade } from './growth.js';
+export { nearCoast, palmKind, palmLean, treelineK, pineHeightShade, palmShade } from './growth.js';
 import { SHADOW_ONLY } from './layers.js';
+import { FW, KINDS, OUT1, inTry } from './farWoodAt.js';
+import { shutDeep } from './landMap.js';
+const PICTURED = new Set(KINDS);
 export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 // phones stream a smaller ring of chunks (dense foliage is expensive)
-// what grows in winter in place of each summer thing (chunks below)
-const WINTER_KIND = { pine: 'snowpine', broad: 'snowpine', pohutukawa: 'snowpine', birch: 'snowpine', willow: 'snowpine', jungle: 'snowpine', rock: 'snowrock', log: 'snowlog', stump: 'snowstump' }; // (deadwood under snow, not green with moss)
-const WINTER_SLEEP = new Set(['bush', 'flax', 'fern', 'bigleaf', 'palm', 'cabbage', 'datepalm', 'mushrooms', 'agarics', 'lilies']);
-const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG, VEG_GRID = 4;
+const SEG = 32, RADIUS = CHUNK_RADIUS, R1 = CHUNK_RADIUS + 1, STEP = CHUNK / SEG;
 /** the tall wood throws shadows only from chunks this close to yours (in chunks, rows and columns); the sun's
  *  shadow box (sky.js, 40-55 m) barely reaches further, so only its outer strip loses them */
 const NEAR = 1;
@@ -46,7 +37,6 @@ const NEAR = 1;
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const LOD_ON = typeof location === 'undefined' || !/[?&]lod=0\b/.test(location.search || '');
 const LOD_FAR = TOUCH ? 40 : 70;
-const CACTI = new Set(['cactus', 'organpipe', 'mandacaru', 'bluecolumn']); // (the saguaro and its neighbours: plantModels.js)
 const LEAF_HUE = new Set(['pine', 'spire', 'broad', 'jungle', 'birch', 'willow', 'bush', 'fern', 'bigleaf']); // (leaves that vary in hue tree to tree)
 const STONE_VARY = new Set(['basalt', 'rock', 'redrock', 'snowrock', 'crag', 'stonehead', 'log', 'snowlog', 'driftwood', 'snag', 'bones', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn']); // (no cost: a colour per instance; the deadwood and bones too)
 // each tree's trunk a bark of its own too: some older and darker, some greyer, some a warmer red-brown (the brown bark
@@ -69,18 +59,6 @@ export function smallShade(rr, lily) {
 const BIRCH_BARK = TYPES.birch[0][1], PALM_BARK = TYPES.palm[0][1], DATE_BARK = TYPES.datepalm[0][1], BARK_VARY = new Set([TREE_MAT.bark, TYPES.snowlog[0][1], BIRCH_BARK, PALM_BARK, DATE_BARK, TYPES.spire[0][1]]);
 // a palm's fronds (above): a deeper or fresher green, and one palm in six yellowing in the sun, as coconut palms do (no
 // paler on the whole: the beaches' palms are as bright as before)
-// the firs further up a mountain a darker, bluer green, as spruce woods look below the treeline; those in the lowland
-// woods as they were (a colour on the instance colour they already had: nothing more drawn)
-export function pineHeightShade(y) {
-  const k = Math.min(1, Math.max(0, (y - 18) / 30)), m = k * k * (3 - 2 * k);
-  return [1 - 0.16 * m, 1 - 0.1 * m, 1 - 0.02 * m];
-}
-export function palmShade(rr) {
-  const a = (rr * 11.71) % 1, b = (rr * 4.37) % 1;
-  if (b < 0.16) return [1.16, 1.04, 0.62]; // (sun-tired: yellower)
-  const d = (a - 0.5) * 0.2; // d<0 a deeper, bluer green; d>0 a fresher, yellower one
-  return [1 + d * 0.8 - 0.02, 1 - 0.02, 1 - d * 1.2 - 0.02];
-}
 /** a birch's own bark: some a clean chalk white, some greyer and duller with age, a few a touch pinkish or creamy (silver
  *  birch as it grows); never the warm brown the oaks' shade can take */
 export function birchShade(rr) {
@@ -110,82 +88,11 @@ const CACTUS_H = { cactus: 4.1, organpipe: 2.9, mandacaru: 3.2, bluecolumn: 2.6 
 const CACTUS_UP = 1.3; // (the saguaros a third bigger than the rest's measure: 3–6 m, as tall ones stand over a desert)
 // each saguaro its own size: many young ones knee- to head-high, fewer grown, a few old giants towering over the sand
 // (about 1.7 m to 8.4 m; the average about as before, so the desert's weight on the phone stays the same)
-/** a boulder here? the shallow water (a foot to a metre or so) along a shore that is not a sandy beach: rocky and
- * wooded coasts and the banks of lakes and rivers keep the stones the land shed, half out of the water */
-function shoreRockHere(x, z, h, wi, wj) {
-  if (h > -0.2 || h < -1.6 || hash2(wi * 29 + 11, wj * 31 - 5) > 0.12) return false;
-  for (let k = 0; k < 6; k++) {
-    const a = k * 1.047, q = sample(x + Math.cos(a) * 14, z + Math.sin(a) * 14);
-    if (q.h > 0.6) return biome(q) !== 'beach';
-  }
-  return false;
-}
-/** water lilies here? still shallow water (a foot to a metre and a half) on lakes and slow rivers, not the sea's
- * coasts (no deep water near), in patches */
-function lilyHere(x, z, h, wi, wj) {
-  if (h > -0.3 || h < -1.5 || hash2(wi * 37 - 1, wj * 41 + 9) > 0.18 || vnoise(x * 0.03 + 7, z * 0.03 - 4) < 0.1) return false;
-  for (let k = 0; k < 8; k++) { const a = k * 0.785; for (const d of [120, 280]) if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return false; } // (the open sea: its swell and surf are no place for them)
-  return true;
-}
-/** where a wood stood in the burning ring before it burnt, 0..1 */
-const burntWood = (x, z) => Math.min(1, Math.max(0, vnoise(x * 0.0085 + 90, z * 0.0085 - 17) * 1.9 + 0.32));
 export const cactusSize = (rr) => (0.38 + 1.5 * rr ** 1.6) * CACTUS_UP;
 /** and each saguaro its own girth: some stout old columns, some slim (another of its numbers: not tied to its height) */
 export const cactusGirth = (rr) => 0.86 + 0.3 * ((rr * 11.29) % 1);
 const TRUNK_R = { pine: 0.22, spire: 0.22, snowpine: 0.22, broad: 0.42, jungle: 1.1, palm: 0.3, cabbage: 0.3, datepalm: 0.36, pohutukawa: 0.5, cactus: 0.24, organpipe: 0.42, mandacaru: 0.21, bluecolumn: 0.15, birch: 0.18, willow: 0.58 };
-/* The beaches' palms (jehoon, Dec 25: "뉴질랜드처럼 야자나무 다양하면"): a stretch of coast grows one kind — coconut palms
-   or cabbage trees (no nikau: jehoon, Dec 25, "이나무는 빼줘"; don't bring them back) — so a chunk still draws its palms in one pair of meshes (no more draws); the kind from a slow
-   field at the chunk's middle, so a grove of one kind runs on along the shore for some hundreds of metres. The oases
-   grow date palms of their own (treeModels.js). */
-export function palmKind(x, z) {
-  if (x * x + z * z < 160 * 160) return 'palm'; // (the beach everyone first wakes on keeps its coconut palms, as it always had)
-  const k = vnoise(x * 0.0012 + 300, z * 0.0012 - 70);
-  return k < 0.3 ? 'palm' : 'cabbage'; // (the coconut palms where the nikau grew, too)
-}
-/** whether a chunk lies by the sea (the open sea's deep water within some 160 m of its middle): its broadleaf trees are pōhutukawa,
- *  New Zealand's Christmas tree, which grows along the coasts, leaning out over the water. The whole chunk the one way,
- *  so it still draws its broadleaf in one pair of meshes (no more draws). Returns the heading toward that water (the
- *  nearest found), or null: the chunk's pōhutukawa lean that way, without each feeling out the ground's slope */
-export function nearCoast(x, z) {
-  for (const d of [70, 160]) for (let k = 0; k < 8; k++) { const a = k * 0.785; if (sample(x + Math.cos(a) * d, z + Math.sin(a) * d).h < -6) return a; } // (the open sea's depth: not a lake's or a river's)
-  return null;
-}
-/** [lean (rad), heading] of one palm: a coconut palm most of all leans, over toward the sea (downhill) give or take,
- *  some barely, some by up to 15°; the date palms stand nearly straight, the cabbage trees a little askew */
-export function palmLean(t, rr, x, z, ground, sea = null) {
-  const u = (rr * 5.13) % 1, w = (rr * 3.71) % 1;
-  let lean = t === 'palm' ? (u < 0.35 ? u * 0.1 : 0.035 + (u - 0.35) * 0.34) : t === 'datepalm' ? u * 0.04
-    : t === 'cabbage' ? u * 0.09 : t === 'pohutukawa' ? 0.03 + u * 0.12 : (WOOD_LEAN[t] || 0) * u ** 1.6; // (the woods: most stand straight, a few lean a little)
-  let dir = w * 6.283;
-  if (t === 'pohutukawa' && sea !== null) dir = sea + (w - 0.5) * 1.3; // (out over the sea: the chunk's heading to it, nearCoast)
-  else if (t === 'palm' || t === 'willow') { // (and a willow leans out over the water below it)
-    const gx = ground(x + 1.5, z) - ground(x - 1.5, z), gz = ground(x, z + 1.5) - ground(x, z - 1.5);
-    if (Math.hypot(gx, gz) > 0.05) dir = Math.atan2(-gz, -gx) + (w - 0.5) * 1.3;
-    // a coconut palm at the very top of the tide leans out further over the water, as the sea undercuts its roots and
-    // it grows out toward the open light: up to half as much again on the lowest sand (the four heights above, averaged)
-    if (t === 'palm') {
-      const h = (ground(x + 1.5, z) + ground(x - 1.5, z) + ground(x, z + 1.5) + ground(x, z - 1.5)) / 4;
-      lean *= 1 + 0.5 * Math.min(1, Math.max(0, (2.4 - h) / 1.4));
-    }
-  }
-  return [lean, dir];
-}
-/* The woods' trees not all bolt upright either, as no real wood is: most stand straight, a few lean a little, each its own
-   way (rad at most): the birches most (their groves full of leaning stems), the willows out over the water, the broadleaf
-   and jungle trees a touch, the firs hardly at all. Only how each is set down (the hook and the felling follow it):
-   nothing more drawn. */
-const WOOD_LEAN = { broad: 0.07, birch: 0.13, jungle: 0.05, willow: 0.16, pine: 0.025, spire: 0.02, snowpine: 0.02, snag: 0.24 }; // (a snag: dead on its feet, its roots rotting, leaning more than the living)
-const LEANS = new Set(['palm', 'cabbage', 'datepalm', 'pohutukawa', ...Object.keys(WOOD_LEAN)]);
-/* Up toward the treeline the firs grow smaller and bent, as they do on a real mountainside (the last ones low, wind-shorn,
-   all leaning away from the prevailing west wind): how far into that, 0..1, from where one stands. Only how each is set
-   down (smaller: less to draw if anything) */
-export function treelineK(t, y) {
-  const k = t === 'pine' ? (y - 32) / 16 : t === 'snowpine' ? (y - 50) / 14 : -1;
-  return k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k);
-}
-const treeSize = (t, rr, y) => (0.75 + rr * 0.6) * (t === 'spire' ? SPIRE.size : 1) * (1 - 0.42 * treelineK(t, y)); // (a tree's own size, shrunk toward the treeline)
 /** solid props: [collider radius, scale range [min, span]] before instance scale */
-const BIG = new Set(['crag', 'snag', 'cactus', 'organpipe', 'mandacaru', 'bluecolumn', 'stonehead', 'giantbones']); // (what else stands as high as a rope bridge's low ends: kept from under them)
 const PROPS = { charred: [0.3, 0.75, 0.6], charred2: [0.3, 0.75, 0.6], charred3: [0.3, 0.75, 0.6], basalt: [0, 0.35, 1.9], crag: [2.0, 0.8, 0.6], snag: [0.3, 0.8, 0.5], stonehead: [2.4, 0.95, 0.25], redrock: [0, 0.6, 1.6], snowrock: [0, 0.6, 1.6], rock: [0, 0.6, 1.6] };
 /** [centre height, radius] spheres approximating each tree type, before instance scale */
 const OCCLUDERS = {
@@ -361,61 +268,7 @@ export class ChunkManager {
   fireGround() { return this.fireMat || (this.fireMat = createTerrainMaterial({ fire: true })); }
 
   *_vegetation(cx, cz, group, out, lap = 0, X = cx * CHUNK, Z = cz * CHUNK) {
-    const shoreKind = palmKind(X + 0.5 * CHUNK, Z + 0.5 * CHUNK);
-    const seaward = nearCoast(X + 0.5 * CHUNK, Z + 0.5 * CHUNK), coastal = seaward !== null; // (its broadleaf trees pōhutukawa: nearCoast below)
-    const lists = {}, gn = CHUNK / VEG_GRID, i0 = Math.floor(X / VEG_GRID), j0 = Math.floor(Z / VEG_GRID), dx = lap * LOOP.Vx, dz = lap * LOOP.Vz, more = lap ? 1 : 0; // (round the ring its cells don't lie on this square's own: one more each way, and what falls outside left out)
-    for (let gj = 0; gj < gn + more; gj++) {
-      for (let gi = 0; gi < gn + more; gi++) {
-        const wi = i0 + gi, wj = j0 + gj;
-        const r = hash2(wi * 3 + 1, wj * 7 + 2);
-        if (r > 0.82) continue;
-        const x = (wi + hash2(wi, wj * 5 + 9)) * VEG_GRID, z = (wj + hash2(wi * 11 + 3, wj)) * VEG_GRID;
-        if (lap && (x < X || x >= X + CHUNK || z < Z || z >= Z + CHUNK)) continue;
-        const s = sample(x, z), b = biome(s);
-        // landmarks: a rare colossal stone head somewhere in the dunes
-        if (s.wet) continue; // (nothing grows in an oasis's water)
-        if (b === 'desert' && archClear(x, z)) continue; // (nor inside a rock arch: arches.js)
-        let t = s.lea > 0.3 ? (firAt(x, z) ? 'spire' : null) // the great meadows: nothing but their firs (greatMeadows.js)
-          : b === 'desert' && hash2(wi * 13 + 5, wj * 29 + 1) < 0.00005 && s.h < 30 ? 'stonehead'
-          : b === 'desert' && hash2(wi * 17 + 3, wj * 19 - 7) < 0.00003 && !s.oasis ? 'giantbones' // the bones of something enormous, half buried in the sand
-          : b === 'sea' ? (shoreRockHere(x, z, s.h, wi, wj) ? 'rock' : lilyHere(x, z, s.h, wi, wj) ? 'lilies' : null) // boulders in the shallows of rocky shores (no sea stacks: jehoon, Dec 24, "기둥은 지우자")
-          : s.oasis > 0.12 && b === 'desert' ? (r < 0.26 * s.oasis ? 'datepalm' : r < 0.26 * s.oasis + 0.1 ? 'bush' : s.oasis < 0.7 && r > 0.66 ? 'redrock' : null) // an oasis's bank: date palms round the water, some scrub, red stones along its rim (oasis.js)
-          : b === 'volcano' ? pickBurnt(r, hash2(wi * 5 - 3, wj * 11 + 1), s, burntWood(x, z))
-          : b === 'desert' ? pickDesert(r, cactusGrove(x, z), rockyPatch(x, z), vnoise(x * 0.0035 + 61, z * 0.0035 - 14), s.dune || 0) // saguaros in groves, scrub only by the rocks, the great dunes bare (desertFields.js)
-          : pickVegetation(b, r, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14), b === 'mountain' && s.h > 48 ? weights(s)[0] : 0); // stand: which kind of wood grows here; dry: a desert's high ground
-        if (!t) continue;
-        if (t === 'cactus') t = cactusKind(x, z, hash2(wi * 7 + 19, wj * 13 - 6), hash2(wi + 77, wj - 31));
-        if (t === 'palm' && b === 'beach') t = shoreKind; // (one kind of palm to a chunk: palmKind above)
-        else if (t === 'broad' && coastal) t = 'pohutukawa'; // (every one in the chunk, whatever wood it stands in: one pair of meshes)
-        else if (t === 'bush' && coastal) t = 'flax'; // (and its bushes harakeke, the coasts' flax: one mesh, as the bushes were)
-        // autumn ground grows its own trees (seasons.js): the summer ones (and the mossy rocks) give way
-        if (t !== 'stonehead' && autumnAt(x, z) > hash2(wi * 5 + 1, wj * 3 - 7)) continue;
-        if (s.bloom > 0.05 + hash2(wi * 9 - 2, wj * 7 + 4) * 0.5) continue; // the blossom hills grow their own cherries, flowers and stones (wonderFlora.js)
-        if (wonderClear(x, z) > hash2(wi * 7 - 5, wj * 11 + 3) * 1.15) continue; // the open ground round the great falls (wonders.js)
-        if (beaconClear(x, z) < CLEAR) continue; // the hilltop round a beacon kept open (beacons.js)
-        if (museumClear(x, z)) continue; // the museum's ground: nothing through its floor or on its steps (museum.js)
-        { const br = bridgeClear(x, z, s.h); if (br > 1 || (br && (TALL.has(t) || BIG.has(t)))) continue; } // (nor up through a rope bridge, or in the way onto it: bridgeSites.js)
-        if (onBankWay(x, z, TALL.has(t) || BIG.has(t) ? 2 : -0.8)) continue; // (nor in the way up out of a gorge by a plaza: bankWays.js)
-        if (crossingAside(x, z) < (TALL.has(t) || BIG.has(t) ? 3.6 : 0.6)) continue; // (nor on the path to a bridge there: plazaCrossings.js)
-        if (treasureClear(x, z, 2.6)) continue; // (nor through a treasure's hiding place: treasureSpots.js)
-        if (t !== 'rock' && floraGround(x, z) > hash2(wi * 3 - 9, wj * 5 + 7)) continue; // the falls' riverside wood grows here instead (wonderFlora.js)
-        if (HUNT_THIN[b] && TALL.has(t) && hash2(wi * 17 + 4, wj * 23 - 9) < HUNT_THIN[b] * huntDepth(x, z)) continue; // the hunting grounds' woods, thinned (vegetation.js)
-        // winter: the woods stand as snowy firs (fewer of them), the rocks wear snow, the undergrowth sleeps; the
-        // desert's own things stay as they are
-        const wa = winterAt(x, z);
-        if (wa > 0.3) {
-          if (WINTER_KIND[t]) { if (hash2(wi * 11 - 3, wj * 7 + 5) < 0.3 * wa) continue; t = WINTER_KIND[t]; }
-          else if (WINTER_SLEEP.has(t) && wa > hash2(wi * 3 + 8, wj * 13 - 2)) continue;
-        }
-        if (s.fire > 0.04 && b !== 'volcano') { if (hash2(wi * 21 + 9, wj * 5 - 2) < s.fire * 1.5) continue; if (TALL.has(t) || CACTI.has(t)) t = 'charred2'; } // (the ring's edge: scorched)
-        if (t !== 'spire' && onCliff(x, z, s.h)) continue; // nothing on a cliff's face: it is pushed out and drawn in there (cliffShape.js), a rock or a cactus would hang off it or sink in
-        let fy = t === 'lilies' ? 0.015 : s.h - 0.15; // (lilies float on the water's surface)
-        if (FOOTED[t]) { fy = footY(t, x, z, s.h, hash2(wi + 77, wj - 31)); if (fy === null) continue; } // (big stones and lying wood set down to the ground's low side, or left out where it falls away too steeply)
-        if (t === 'spire') fy = firFoot(x, z, s.h); // (on however steep a hillside: greatMeadows.js)
-        const rr = hash2(wi + 77, wj - 31); (lists[t] || (lists[t] = [])).push(x + dx, fy, z + dz, s.lea > 0.3 ? firSize(rr) : rr, wi, wj);
-      }
-      if ((gj & 3) === 3) yield;
-    }
+    const { lists, seaward } = yield* grow(cx, cz, lap, X, Z);
     const meshes = [], trees = new Map(), solids = [], dummy = this._dummy, col = this._col;
     if (leaFieldAt(X, Z, CHUNK)) for (const n in LEA_FIELDS) { const T = basinTree(n); if (T.x >= X && T.x < X + CHUNK && T.z >= Z && T.z < Z + CHUNK) solids.push({ x: T.x, z: T.z, r: LONE_R, top: Infinity }); } // (the lone tree in its basin: leaTree.js)
     for (const t in lists) {
@@ -967,7 +820,7 @@ export class ChunkManager {
       }
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
       const dist = Math.hypot(dx, dz);
-      c.cut = dist - c.sphere.radius >= farCut; // (not drawn at all, so the far land stands in for it: farland.js)
+      c.cut = dist - c.sphere.radius >= farCut || shutDeep(c.box.y1 - SHADOW_TALL, Math.hypot(Math.max(0, c.cx * CHUNK - camera.position.x, camera.position.x - (c.cx + 1) * CHUNK), Math.max(0, c.cz * CHUNK - camera.position.z, camera.position.z - (c.cz + 1) * CHUNK)), camera.position.y); // (not drawn at all, so the far land stands in for it: farland.js)
       c.group.visible = !c.cut && (this._frustum.intersectsSphere(c.sphere) || dist < c.sphere.radius + 60);
       let cast = true;
       if (box && c.group.visible) {
@@ -995,6 +848,9 @@ export class ChunkManager {
       if (close !== c.close) { c.close = close; for (const m of c.meshes) if (m.userData.close) m.visible = !c.far && close; }
       //(the nearest first: they hide the rest, and what is hidden costs nothing)
       if (c.firs !== undefined || c.meshes.length !== c.firsN) { c.firsN = c.meshes.length; c.firs = c.meshes.some((m) => m.userData.out) ? 1 : undefined; if (c.firs) { const d = Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius; for (const m of c.meshes) if (m.userData.out) { m.visible = d < m.userData.out; m.renderOrder = 0.1 + Math.max(0, d) * 0.001; } } }
+      // (where the far woods' pictures stand, farWood.js: its tall trees have all given way to them by OUT1, so past that none is drawn)
+      const eye = camera.position, x0 = c.cx * CHUNK, z0 = c.cz * CHUNK, pictures = FW.at.value.w > 0.5 && Math.hypot(Math.max(0, x0 - eye.x, eye.x - x0 - CHUNK), Math.max(0, z0 - eye.z, eye.z - z0 - CHUNK), Math.max(0, eye.y - (c.box.y1 - SHADOW_TALL))) > OUT1 && inTry(x0, z0) && inTry(x0 + CHUNK, z0) && inTry(x0, z0 + CHUNK) && inTry(x0 + CHUNK, z0 + CHUNK);
+      if (pictures !== !!c.pictures) { c.pictures = pictures; for (const m of c.meshes) if (PICTURED.has(m.name)) m.visible = !pictures; }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }
       // a chunk kept for its shadows only (beside or behind you, out of the view): its meshes stay out of the picture

@@ -1,10 +1,11 @@
 // Up toward the treeline the firs grow smaller and wind-bent (chunks.js treelineK, treeSize): full size in the woods
 // below, shrinking smoothly to some 58% at the line, all leaning away from the west wind; the felled tree, the trunk you
 // bump into and the hook all go by the same size and lean.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
-const chunks = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
+const chunks = readSrc('chunks.js');
 const i = chunks.indexOf('export function treelineK'), treelineK = new Function(chunks.slice(i, chunks.indexOf('\n}\n', i) + 2).replace('export function treelineK', 'return function'))();
 const size = (t, y) => 1 - 0.42 * treelineK(t, y);
 ok([0, 10, 25, 32].every((y) => size('pine', y) === 1), 'the woods below as they were (up to 32 m)');

@@ -23,7 +23,7 @@ float specks(vec2 at, float n, float size, float px, float low, float cell, vec2
 }`;
 
 export const LEA_HEAD = /* glsl */ `
-varying vec4 vL; uniform sampler2D uAirNoise; uniform float uLeaB;
+varying vec4 vL; uniform float uLeaB; // (uAirNoise: the common ground has it already, terrainMaterial.js)
 float leaN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; } // (farland.js has the very same: the strands run on from the one into the other)
 ${GUST_GLSL.replace(/uniform vec4 uPet;[\s\S]*$/, '')}
 ${SPECKS_GLSL}

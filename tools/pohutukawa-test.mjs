@@ -2,6 +2,7 @@
 // grows its broadleaf trees as pōhutukawa — short thick trunk splitting low into great spreading limbs, a broad flat
 // dome wider than tall, leaning out toward the sea, crimson with flowers in December and January (textures.js) — the
 // whole chunk the one way (no more draws) and no more triangles than the oak it stands for.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { buildModels } from '../src/treeModels.js';
@@ -9,7 +10,7 @@ import { sample } from '../src/world.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
-const chunks = src('chunks.js'), veg = src('vegetation.js'), tex = src('textures.js'), forestry = src('forestry.js');
+const chunks = readSrc('chunks.js'), veg = readSrc('vegetation.js'), tex = src('textures.js'), forestry = src('forestry.js');
 const M = buildModels(), tri = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 ok(tri(M.pohuTrunk) <= tri(M.broadTrunk) && tri(M.pohuCrown) <= tri(M.broadCrown), `no more triangles than the oak  trunk ${tri(M.pohuTrunk)} (${tri(M.broadTrunk)}) · crown ${tri(M.pohuCrown)} (${tri(M.broadCrown)})`);
 const b = new THREE.Box3().setFromBufferAttribute(M.pohuCrown.attributes.position), w = b.max.x - b.min.x, h = b.max.y;

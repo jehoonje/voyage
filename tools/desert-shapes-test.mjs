@@ -1,4 +1,5 @@
 // The desert as in jehoon's picture: saguaros each their own size, great dunes here and there, rock arches.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'fs';
 import { sample, biome } from '../src/world.js';
 import { archSite, archRoofsAt, archClear, ARCH, ARCH_B, ARCH_KINDS, halfL, halfT, ARCH_NEAR, farCell, nearestArch } from '../src/arches.js';
@@ -10,14 +11,14 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
 
 // 1. saguaros: from young ones to old giants, the average about as before (the same weight on the phone)
 {
-  const m = src('chunks.js').match(/export const cactusSize = \(rr\) => \((.+?)\) \* CACTUS_UP;/);
+  const m = readSrc('chunks.js').match(/export const cactusSize = \(rr\) => \((.+?)\) \* CACTUS_UP;/);
   const f = new Function('rr', `return (${m[1]}) * 1.3;`), hs = [];
   for (let i = 0; i < 1000; i++) hs.push(3.45 * f((i + 0.5) / 1000));
   const avg = hs.reduce((a, b) => a + b) / hs.length, before = 3.45 * 1.05 * 1.3;
   ok(`saguaros from ${hs[0].toFixed(1)} m to ${hs[999].toFixed(1)} m tall`, hs[0] < 2.2 && hs[999] > 7.5);
   ok(`more young ones than giants (median ${hs[500].toFixed(1)} m)`, hs[500] < (hs[0] + hs[999]) / 2);
   ok(`the average about as before (${avg.toFixed(2)} m vs ${before.toFixed(2)} m)`, Math.abs(avg - before) / before < 0.12);
-  ok('the drawn size and the one you bump into agree', src('chunks.js').includes('cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1])') && src('chunks.js').includes('r: TRUNK_R[t] * cactusSize(rr)'));
+  ok('the drawn size and the one you bump into agree', readSrc('chunks.js').includes('cactusSize(rr) : treeSize(t, rr, L[q * 6 + 1])') && readSrc('chunks.js').includes('r: TRUNK_R[t] * cactusSize(rr)'));
 }
 // 2. great dunes here and there: tall sand hills in some of the desert, small ripples in the rest
 {
@@ -44,7 +45,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
     if (win.length === 1 && win[0].under - a.y > A.Ho * a.sy * 0.9 && win[0].under - a.y > 5 && win[0].top - a.y > win[0].under - a.y + 4 && leg.length === 1 && leg[0].under < a.y && beside.length === 0) walk++;
   }
   ok(`under the window you walk through, the legs are walls, the top somewhere to stand (${walk} of ${all.length})`, walk === all.length);
-  ok('cacti, plants and props kept out of the rock', archClear(all[0].x, all[0].z) && !archClear(all[0].x + 200, all[0].z + 200) && src('chunks.js').includes("archClear(x, z)) continue;") && src('wonderFloraPlan.js').includes('archClear(x, z)') && src('biomeProps.js').includes('!archClear(x, z, 3)'));
+  ok('cacti, plants and props kept out of the rock', archClear(all[0].x, all[0].z) && !archClear(all[0].x + 200, all[0].z + 200) && readSrc('chunks.js').includes("archClear(x, z)) continue;") && src('wonderFloraPlan.js').includes('archClear(x, z)') && src('biomeProps.js').includes('!archClear(x, z, 3)'));
   ok(`two kinds: slender fins with a wide window and squat buttes with a small one (${all.filter((a) => a.kind === 1).length} buttes of ${all.length})`, all.some((a) => a.kind === 1) && all.some((a) => a.kind === 0));
   for (const A of ARCH_KINDS) {
     const g = buildArch(A, (y) => halfT(y, A), A.win, halfL), P = g.attributes.position;
@@ -72,9 +73,9 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
 }
 // 4. the desert's rock towers are gone (jehoon, Dec 25: "바위탑 없애줘"): no model, no pick, no footing, no collision, no shade
 {
-  const M = buildModels(), all = ['vegetation.js', 'chunks.js', 'footing.js', 'treeModels.js'].map(src).join('\n');
+  const M = buildModels(), all = ['vegetation.js', 'chunks.js', 'footing.js', 'treeModels.js'].map(readSrc).join('\n');
   ok('no rock towers anywhere: not drawn near or far, nothing to bump into', !M.hoodoo && !M.hoodooLite && !/hoodoo|towerStone/.test(all));
-  const body = src('vegetation.js').split('export function pickDesert')[1].split('\n}')[0], picks = [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  const body = readSrc('vegetation.js').split('export function pickDesert')[1].split('\n}')[0], picks = [...body.matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
   ok(`the desert picks only saguaros, red rocks, scrub and bones (${[...new Set(picks)].join(', ')}; the towers' share left bare)`, picks.length > 0 && picks.every((t) => ['cactus', 'redrock', 'dryshrub', 'bones'].includes(t)));
 }
 {
@@ -83,7 +84,7 @@ const src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
 }
 {
   const g = buildModels().giantbones, n = g.attributes.position.count / 3;
-  ok(`a giant's bones half buried in the sand: great ribs in a row, the spine, a tusk (${n} triangles), now and then in the desert`, n < 4500 && src('vegetation.js').includes('giantbones: [[G.giantbones, M.bone]]') && src('chunks.js').includes("< 0.00003 && !s.oasis ? 'giantbones'"));
+  ok(`a giant's bones half buried in the sand: great ribs in a row, the spine, a tusk (${n} triangles), now and then in the desert`, n < 4500 && readSrc('vegetation.js').includes('giantbones: [[G.giantbones, M.bone]]') && readSrc('chunks.js').includes("< 0.00003 && !s.oasis ? 'giantbones'"));
 }
 {
   const c = buildArch(ARCH, (y) => halfT(y, ARCH), ARCH.win, halfL).attributes.color; let olive = 0;

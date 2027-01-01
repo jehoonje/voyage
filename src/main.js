@@ -69,6 +69,8 @@ import { createPhysics, SWIM_Y, RUN, JUMP_V, GRAVITY, jumpFor, jumpReach } from 
 import { createPost } from './post.js';
 import { createCloudSea } from './cloudSea.js';
 import { createFarland } from './farland.js';
+import { createFarWood } from './farWood.js';
+import { createLandMap, LAND_MAP, SEA_SHUT } from './landMap.js';
 import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
@@ -394,7 +396,7 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
-const melt = createMelt(canvas); const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
+const melt = createMelt(canvas); const farland = createFarland(scene, env, world); const landMap = createLandMap(renderer); { const q = farland.shared; Object.assign(env.waterUniforms, LAND_MAP, { tReady: q.tReady, uHemiS: q.uHemiS, uSunL: q.uSunL, uLDir: q.uLDir, uCloudA: q.uCloudA, uCloudB: q.uCloudB }); } const farwood = createFarWood({ renderer, scene, camera, farland, target: () => post.target }); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
 const LEA_SIGHT = [[1, 2.5], [0.7, 1.9], [0.45, 1.5]]; let leaLift = 0; // how far toward the eye, and how high over the ground there its line to you has to pass (m)
 const leaStill = createLeaStill((x, z) => sample(x, z).h); // (standing still there: the eye draws far back)
 const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and clouds (greatMeadows.js)
@@ -690,7 +692,7 @@ const props = createBiomeProps({ scene, world, P, progress: gathering, fx, onPic
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5,
   plain: tt('Explorer'), plainLang: isKo ? 'ko' : 'en', keepOut: (x, z) => !!homes.occupied(x, z, 0.5) }); // (nobody strolls through a house)
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, bridges, physics, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__farwood = farwood; window.__landmap = landMap; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, bridges, physics, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   gifts: { bite: () => rewards.value('bite', 1), strain: () => rewards.value('strain', 1), glow: () => (rewards.on('glowfloat') ? env.light.night : 0) },
@@ -3528,7 +3530,7 @@ function stepInner(now) {
   dusty(sky); sky.aurora = tonightK;
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
-  env.update(dt, now, PS.x, PS.z, P.y, camera, bio, sky);
+  env.update(dt, now, PS.x, PS.z, P.y, camera, bio, sky); farwood.air(scene.fog);
   volcanoes.update(dt, now, camera, P.x, P.y, P.z, bio, renderer.domElement.height, indoors);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   for (const L of LENSES) lenses.flash(L, L === lensLit.L ? lensLit.k : 0);
@@ -3585,6 +3587,8 @@ function stepInner(now) {
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(PS.x, P.y + 1, PS.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
+  landMap.update(PS.x, PS.z, !underwater.under && !indoors, wait.on); // (how the coast runs and how deep the sea is, for the far land and the water)
+  farwood.update(dt, PS.x, PS.z, !underwater.under && !indoors && !side.on, wait.on); // (the woods out to the horizon, tree by tree: a trial in one place, farWoodAt.js)
   farland.setOn(!underwater.under && !indoors); farland.update(PS.x, PS.z, env.light, wait.on ? 14 : curl.held ? 10 : dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined, camera.position.y); // (up in the air: the nearest far land finer)
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
@@ -3593,7 +3597,7 @@ function stepInner(now) {
   treasures.update(dt); petStep(dt, sky.rain || 0);
   { const seaOn = ocean.seaNear > 0.02;
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z), racing = dolphins.speed > 15;
-    seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
+    seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9) && camera.position.y < SEA_SHUT[1], env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard || dolphins.riding) && biome(here) === 'sea', camera, under: underwater.under, see: scene.fog ? scene.fog.far : 60, face: P.face, speed: hs, fast: racing,
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6 && !noHunt(P.x, P.z),

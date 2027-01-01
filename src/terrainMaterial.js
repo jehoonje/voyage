@@ -27,6 +27,7 @@ float vn(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(h21(i), h21(i+vec2(1.,0.)), f.x), mix(h21(i+vec2(0.,1.)), h21(i+1.), f.x), f.y);
 }
+uniform sampler2D uAirNoise; float tnT(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; } // (the same noise looked up: for what is broad and only colour)
 float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1-3.)*.2; }
 `;
 
@@ -38,7 +39,7 @@ diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
 {
   vec2 p = vWP.xz;
   float fade = 1. - smoothstep(40., 150., vDist);
-  float macro = fb(p*.022), nA = fb(p*.33), nB = vn(p*2.1), nC = vn(p*7.3);
+  float macro = tnT(p*.022)*.5 + tnT(p*.0447+7.)*.3 + tnT(p*.0902-3.)*.2, nA = fb(p*.33), nB = vn(p*2.1), nC = vn(p*7.3);
   vec3 base = diffuseColor.rgb * (.88 + macro*.24);
 
   // grass: clumps, blade speckle, sunlit tips
@@ -63,35 +64,47 @@ diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
   //   · over tens of metres: patches a little redder or paler, and faint streaks along the wind
   //   · a dune's steep faces a shade darker, its crests a little paler: the dunes' shape reads from afar
   float rip = sin(dot(p, vec2(.8,.6))*3.1 + nA*7.)*.5 + .5; // (the old broad ripple: kept for the height blend and the sea floor)
+  // (jehoon, Jan 1: "발열이 심하고". Every kind of ground was worked out in full at every dot, the desert's sand under a wood's grass and a cliff's ledges on a
+  // flat meadow, and then weighed by nothing. What weighs nothing here is now left out: on grass two thirds of the noise. hasS: sand; hasR: rock)
+  vec4 w = min(vW, 1.);
+  w.w = max(w.w, uSnowfall * .8 * (1. - w.y)); // fresh snow settles on everything but sand
+  float steep = 1. - smoothstep(.6, .85, vNy);
+  w.z = max(w.z, steep*(1. - w.w*.7));
+  bool hasS = w.y > .002, hasR = w.z > .002, hasD = vD > .002;
   float sFade = 1. - smoothstep(6., 28., vDist), gFade = 1. - smoothstep(3., 16., vDist);
   float sSteep = smoothstep(.93, .8, vNy);
-  float sq = dot(p, vec2(.83, .56)) / .14 + fb(p * .6) * 2.2, rt = fract(sq);
-  float micro = (rt < .7 ? sin(rt / .7 * 3.14159) * .55 : -sin((rt - .7) / .3 * 3.14159) * .45 + 0.) * .012 * sFade * (1. - sSteep) * (1. - smoothstep(.22, .45, fwidth(sq))); // (and none where a ripple is under ~3 pixels: no shimmer)
-  float grain = 1. + ((vn(p * 28.) - .5) * .09 + (vn(p * 61. + 3.) - .5) * .06) * gFade;
+  float micro = 0., sandGlint = 0.; vec3 sand = base*(.92 + .09*rip*fade + .07*(nC-.5)*fade);
+  if (hasS && hasD) {
+  float sq = dot(p, vec2(.83, .56)) / .14 + (vDist < 30. ? fb(p * .6) * 2.2 : 0.), rt = fract(sq);
+  micro = (rt < .7 ? sin(rt / .7 * 3.14159) * .55 : -sin((rt - .7) / .3 * 3.14159) * .45 + 0.) * .012 * sFade * (1. - sSteep) * (1. - smoothstep(.22, .45, fwidth(sq))); // (and none where a ripple is under ~3 pixels: no shimmer)
+  float grain = gFade > 0. ? 1. + ((vn(p * 28.) - .5) * .09 + (vn(p * 61. + 3.) - .5) * .06) * gFade : 1.;
   vec2 pc = floor(p * 6.), pf = fract(p * 6.) - .5 - (vec2(h21(pc + 7.), h21(pc - 7.)) - .5) * .5;
   float pebble = 1. - .38 * step(.993, h21(pc + 31.)) * (1. - smoothstep(.06, .12 + .1 * h21(pc + 3.), length(pf))) * gFade;
   float patchy = fb(p * .03 + 5.) - .5, streak = vn(vec2(dot(p, vec2(.83, .56)) * .02, dot(p, vec2(-.56, .83)) * .11)) - .5;
   vec3 sandBase = base * vec3(1. + .07 * patchy, 1., 1. - .07 * patchy) * (1. + .035 * streak);
-  vec3 sand = base*(.92 + .09*rip*fade + .07*(nC-.5)*fade);
   vec3 dsand = sandBase * vec3(1.02, .98, .93) * grain * pebble * (1. - .14 * sSteep) * (1. + .06 * smoothstep(.97, 1., vNy));
   sand = mix(sand, dsand, vD);
   // a quartz grain catching the sun, close by; it flickers on and off as the eye moves
   vec2 gc = floor(p * 60.);
   float glint = step(.9993, h21(gc)) * (1. - smoothstep(.0, .3, length(fract(p * 60.) - .5))) * step(.6, fract(h21(gc + 5.) * 7. + dot(normalize(vWP - cameraPosition), vec3(3.1, 1.7, 2.3)))) * (1. - smoothstep(4., 10., vDist));
-  float sandGlint = glint * (1. - uWet) * vD;
+  sandGlint = glint * (1. - uWet) * vD;
+  }
 
   // rock: strata bands, cracks
   float strata = sin(vWP.y*1.7 + nA*5.)*.5 + .5;
   float steepF = 1. - smoothstep(.5, .8, vNy); // cliff-ness: ledges and cracks belong on faces, not flats
+  float rockH = 0.; vec3 rockC = vec3(.47,.44,.4), sandstone = rockC;
+  if (hasR) {
   float crack = (1. - smoothstep(0., .03, abs(vn(p*.8 + vWP.y*.25) - .5))) * (.25 + .75 * steepF);
   // rock relief (metres): stepped ledges every ~2 m, blocky faces, sunken cracks
   vec2 rq = vec2(vWP.x + vWP.z * .7, vWP.y);
   float ledgeS = fract(vWP.y * .5 + nA * .4 + vn(p * .04) * 1.5);
-  float rockH = smoothstep(.5, .92, ledgeS) * (1. - smoothstep(.93, 1., ledgeS)) * .32 * steepF + vn(rq * .7 + p * .3) * .38 + vn(rq * 2.3 - p * .6) * .12 - crack * .05;
-  vec3 rockC = mix(vec3(.47,.44,.4), base, .3) * (.78 + .24*strata*fade + .16*nB) * (1. - .22*crack*fade);
+  rockH = smoothstep(.5, .92, ledgeS) * (1. - smoothstep(.93, 1., ledgeS)) * .32 * steepF + vn(rq * .7 + p * .3) * .38 + vn(rq * 2.3 - p * .6) * .12 - crack * .05;
+  rockC = mix(vec3(.47,.44,.4), base, .3) * (.78 + .24*strata*fade + .16*nB) * (1. - .22*crack*fade);
   // desert rock: banded red sandstone (dark rust, orange, cream)
+  if (hasD) {
   float band = fract(vWP.y*.42 + nA*.25 + vn(p*.05)*.6);
-  vec3 sandstone = band < .35 ? vec3(.62,.3,.2) : band < .7 ? vec3(.78,.47,.29) : band < .82 ? vec3(.88,.72,.54) : vec3(.56,.27,.19);
+  sandstone = band < .35 ? vec3(.62,.3,.2) : band < .7 ? vec3(.78,.47,.29) : band < .82 ? vec3(.88,.72,.54) : vec3(.56,.27,.19);
   sandstone *= (.82 + .2*nB + .12*strata*fade) * (1. - .18*crack*fade);
   // the great mesas past the burning ring (greatMesas.js: walls 100 m and more, and only there is desert rock this
   // high): their walls in thick beds a few metres deep, each its own shade of red, orange or a paler buff, with thin
@@ -107,6 +120,8 @@ diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
     sandstone = mix(sandstone, mix(sandstone, bedC, .75) * (1. - .18*crack*fade), bigRock);
   }
   rockC = mix(rockC, sandstone, smoothstep(.2, .6, vD));
+  }
+  }
 
   // snow: bright, cool hollows
   vec3 snowC = vec3(.93,.95,.99)*(.93 + .07*nA) - vec3(.07,.035,0.)*(1.-nB)*.6*fade;
@@ -117,13 +132,9 @@ diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
   float snowH = (nA - .5) * .35 + (nB - .5) * .05;
 
   // weights: vertex splat, steep slopes → rock, then height-blend for organic edges
-  vec4 w = min(vW, 1.);
-  w.w = max(w.w, uSnowfall * .8 * (1. - w.y)); // fresh snow settles on everything but sand
-  float steep = 1. - smoothstep(.6, .85, vNy);
-  w.z = max(w.z, steep*(1. - w.w*.7));
   vec4 hb = w + vec4(gPat-.8, rip*.3, strata*.3+.1, nA*.3)*.6;
   float mx = max(max(hb.x, hb.y), max(hb.z, hb.w));
-  vec4 b = max(hb - mx + .18, 0.); b /= b.x + b.y + b.z + b.w;
+  vec4 b = max(hb - mx + .18, 0.); b.y *= float(hasS); b.z *= float(hasR); b /= b.x + b.y + b.z + b.w;
   // the rock's photo texture, from three sides; its relief bends the normal (normal_fragment_maps, below)
   float photo = b.z * (1. - smoothstep(90., 200., vDist));
   if (photo > .02) {
@@ -163,14 +174,14 @@ diffuseColor.rgb *= 1. - .34 * vS * smoothstep(58., 92., vDist);
   float wet = max((1. - smoothstep(.2, 1.6, vWP.y)) * step(-.6, vWP.y), uWet * .55 * (1. - b.w));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.52, .5, .44), wet * .7);
   // hoarfrost (dew.js): after a clear cold night the level ground is furred white, in patches, till the morning lifts it
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .89, .95), uFrost * uDew * smoothstep(.85, .97, vNy) * (1. - b.w) * step(.3, vWP.y) * (.35 + .4 * smoothstep(.3, .7, vn(p * 2.7))));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .89, .95), uFrost * uDew * smoothstep(.85, .97, vNy) * (1. - b.w) * step(.3, vWP.y) * (.35 + .4 * smoothstep(.3, .7, uFrost * uDew > 0. ? vn(p * 2.7) : .5)));
   // after rain, puddles: water gathers where level ground dips (the hollows, chunks.js vC), not on sand that drinks it,
   // nor on snow, rock faces or slopes; they grow as the ground gets wetter and shrink as it dries. Mostly dark (the
   // ground seen through still water), the sky mirrored in them by the emissive term below
   tWet = wet;
   {
     float lvl = smoothstep(.93, .985, vNy) * smoothstep(.6, 1.5, vWP.y) * (1. - b.w) * (1. - b.y * .85) * (1. - vD) * (1. - vBog);
-    float hol = clamp(vC, -1., 1.) * .6 + (fb(p * .19) - .5) * 1.2 + (vn(p * .9) - .5) * .25;
+    float hol = uWet > .03 && lvl > 0. && vDist < 110. ? clamp(vC, -1., 1.) * .6 + (fb(p * .19) - .5) * 1.2 + (vn(p * .9) - .5) * .25 : -9.; // (dry: no puddles to place)
     tPud = lvl * smoothstep(1.02 - uWet * .9, 1.12 - uWet * .9, hol + .55) * smoothstep(.03, .14, uWet) * (1. - smoothstep(60., 110., vDist));
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.3, .3, .28), tPud);
   }
@@ -346,6 +357,7 @@ export function createTerrainMaterial({ fire = false, lea = false } = {}) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const cliff = cliffTextures();
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uAirNoise = AIR.uAirNoise;
     Object.assign(sh.uniforms, { uTime: windTime, uWet: ATMOS.wet, uSnowfall: ATMOS.snow, uUnder: ATMOS.under, uRain: ATMOS.rain, uGlow: ATMOS.glow, uDew: ATMOS.dew, uFrost: ATMOS.frost, uSurfT: ATMOS.surfT, uSurfA: ATMOS.surfA, tSea: ATMOS.seaDepth, uSea: ATMOS.seaDepthAt, tFoam: ATMOS.foamTex, uSkyTop: ATMOS.skyTop, uSkyHor: ATMOS.skyHor, uSunDir: ATMOS.sunDir, uSunCol: ATMOS.sunCol, uMemory: ATMOS.memory, uCliff: { value: cliff.map }, uCliffN: { value: cliff.nrm } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aW; attribute float aD; attribute float aC; attribute float aS; varying float vS; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;')
@@ -397,7 +409,7 @@ if (tWet > .02 || tPud > .01) {
       put('fragmentShader', '#include <opaque_fragment>', 'outgoingLight += fGlow;\n#include <opaque_fragment>');
     }
     if (lea) { // (the same way: and where it is all meadow the common ground isn't worked out at all)
-      sh.uniforms.uAirNoise = AIR.uAirNoise; sh.uniforms.uLeaB = AIR.uLeaB;
+      sh.uniforms.uLeaB = AIR.uLeaB;
       const put = (k, a, b) => { if (!sh[k].includes(a)) throw new Error('meadow ground: ' + a.slice(0, 40)); sh[k] = sh[k].replace(a, b); };
       put('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aL; varying vec4 vL;');
       put('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvL = aL;');

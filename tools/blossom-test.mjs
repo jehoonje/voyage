@@ -7,6 +7,7 @@
 //     blossom-flora.glb; seven footpaths, a score of small ponds
 //   · the fair sky (blossomView.js), the meadow's sound (soundscape.js), its name and its ring on the map
 //   node tools/blossom-test.mjs
+import { readSrc } from './read-src.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -167,7 +168,7 @@ ok('outside it nothing changes', blossomField(0, 0) === 0 && blossomField(BLOSSO
 }
 
 /* ---------------- the rest of the game ---------------- */
-const view = read('src/blossomView.js'), main = read('src/main.js'), sound = read('src/soundscape.js'), grass = read('src/grass.js'), chunks = read('src/chunks.js'), map = read('src/map.js'), ko = read('src/i18n/ko.js'), lic = read('public/assets/LICENSES.md'), flora = read('src/wonderFlora.js');
+const view = read('src/blossomView.js'), main = read('src/main.js'), sound = read('src/soundscape.js'), grass = read('src/grass.js'), chunks = readSrc('chunks.js'), map = read('src/map.js'), ko = read('src/i18n/ko.js'), lic = read('public/assets/LICENSES.md'), flora = read('src/wonderFlora.js');
 { const wf = fs.readFileSync(path.join(ROOT, 'src/wonderFlora.js'), 'utf8');
   ok('the hills\' plants in soft colours, not loud primaries (softOf: blossom file only)', /uniform float uSoft/.test(wf) && /K\.file === 'blossom' \? \(TREE_KINDS\.has\(kind\) \? 0\.3 : 0\.6\) : 0/.test(wf)); }
 ok('always fair weather there', /bn = blossomNear\(x, z\), w = bn > 0\.35 \? 'clear' : null/.test(view) && /weather\.steer\(w\)/.test(view) && blossomNear(BLOSSOM.x, BLOSSOM.z) === 1 && blossomNear(0, 0) === 0);

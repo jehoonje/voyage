@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2, sstep, vnoise } from './noise.js';
 import { meshRaw, ellipsoid, roundBox, cone, smin, smax } from './character/sculpt.js';
+import { SPIRE_SIZE } from './greatMeadows.js';
 
 /* ---------- seeded helpers ---------- */
 let s = 1;
@@ -224,7 +225,7 @@ function firCrown(cards, { y0 = 0.5, y1 = 8.7, whorls = 14, maxLen = 2.4 } = {})
  * hanging down along the cone. Giants, some 35 to 45 m, so a wood of them stands like a wall (jehoon, Jan 1: "나무군락은 나무가 크고높아야 웅장하지"): a
  * bare foot of trunk to walk in under, and twice the whorls, or their sprays would be as large as sails. SPIRE: size: how much larger than the other woods' trees they stand; and how wide it is (m) at a part t of its height, for the far ones cut to the same shape (leaFirs.js).
  */
-export const SPIRE = { size: 3.5, foot: 0.85, top: 10.1, wide: (t) => 1.62 * Math.pow(1 - t, 0.9) * (0.66 + 0.34 * Math.min(1, t * 7)) + 0.03 };
+export const SPIRE = { size: SPIRE_SIZE, foot: 0.85, top: 10.1, wide: (t) => 1.62 * Math.pow(1 - t, 0.9) * (0.66 + 0.34 * Math.min(1, t * 7)) + 0.03 };
 function spireCrown(cards) {
   const limbs = [], N = 27, up = V(0, 1, 0);
   for (let i = 0; i < N; i++) {

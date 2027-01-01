@@ -69,7 +69,7 @@ for (let i = 0; i < 4; i++) {
   ok('none of them by the lone tree', close === 0);
   // the change from a fir's picture to the fir itself (reach.js FIR_MELT): one whole before the other goes, and all inside what the chunks have standing
   ok('a far fir is a picture of the real one, and melts into it', FIR_MELT[0] < FIR_MELT[1] && FIR_MELT[1] < FIR_MELT[2] && FIR_MELT[2] < CHUNK * CHUNK_RADIUS && /TYPES\.spire, picture = createFirPicture/.test(read('leaFirs.js')) && /smoothstep\(\$\{num\(FIR_MELT\[0\]\)\}, \$\{num\(FIR_MELT\[1\]\)\}, d\)/.test(read('firGlsl.js')) && /FIR_MELT\[1\]/.test(read('vegetation.js')));
-  ok('and leans, turns and stands as it does', /palmLean\('spire', rr, 0, 0, null\)/.test(read('leaFirs.js')) && /firFoot\(/.test(read('leaFirs.js')) && /firFoot\(/.test(read('chunks.js'))); }
+  ok('and leans, turns and stands as it does', /palmLean\('spire', rr, 0, 0, null\)/.test(read('leaFirs.js')) && /firFoot\(/.test(read('leaFirs.js')) && /firFoot\(/.test(read('growth.js'))); }
 { // what the hills and the nearer trees hide is not drawn: and what is not drawn is hidden, three and a half metres to any side too (skyline.js, throng.js)
   const { createSkyline } = await import('../src/skyline.js'), { throng } = await import('../src/throng.js'), { treeGirth, treeStretch } = await import('../src/forestry.js'), G = await import('../src/greatMeadows.js'), M = makeLea(), land = (x, z) => greatMeadowAt(x, z, 0, M).h;
   const SH = { full: 1.7, top: 10.35, wide: 1.65 }, rnd = ((k) => () => (k = (k * 16807) % 2147483647) / 2147483647)(77), out = []; let wrong = 0, asked = 0, hid = 0, sq = 0;
@@ -86,7 +86,7 @@ for (let i = 0; i < 4; i++) {
     out.push(`${name}: ${whole} of ${l.length} whole`); if (name === 'in the wood' && whole > l.length * 0.15) wrong += 1000;
   }
   ok('what the hills and the nearer trees hide is left out, and nothing else is', wrong <= asked * 0.01 && asked > 500 && hid > 100, `${wrong} of ${asked} wrongly; ${hid} of ${sq} places behind a hill; ${out.join('; ')}`); }
-ok('and nothing else is planted there', /s\.lea > 0\.3 \? \(firAt\(x, z\) \? 'spire' : null\)/.test(read('chunks.js')) && firSize(0) >= 0.3);
+ok('and nothing else is planted there', /s\.lea > 0\.3 \? \(firAt\(x, z\) \? 'spire' : null\)/.test(read('growth.js')) && firSize(0) >= 0.3);
 { const [x, z] = facePlace('daisy', 0), s = sample(x, z), [a, b] = facePlace('fold', 0), t = sample(a, b); ok('daisies on their own hills, none on the folded ones', leaDaisy(x, z, s) > 0.4 && leaDaisy(a, b, t) === 0); }
 ok('its sky and its long view fade in at its edge and are nowhere else', leaVista(...facePlace('fir', 0)) === 1 && leaVista(-1800, 1140) === 0 && leaVista(15413, 35560) === 0);
 ok('its clouds, flowers and far firs are only made there', /if \(near > 0 && !parts\)/.test(read('leaView.js')) && /if \(k <= 0\.004\) \{ mesh\.visible = false; return; \}/.test(read('leaClouds.js')));
