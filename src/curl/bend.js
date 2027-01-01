@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { CHUNK } from '../reach.js';
 import { BLOSSOM } from '../blossom.js';
 import { CLOUD_LOOKUP } from '../cloudSea.js';
-import { HEAVE, HEAVE_GLSL, drawnUp } from '../leaHeave.js';
+import { HEAVE, HEAVE_GLSL, drawnUp, LIFT, N } from '../leaHeave.js';
 
 /** what stands up more than CAP of the radius toward the axis is pressed together there (a mountain opposite would reach down through one); up to SOFT of that untouched */
 const CAP = 0.62, SOFT = 0.35, SEAM = 0.84, OVER = 0.13; // (OVER: joined, a thing on the seam goes on this much past it: more than a triangle of the coarse sheet)
@@ -33,7 +33,7 @@ export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0, join: 0 }; // 
 
 export const CURL_GLSL = /* glsl */ `
 float cuFar = 0.; // (1: the far land's sheets, which always run on a little past the seam and are cut there dot by dot)
-layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC, hvA, hvB, hvX, hvZ; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top. hv…: the great meadows' waves (../leaHeave.js): its A and B; the map's two ways as the camera sees them, and how far the eye is carried up
+layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC, hvA, hvB, hvX, hvZ, hvC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top. hv…: the great meadows' waves (../leaHeave.js): its A and B; the map's two ways as the camera sees them, and how far the eye is carried up
 ${HEAVE_GLSL}vec3 curlV(vec3 v){
   vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), m = cuU.w * (1. + ${OVER} * max(cuC.y, cuFar)), D = clamp(d, -m, m), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
   float Y = y > s ? s + (y - s) / (1. + (y - s) / (c - s)) : y; Y = mix(y, Y, smoothstep(.0, .7, abs(a))) * (1. - smoothstep(${SEAM}, 1., t) * (1. - cuC.y));
@@ -154,7 +154,7 @@ export function bentSource(src) {
 void main(){
   curlMain(); mat4 P = projectionMatrix;${far ? ' cuFar = 1.; vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
   if (hvA.w > 0. && P[3][3] < .5) { // (the meadows' waves: straight up or down, by where it stands)
-    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w); vec2 g; v += cuU.xyz * (heaveSum(vec2(dot(v, hvX.xyz), dot(v, hvZ.xyz)), hvA, hvB, g) - hvX.w);
+    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w); vec2 g; v += cuU.xyz * (heaveSum(vec2(dot(v, hvX.xyz), dot(v, hvZ.xyz)), hvA, hvB, hvC, g) - hvX.w);
     gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);
   }
   if (cuO.w > 0. && P[3][3] < .5) {
@@ -168,7 +168,18 @@ void main(){
 export function hookShaders(renderer, camera, want, air = null) {
   const gl = renderer.getContext(), put = gl.shaderSource; let n = 0;
   gl.shaderSource = function (sh, src) { const s = bentSource(src); if (s !== src) n++; return put.call(gl, sh, s); };
-  const data = new Float32Array(32), was = new Float32Array(32).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, 128, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
+  const data = new Float32Array(36), was = new Float32Array(36).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, 144, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
+  // the meadows' waves ask a picture (leaHeave.js LIFT) in every vertex shader: on the last unit there is, which three, counting from the first, never comes to; each program is told once
+  const unit = Math.min(31, gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) - 1), told = new WeakSet(), use = gl.useProgram; let tex = null, laid = 0;
+  gl.useProgram = function (p) { use.call(gl, p); if (p && !told.has(p)) { told.add(p); const at = gl.getUniformLocation(p, 'hvT'); if (at) gl.uniform1i(at, unit); } };
+  const lifted = () => {
+    if (tex && laid === LIFT.version) return; laid = LIFT.version; const on = gl.getParameter(gl.ACTIVE_TEXTURE); gl.activeTexture(gl.TEXTURE0 + unit); if (!tex) { tex = gl.createTexture(); }
+    gl.bindTexture(gl.TEXTURE_2D, tex); const keep = [gl.UNPACK_FLIP_Y_WEBGL, gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, gl.UNPACK_ALIGNMENT, gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS].map((n) => [n, gl.getParameter(n)]);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2); for (const n of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(n, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.HALF_FLOAT, LIFT.half); for (const [n, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, n, v);
+    for (const [n, v] of keep) gl.pixelStorei(n, v); gl.activeTexture(on);
+  };
+  renderer.domElement.addEventListener('webglcontextrestored', () => { tex = null; });
   const o = new THREE.Vector3(), render = renderer.render;
   renderer.render = function (scene, camera) {
     const k = want(scene, camera) ? BEND.k : 0; data[3] = k;
@@ -178,10 +189,10 @@ export function hookShaders(renderer, camera, want, air = null) {
     }
     const hv = HEAVE.amp > 0 && want(scene, camera); data[19] = hv ? HEAVE.amp : 0;
     if (hv) {
-      camera.updateMatrixWorld(); const M = camera.matrixWorldInverse, A = HEAVE.A, B = HEAVE.B; data[16] = A.x; data[17] = A.y; data[18] = A.z; data[20] = B.x; data[21] = B.y; data[22] = B.z; data[23] = B.w;
+      camera.updateMatrixWorld(); const M = camera.matrixWorldInverse, A = HEAVE.A, B = HEAVE.B; data[16] = A.x; data[17] = A.y; data[18] = A.z; data[20] = B.x; data[21] = B.y; data[22] = B.z; data[23] = B.w; data[32] = HEAVE.C.x; data[33] = HEAVE.C.y; data[34] = HEAVE.C.z; data[35] = HEAVE.C.w; lifted();
       const seamWas = data[7]; o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seamWas; o.set(1, 0, 0).transformDirection(M).toArray(data, 24); data[27] = HEAVE.eye; o.set(0, 0, 1).transformDirection(M).toArray(data, 28);
     }
-    let same = true; for (let i = 0; i < 32; i++) if (data[i] !== was[i]) { same = false; break; }
+    let same = true; for (let i = 0; i < 36; i++) if (data[i] !== was[i]) { same = false; break; }
     if (!same) { was.set(data); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); }
     const back = k > 0 && air ? air(scene) : null, r = render.call(renderer, scene, camera); if (back) back(); return r;
   };
@@ -198,7 +209,7 @@ function hookSight() {
   const flat = THREE.Vector3.prototype.project; THREE.Vector3.prototype.project = function (cam) { if (HEAVE.amp > 0 && cam === eye) this.y += drawnUp(this.x, this.z); if (BEND.k > 0 && cam === eye) curled(this.x, this.y, this.z, this); return flat.call(this, cam); };
   const S = new THREE.Sphere(), plain = THREE.Frustum.prototype.intersectsSphere;
   THREE.Frustum.prototype.intersectsSphere = function (ball) {
-    const k = BEND.k; if (!(k > 0) && HEAVE.amp > 0 && this.planes[0].normal.dot(this.planes[1].normal) >= -0.999) { S.center.copy(ball.center); S.center.y += drawnUp(ball.center.x, ball.center.z); S.radius = ball.radius + Math.min(HEAVE.amp * 2, ball.radius * 0.6); return plain.call(this, S); }
+    const k = BEND.k; if (!(k > 0) && HEAVE.amp > 0 && this.planes[0].normal.dot(this.planes[1].normal) >= -0.999) { S.center.copy(ball.center); S.center.y += drawnUp(ball.center.x, ball.center.z); S.radius = ball.radius * 2 + 2; return plain.call(this, S); }
     if (!(k > 0)) return plain.call(this, ball);
     const P = this.planes; if (P[0].normal.dot(P[1].normal) < -0.999) return plain.call(this, ball); // (the sun's own box: flat)
     const r = ball.radius, c = ball.center; if (r * k > 0.9) return true;

@@ -413,7 +413,9 @@ function heaveStep(dt, calm) {
 }
 /** how far the eye goes up with it: as you do, and over whatever crest comes between it and you */
 function heaveEye(dt) {
-  if (HEAVE.amp > 0) { const c = camera.position, h0 = heave(P.x, P.z).h; let up = h0; for (const [t] of LEA_SIGHT) up = Math.max(up, (heave(P.x + (c.x - P.x) * t, P.z + (c.z - P.z) * t).h - (1 - t) * h0) / t); HEAVE.eye += (up - HEAVE.eye) * Math.min(1, dt * 9); } else HEAVE.eye = 0;
+  if (HEAVE.amp > 0) { const c = camera.position, h0 = heave(P.x, P.z).h; let up = h0; for (const [t] of LEA_SIGHT) up = Math.max(up, (heave(P.x + (c.x - P.x) * t, P.z + (c.z - P.z) * t).h - (1 - t) * h0) / t); HEAVE.eye += (up - HEAVE.eye) * Math.min(1, dt * 9);
+    { const d = Math.max(1.5, Math.hypot(P.x - c.x, P.z - c.z)), y = P.y + 1.3 - c.y, a = Math.atan2(y + h0 - HEAVE.eye, d) - Math.atan2(y, d); camera.rotateX(Math.max(-0.9, Math.min(0.9, a)) * 0.85); camera.updateMatrixWorld(); } // (and it looks after you when the land drops away with you)
+  } else HEAVE.eye = 0;
   tellHeave(camera.position.x, camera.position.z);
 }
 const volcanoes = createVolcanoView(scene, env, farland, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out

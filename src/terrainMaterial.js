@@ -15,6 +15,7 @@ import { SURF_GLSL, SURF_T, DRY_S, UP, SURF_FAR, SURF_HOLD } from './surf.js';
 import { FIRE_HEAD, FIRE_FRAG } from './volcanoGround.js';
 import { AIR } from './airlight.js';
 import { LEA_HEAD, LEA_FRAG } from './leaGround.js';
+import { HEAVE_LIGHT } from './leaHeave.js';
 
 const FRAG_HEAD = /* glsl */ `
 varying float vS; varying vec3 vWP; varying float vNy; varying float vDist; varying vec4 vW; varying float vD; varying vec3 vWN; varying float vC; varying float vBog;
@@ -411,8 +412,8 @@ if (tWet > .02 || tPud > .01) {
     if (lea) { // (the same way: and where it is all meadow the common ground isn't worked out at all)
       sh.uniforms.uLeaB = AIR.uLeaB;
       const put = (k, a, b) => { if (!sh[k].includes(a)) throw new Error('meadow ground: ' + a.slice(0, 40)); sh[k] = sh[k].replace(a, b); };
-      put('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aL; varying vec4 vL;');
-      put('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvL = aL;');
+      put('vertexShader', '#include <common>', '#include <common>\nattribute vec4 aL; varying vec4 vL; varying float vHeave;\nuniform vec3 uSunDir;' + HEAVE_LIGHT);
+      put('vertexShader', '#include <project_vertex>', '#include <project_vertex>\nvL = aL; vHeave = heaveLight((modelMatrix * vec4(transformed, 1.)).xz, uSunDir);');
       put('fragmentShader', TRIPLANAR_GLSL, TRIPLANAR_GLSL + LEA_HEAD);
       put('fragmentShader', FRAG_SPLAT, FRAG_SPLAT + LEA_FRAG);
       // a sward is no flat floor: its blades stand up and take a low sun full on, so a field glows where bare ground would lie dark (farland.js has it so, too)

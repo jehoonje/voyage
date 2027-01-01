@@ -218,8 +218,9 @@ export function createPhysics(world, fires, { plain = false } = {}) {
       feet = P.y;
       const g0 = plain ? (x, z) => lie(P, x, z, e) : h;
       const deck = !!decks && P.grounded && !P.swim && !(indoors && indoors()) && decks.grade(P, lean); // (on a rope bridge: its planks, not the gorge under it)
-      const gx = deck ? lean[0] : (g0(P.x + e, P.z) - g0(P.x - e, P.z)) / (2 * e);
-      const gz = deck ? lean[1] : (g0(P.x, P.z + e) - g0(P.x, P.z - e)) / (2 * e);
+      let gx = deck ? lean[0] : (g0(P.x + e, P.z) - g0(P.x - e, P.z)) / (2 * e);
+      let gz = deck ? lean[1] : (g0(P.x, P.z + e) - g0(P.x, P.z - e)) / (2 * e);
+      const swell = P.swell && P.grounded && !P.swim && !P.hooked; if (swell) { gx += P.swell.gx; gz += P.swell.gz; } // (the great meadows' land in waves, leaRide.js: how it truly lies just now)
       const grade = Math.hypot(gx, gz);
 
       // target velocity
@@ -245,7 +246,7 @@ export function createPhysics(world, fires, { plain = false } = {}) {
       }
       // a gust that shoves you along the ground (a dust devil's swirl: main.js sets P.wind, m/s)
       if (P.wind && P.grounded && !P.swim && !P.hooked) { tx += P.wind.x; tz += P.wind.z; }
-      const swell = P.swell && P.grounded && !P.swim && !P.hooked; if (swell) { tx += P.swell.x; tz += P.swell.z; } // (the great meadows' waves: down their slopes, and no firm footing: leaRide.js)
+      if (swell) { const s = P.swell.slip / Math.max(1, grade); tx -= gx * s; tz -= gz * s; } // (down its slopes, and no firm footing)
       // on a grapple wire the wire steers you (grapple.js sets the velocity); flung off one, the air barely
       // slows you, so the swing carries on
       const rate = P.swim ? RATE.water : !P.grounded ? (P.flung ? RATE.flung : RATE.air) : (tl > 0 ? RATE.ground : RATE.brake) * (swell ? 0.45 : 1);

@@ -22,6 +22,7 @@ import { FIRE_FROM, FIRE_TO } from './volcano.js';
 import { mesaVista } from './greatMesas.js';
 import { leaVista, leaDaisy, LEA_FROM } from './greatMeadows.js';
 import { GUST_GLSL } from './meadowBlades.js';
+import { HEAVE_LIGHT } from './leaHeave.js';
 import { fallsFrame, fallsWorld, rimEdge, cliffW } from './wonders.js';
 import { AIR_GLSL, AIR, CLOUD_FIELD, AIR_END } from './airlight.js';
 import { CLOUD_LOOKUP } from './cloudSea.js';
@@ -78,14 +79,15 @@ const VERT = /* glsl */ `
 attribute float aHot; // the burning ring: m in from the edge of the lava, < 0 off it
 attribute float aLift; // m: how far it comes down next to the real ground
 attribute vec4 aLand; // rgb: the ground's colour; a: 1 sea, -1 wood, 0 open, .2 the burning ring (a wood was .5, and so was every shore, half way from open land to the sea)
-varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
-uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise;
+varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot, vHeave;
+uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise; uniform vec3 uLDir;
+${HEAVE_LIGHT}
 ${CLOUD_FIELD}
 void main(){
   vec4 wp = modelMatrix * vec4(position, 1.);
   vec2 off = abs(wp.xz - cameraPosition.xz);
   wp.y -= aLift * (1. - smoothstep(${NEAR}., ${NEAR * 2}., max(off.x, off.y)));
-  vW = wp.xyz; vN = normal; vL = aLand; vHot = aHot;
+  vW = wp.xyz; vN = normal; vL = aLand; vHot = aHot; vHeave = heaveLight(wp.xz, uLDir);
   vSh = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02);
   gl_Position = projectionMatrix * viewMatrix * wp;
 #ifdef CONE
@@ -100,7 +102,7 @@ uniform float uShow;
 #endif
 uniform vec4 uInner, uLeaL; uniform sampler2D uLeaMap; uniform vec3 uAmb, uSunC, uHemiS, uHemiG, uSunL, uLDir, fogColor, uTop, uHorizon, uDir, uSunCol, uSnow; uniform float fogNear, fogFar, uDay, uTime, uLeaB;
 uniform sampler2D uAirNoise, tReady;
-varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
+varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot, vHeave;
 ${AIR_GLSL}
 ${CLOUD_LOOKUP}
 ${LAND_MAP_GLSL}
@@ -188,7 +190,7 @@ void main(){
   g = mix(g, g * vec3(.52, .5, .44), mapped * (1. - smoothstep(.2, 1.6, hM.x)) * .7); // (wet and darker along the water, as the near bank: terrainMaterial.js)
   float shade = vSh, nl = max(dot(n, uLDir), 0.);
   if (lea > .01) nl = max(dot(normalize(n + uLDir * .32 * lea), uLDir), 0.);
-  if (lea > .01) g *= mix(1., heaveLight(vW.xz, uLDir), lea); // (its waves: leaHeave.js)
+  if (lea > .01) g *= mix(1., vHeave, lea); // (its waves: leaHeave.js)
   if (lea > .01) { // the nap of the sward, the waves in its tall grass, and the hills' long shadows, as the near ground has them (leaGround.js, leaLight.js)
     g *= 1. + lea * ((leaN(vW.xz * .5) - .5) * .2 * (1. - smoothstep(150., 420., d)) + (leaN(vW.xz * .19) - .5) * .14 * fine);
     if (vHot > .01) { // (combed by the wind as the near ground's is: leaGround.js)

@@ -23,7 +23,7 @@ float specks(vec2 at, float n, float size, float px, float low, float cell, vec2
 }`;
 
 export const LEA_HEAD = /* glsl */ `
-varying vec4 vL; uniform float uLeaB; // (uAirNoise: the common ground has it already, terrainMaterial.js)
+varying vec4 vL; varying float vHeave; uniform float uLeaB; // (uAirNoise: the common ground has it already, terrainMaterial.js)
 float leaN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; } // (farland.js has the very same: the strands run on from the one into the other)
 ${GUST_GLSL.replace(/uniform vec4 uPet;[\s\S]*$/, '')}
 ${SPECKS_GLSL}
@@ -60,7 +60,7 @@ if (vL.x > .004) {
   if (vL.y > .01) white = max(white, vL.y * mix(smoothstep(.56, .74, vn(p * 2.7) * .66 + vn(p * 1.1 + 9.) * .34), .2 + .1 * vn(p * .06), smoothstep(.12, .5, max(px * 1.7, d * .0015))) * .75 * smoothstep(32., 80., d)); // (and further, as the far land has them: farland.js)
   float gold = vL.w > .01 ? specks(p + 71., vL.w * 7., .017, px, low, .33, way) * smoothstep(9., 19., d) : 0.;
   lea = mix(lea, vec3(.93, .93, .88), white); lea = mix(lea, vec3(.95, .74, .1) * .9, gold);
-  lea *= (1. - .22 * uWet) * heaveLight(p, uSunDir);
+  lea *= (1. - .22 * uWet) * vHeave;
   lea = mix(lea, vec3(.84, .89, .95), uFrost * uDew * (.3 + .35 * b));
   diffuseColor.rgb = mix(diffuseColor.rgb, lea, vL.x);
   tBump = mix(tBump, ((a - .5) * .16 + (b - .5) * .1 * kb + (e - .5) * .05 * ke + rough) * (1. - smoothstep(60., 170., d)), vL.x);
