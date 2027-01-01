@@ -5,9 +5,10 @@
 // once, and the shader stands it anywhere: how high the ground is under each blade, which way it slopes, what colour the grass is and how
 // long, it looks up in a small picture of the land about you (leaSheet.js; ../whorl/land.js SHEET). They bow to the same waves, lie the same
 // way, and wear the same light.
-//   · rings: each ring's square is about twice as wide as the one's inside it, its blades about half as close and twice as broad, so
-//     they come to the same few pixels wherever they stand. A blade of one ring comes in just where one of the ring before goes, each at a
-//     distance of its own: there is no line between them.
+//   · rings: each ring's square is as wide as the one's inside it or twice so: small enough that few reach out past the edge of a phone's
+//     narrow picture, or over a hill. Its blades are about half as close and twice as broad, so they come to the same few pixels wherever
+//     they stand. A blade of one ring comes in just where one of the ring before goes, each at a distance of its own: there is no line
+//     between them.
 //   · cost: solid triangles, one or three to a blade, only of the squares in view; the far half of a ring sends only as many as stand there.
 import * as THREE from 'three';
 import { ATMOS } from './atmos.js';
@@ -18,9 +19,9 @@ import { PET_AT, sheetShaders } from './meadowBlades.js';
 export const RINGS = [
   { in: [9.5, 17.5], out: [25, 34], s: 3, per: 52, segs: 2, shade: true },
   { in: [25, 34], out: [50, 66], s: 6, per: 21, segs: 2, shade: true },
-  { in: [50, 66], out: [104, 132], s: 12, per: 8.6, segs: 1 },
-  { in: [104, 132], out: [215, 270], s: 24, per: 3.1, segs: 1 },
-  { in: [215, 270], out: [400, 478], s: 48, per: 1.1, segs: 1 },
+  { in: [50, 66], out: [104, 132], s: 6, per: 8.6, segs: 1 },
+  { in: [104, 132], out: [215, 270], s: 12, per: 3.1, segs: 1 },
+  { in: [215, 270], out: [400, 478], s: 24, per: 1.1, segs: 1 },
 ];
 
 /** a square of blades, the first of them standing at any distance the ring has, the last only at its near end (aB.z: its rank, 0..1) */
@@ -45,6 +46,7 @@ function square(R, n) {
  * the land curls up and comes round to itself after so many metres of x (roll/bend.js; its cull says how far off a place then is: away).
  */
 export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rings = RINGS, name = 'grass', much = 1, round = 0, from = 17.5 }) {
+  if (round) rings = rings.map((R, i) => (i > 1 ? { ...R, s: R.s * 2 } : R)); // (land that curls up shows nearly all of itself: smaller squares would only be more to count)
   if (from < rings[0].in[1]) rings = [{ ...rings[0], in: [from * 0.55, from] }, ...rings.slice(1)]; // (from: m, where the single blades about one's feet have all gone: nearer on a weak phone)
   const [vertexShader, fragmentShader] = sheetShaders(glsl), eye = { value: new THREE.Vector3() }, amb = { value: new THREE.Color() }, sun = { value: new THREE.Color() }, fire = { value: new THREE.Vector4(0, -999, 0, 0) }, player = { value: new THREE.Vector3(0, 0, 1e6) }, at = [0, 0];
   const parts = [];
@@ -66,18 +68,18 @@ export function createSheetBlades(scene, { glsl, uniforms: own, stand, part, rin
     set visible(v) { on = v; if (!v) { turn = -1; for (const p of parts) p.mesh.visible = false; } },
     setLight(a, s, f) { amb.value.copy(a); sun.value.copy(s); if (f) fire.value.set(f.x, f.y + 0.5, f.z, f.strength); else fire.value.w = 0; },
     player(x, z) { player.value.set(x, 0, z); },
-    /** the squares in view (cull: meadowBlades.js Cull). version: goes up when the picture of the land has changed */
-    show(cull, version = 0) {
+    /** the squares in view (cull: meadowBlades.js Cull). version: goes up when the picture of the land has changed; hills: what these hide (skyline.js), or none */
+    show(cull, version = 0, hills = null) {
       eye.value.set(cull.x - Math.fround(cull.x), cull.y - Math.fround(cull.y), cull.z - Math.fround(cull.z));
       if (!on || (turn === cull.turn && seen === version)) return;
       turn = cull.turn; seen = version; for (const p of parts) p.n = 0;
       for (let k = 0; k < parts.length; k += 2) {
         const { s, in: from, out } = parts[k].R, wide = round ? Math.min(round / 2 + s, out[1] * 1.6) : out[1], i0 = Math.floor((cull.x - wide) / s), i1 = Math.floor((cull.x + wide) / s), j0 = Math.floor((cull.z - out[1]) / s), j1 = Math.floor((cull.z + out[1]) / s), half = s * 0.7072;
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          const x = (i + 0.5) * s, z = (j + 0.5) * s, dx = x - cull.x, dz = z - cull.z, flat = Math.hypot(dx, dz);
-          if ((round ? Math.abs(dz) : flat) - half > out[1] || !stand(x, z, s, at)) continue;
+          const x = (i + 0.5) * s, z = (j + 0.5) * s; if (!round && !cull.may(x, z, half + 1, 160)) continue;
+          const dx = x - cull.x, dz = z - cull.z, flat = Math.hypot(dx, dz); if ((round ? Math.abs(dz) : flat) - half > out[1] || !stand(x, z, s, at)) continue;
           const dy = Math.max(0, Math.abs(at[0] - cull.y) - at[1]), d = round ? cull.away(x, at[0], z) - at[1] : Math.hypot(flat, dy);
-          if (d - half > out[1] || (round ? d + half + 2 * at[1] : Math.hypot(flat + half, Math.abs(at[0] - cull.y) + at[1])) < from[0] * 0.92 || !cull.sees(x, at[0], z, Math.hypot(half, at[1]) + 1)) continue;
+          if (d - half > out[1] || (round ? d + half + 2 * at[1] : Math.hypot(flat + half, Math.abs(at[0] - cull.y) + at[1])) < from[0] * 0.92 || !cull.sees(x, at[0], z, Math.hypot(half, at[1]) + 1) || (hills && hills.hides(x, z, half, at[0] + at[1]))) continue;
           const p = parts[d - half < parts[k].d1 ? k : k + 1]; if (p.n >= p.max) continue;
           const q = ((i * 7 + j * 13) % 4 + 4) % 4, a = p.cell.array, o = p.n++ * 4; a[o] = x; a[o + 1] = z; a[o + 2] = q === 0 ? 1 : q === 2 ? -1 : 0; a[o + 3] = q === 1 ? 1 : q === 3 ? -1 : 0;
         }

@@ -447,7 +447,7 @@ export class ChunkManager {
           // a trunk's shadow (boughs and roots and all) from the lighter trunk, seen only by the sun's shadow cameras: in a
           // shadow map's 8 cm texels the two are the same shape, at a third of the triangles. (Crowns keep their own:
           // the dappled light through the leaves is drawn from every card.)
-          if (lg.index && TALL.has(t)) {
+          if ((lg.index || t === 'spire') && TALL.has(t)) { // (and the giants of the meadows their crowns too: half the cards, so much larger, throw the same shade from thirty metres up)
             const sh = new THREE.InstancedMesh(alt, mat, cnt);
             sh.instanceMatrix = im.instanceMatrix; // (shares the trees' places: a felled one goes from both)
             sh.name = t; sh.frustumCulled = false; sh.layers.set(SHADOW_ONLY); sh.castShadow = false;

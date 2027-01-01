@@ -1,7 +1,7 @@
 // How a far fir is drawn from its picture (leaFirs.js, firPicture.js): the strip it hangs on, turned to whoever looks; the two sides
 // nearest to theirs, one passing into the other; and the light on it, the very light the real one stands in.
 import { CHUNK, FIR_MELT } from './reach.js';
-import { SIDES, WIDE, LOW, HIGH } from './firPicture.js';
+import { SIDES, WIDE, LOW, HIGH, FW, FH } from './firPicture.js';
 
 const num = (v) => v.toFixed(4);
 
@@ -15,7 +15,7 @@ const FIR_VERT = /* glsl */ `
   float f = fract(a / 6.2831853) * ${SIDES}., i0 = floor(f), w1 = f - i0, turn = w1 * ${num((Math.PI * 2) / SIDES)};
   vI = vec3(mod(i0, ${SIDES}.), mod(i0 + 1., ${SIDES}.), smoothstep(.34, .66, w1)); vRow = smoothstep(.2, .44, e);
   float k = max(e - .85, 0.) * 1.6; vec3 r = vec3(sin(a), 0., -cos(a)), u = vec3(-cos(a) * sin(k), cos(k), -sin(a) * sin(k)); // (it stands upright, as the tree does; only from high over it does it lie back)
-  float s = position.y, w = min(1., (1. - s) * 1.3 + .14), S = mix(${num(LOW)}, ${num(HIGH)}, s); vQ = vec2(position.x * w * .5 + .5, s);
+  float s = mix(aPart.x, 1. - aPart.y, position.y), w = min(1., (1. - s) * 1.3 + .14), S = mix(${num(LOW)}, ${num(HIGH)}, s); vQ = vec2(position.x * w * .5 + .5, s);
   transformed = r * position.x * w * ${num(WIDE)} + u * S; float hy = max(S, 0.);
   transformed.xz += vec2(sin(uTime * 1.1 + P.x * .13 + P.z * .07), cos(uTime * .9 + P.x * .05 - P.z * .11)) * hy * hy * .0032; // (the tree's own sway: vegPatch.js)
   firOut = w * ${num(WIDE)} * sw;
@@ -36,25 +36,26 @@ const FIR_SHADE = /* glsl */ `
 #endif`;
 const C45 = num(Math.cos((Math.PI * 2) / SIDES)), S45 = num(Math.sin((Math.PI * 2) / SIDES));
 const FIR_LOOK = /* glsl */ `
-/** the two pictures nearest to where one looks from, one passing into the other: how it looks there */
-vec4 firLook(float row, vec2 gx, vec2 gy){
-  vec2 k = vec2(${num(1 / SIDES)}, .5); vec4 A = textureGrad(uFirLook, (vec2(vI.x, row) + vQ) * k, gx, gy);
-  return vI.z > .002 ? mix(A, textureGrad(uFirLook, (vec2(vI.y, row) + vQ) * k, gx, gy), vI.z) : A;
+/** the two pictures nearest to where one looks from, one passing into the other: how it looks there (c: how much each of them covers) */
+vec4 firLook(float row, float lod, out vec2 c){
+  vec2 k = vec2(${num(1 / SIDES)}, .5); vec4 A = textureLod(uFirLook, (vec2(vI.x, row) + vQ) * k, lod); c = vec2(A.a, 0.);
+  if (vI.z > .002) { vec4 B = textureLod(uFirLook, (vec2(vI.y, row) + vQ) * k, lod); c.y = B.a; A = mix(A, B, vI.z); }
+  return A;
 }
 /** and how it faces there (its length: how much of it stands there; w: is it a leaf) */
-vec4 firFace(float row, vec2 gx, vec2 gy){
-  vec2 k = vec2(${num(1 / SIDES)}, .5), u0 = (vec2(vI.x, row) + vQ) * k, u1 = (vec2(vI.y, row) + vQ) * k;
-  vec4 N = textureGrad(uFirFace, u0, gx, gy); N.xyz -= .5 * textureGrad(uFirLook, u0, gx, gy).a;
-  if (vI.z > .002) { vec4 M = textureGrad(uFirFace, u1, gx, gy); M.xyz -= .5 * textureGrad(uFirLook, u1, gx, gy).a;
+vec4 firFace(float row, float lod, vec2 c){
+  vec2 k = vec2(${num(1 / SIDES)}, .5); vec4 N = textureLod(uFirFace, (vec2(vI.x, row) + vQ) * k, lod); N.xyz -= .5 * c.x;
+  if (vI.z > .002) { vec4 M = textureLod(uFirFace, (vec2(vI.y, row) + vQ) * k, lod); M.xyz -= .5 * c.y;
     M.xyz = vec3(M.x * ${C45} + M.z * ${S45}, M.y, M.z * ${C45} - M.x * ${S45}); N = mix(N, M, vI.z); }
   return N;
 }`;
 const FIR_FRAG = /* glsl */ `
-{ if (vShow < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > vShow) discard; // (as the real one's fading: forestry.js)
-  vec2 k = vec2(${num(1 / SIDES)}, .5), gx = dFdx(vQ) * k, gy = dFdy(vQ) * k; float row = vRow > .998 ? 1. : 0.; bool two = vRow > .002 && vRow < .998;
-  vec4 A = firLook(row, gx, gy); if (two) A = mix(A, firLook(1., gx, gy), vRow);
+{ vec2 tx = vQ * vec2(${num(FW)}, ${num(FH)}), gx = dFdx(tx), gy = dFdy(tx); float lod = max(0., .25 * log2(max(dot(gx, gx), 1e-8) * max(dot(gy, gy), 1e-8))); // (between what it is across and what it is down)
+  if (vShow < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > vShow) discard; // (as the real one's fading: forestry.js)
+  float row = vRow > .998 ? 1. : 0.; bool two = vRow > .002 && vRow < .998; vec2 c, d;
+  vec4 A = firLook(row, lod, c); if (two) A = mix(A, firLook(1., lod, d), vRow);
   if (A.a < .22) discard; // (most of what a strip covers is air: no more is asked of it)
-  vec4 N = firFace(row, gx, gy); if (two) N = mix(N, firFace(1., gx, gy), vRow);
+  vec4 N = firFace(row, lod, c); if (two) N = mix(N, firFace(1., lod, d), vRow);
   firN = N.xyz / max(length(N.xyz), 1e-4); firLeaf = clamp(N.a / A.a, 0., 1.);
   A.rgb /= A.a; diffuseColor.rgb = A.rgb * A.rgb * mix(vec3(1.), vColor.rgb, firLeaf); diffuseColor.a = smoothstep(.22, .56, A.a);
   float fall = min(uSnowfall * .75 * mix(.7, 1.3, vSeed), 1.); if (fall > .01) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .96, 1.), smoothstep(.15, .55, firN.y) * fall); }`;
@@ -62,7 +63,7 @@ const FIR_FRAG = /* glsl */ `
 /** three's Lambert, made into it; leafLight: the light through leaves (vegetation.js LEAF_LIGHT) */
 export function firPatch(sh, leafLight) {
   const vary = 'varying vec3 vI, vX, vY, vZ; varying vec2 vQ; varying float vRow, vShow, vSeed;';
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D tReady; uniform float uTime; float firOut = 0.; ${vary}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FIR_VERT)
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aPart; uniform sampler2D tReady; uniform float uTime; float firOut = 0.; ${vary}`).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + FIR_VERT)
     .replace('#include <shadowmap_vertex>', '#include <shadowmap_vertex>\n' + FIR_SHADE);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uFirLook, uFirFace; uniform float uRim, uSnowfall; vec3 firN; float firLeaf; ${vary}${FIR_LOOK}`)
     .replace('#include <color_fragment>', FIR_FRAG).replace('#include <normal_fragment_maps>', 'normal = normalize(vX * firN.x + vY * firN.y + vZ * firN.z);')

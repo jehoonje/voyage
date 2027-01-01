@@ -288,6 +288,11 @@ export class Cull {
     this.turn++;
     return true;
   }
+  /** may anything within r m of the upright line at (x, z), so much (tall: m) over or under the eye at the most, be in view? (asked first: no height need be known) */
+  may(x, z, r, tall) {
+    const p = this.p, y = this.y;
+    return p[0] * x + p[1] * y + p[2] * z + p[3] > -r - Math.abs(p[1]) * tall && p[4] * x + p[5] * y + p[6] * z + p[7] > -r - Math.abs(p[5]) * tall;
+  }
   /** is a ball of radius r at (x, y, z) in view? */
   sees(x, y, z, r) {
     const p = this.p;

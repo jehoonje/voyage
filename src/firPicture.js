@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 export const SIDES = 8, TILT = 0.63, WIDE = 2.06, LOW = -0.75, HIGH = 10.55; // from how many sides; how far from above the second row looks (rad); the tree's half-width and its foot and top (its own m)
-const FW = 208, FH = 640; // one picture, in dots
+export const FW = 208, FH = 640; // one picture, in dots
 
 const V = /* glsl */ `
 varying vec2 vUv; varying vec3 vN, vC, vP, vT;

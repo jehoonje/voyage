@@ -55,7 +55,10 @@ export function createLeaSheet() {
     }
     return did;
   }
+  const known = (i, j) => { const q = w(j, N) * N + w(i, N); return at[q] === ((i * 7919 + j) | 0) ? H[q] : -1e9; };
   return {
+    /** how high the ground is at (x, z), between the heights it has; -1e9: not known (yet) */
+    land(x, z) { const u = x / CELL, v = z / CELL, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j; return (known(i, j) * (1 - f) + known(i + 1, j) * f) * (1 - g) + (known(i, j + 1) * (1 - f) + known(i + 1, j + 1) * f) * g; },
     uniforms, get version() { return version; }, get state() { return { holes, row, k }; }, get ready() { return k; },
     /** the square of side s about (x, z): is there grass in it; its height and how far that goes up and down */
     stand(x, z, s, out) {

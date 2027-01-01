@@ -13,6 +13,7 @@ import { createLeaTree } from './leaTree.js';
 import { createLeaSheet, leaSheetGlsl } from './leaSheet.js';
 import { createSheetBlades } from './sheetBlades.js';
 import { Cull } from './meadowBlades.js';
+import { createSkyline } from './skyline.js';
 import { NEAR } from './farland.js';
 
 /** ground: the squares' own material for it (chunks.js leaGround); target: what the world is drawn into (post.js) */
@@ -33,16 +34,17 @@ export function createLeaView(scene, env, weather, { farland, renderer, ground, 
     /** just before the picture is drawn: the flowers in view (as grass.js view) */
     view(camera, L) {
       if (!parts || !parts.ready) return; parts.flowers.update(camera, at[0], at[1], L, near);
-      const F = parts.far; F.visible = near > 0; if (near > 0) { cull.look(camera); F.setLight(L.amb, L.sun, null); F.show(cull, parts.sheet.version); }
+      const F = parts.far; F.visible = near > 0; if (near > 0) { cull.look(camera); parts.hills.look(cull.x, cull.y, cull.z, parts.sheet.version); F.setLight(L.amb, L.sun, null); F.show(cull, parts.sheet.version, parts.hills); }
     },
     /** each frame before the weather moves on (it may steer the sky). x, z: where you are; now: s */
     update(dt, x, z, now, camera, still = false) {
       near = leaVista(x, z, 420); env.setMeadow(near); if (near > 0) { let b = 1e18; for (const f of LEA_FIELDS) { const d = (f.x - x) ** 2 + (f.z - z) ** 2; if (d < b) { b = d; side = f.a + 0.8 * f.flip; } } } // (the cloud stands to one side of the way out, where the light falls on it from the side)
       const w = near > 0.35 ? 'clear' : null; if (w !== want) { want = w; weather.steer(w); } // (the blossom hills do the same: blossomView.js)
       if (near > 0 && !parts) { parts = { flowers: createLeaFlowers(scene, PART), firs: createLeaFirs(scene, farland.ready, renderer), clouds: createLeaClouds(scene, env.skyUniforms, renderer), tree: createLeaTree(scene), sheet: createLeaSheet(), ready: false };
-        parts.far = createSheetBlades(scene, { glsl: leaSheetGlsl(NEAR.toFixed(1)), uniforms: { ...parts.sheet.uniforms, tReady: farland.ready }, stand: parts.sheet.stand, part: PART, from: BLADES }); build(camera);
+        parts.hills = createSkyline(parts.sheet.land); parts.far = createSheetBlades(scene, { glsl: leaSheetGlsl(NEAR.toFixed(1)), uniforms: { ...parts.sheet.uniforms, tReady: farland.ready }, stand: parts.sheet.stand, part: PART, from: BLADES }); build(camera);
       }
-      if (parts && parts.ready) { parts.firs.update(x, z, near, still); parts.tree.update(x, z, near); at[0] = x; at[1] = z; const c = env.skyUniforms.uCover.value; parts.clouds.update(Math.min(1, near * 1.6) * (1 - Math.min(1, Math.max(0, (c - 0.45) / 0.3))), camera.position, side, now); } // (under a closed sky there are none)
+      if (parts && near > 0) parts.hills.look(camera.position.x, camera.position.y, camera.position.z, parts.sheet.version);
+      if (parts && parts.ready) { parts.firs.update(x, z, near, still, camera.position, parts.hills); parts.tree.update(x, z, near); at[0] = x; at[1] = z; const c = env.skyUniforms.uCover.value; parts.clouds.update(Math.min(1, near * 1.6) * (1 - Math.min(1, Math.max(0, (c - 0.45) / 0.3))), camera.position, side, now); } // (under a closed sky there are none)
       if (parts) parts.sheet.update(dt, camera.position.x, camera.position.z, near, still ? 12 : 0.8);
       light.update(dt, x, z, near, env.skyUniforms.uDir.value, still ? 12 : 0.7);
     },
