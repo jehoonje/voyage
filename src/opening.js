@@ -76,11 +76,12 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /** takes the mark over from the stylesheet. to(k): 0 … 1 of what the script knows of is ready; close(): drawn to its end, alight, and the
  *  sheet away in slices; cover(): the sheet in again in slices, and the mark on it with nothing drawn yet (both always done in the end) */
 export function createOpening(doc = typeof document === 'undefined' ? null : document) {
-  const boot = doc && doc.getElementById && doc.getElementById('boot'), mark = boot && boot.querySelector && boot.querySelector('.eo');
+  const boot = doc && doc.getElementById && doc.getElementById('boot'); let mark = boot && boot.querySelector && boot.querySelector('.eo');
   if (!mark || !mark.animate) return null;
   const still = !!(globalThis.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
-  const bar = mark.querySelector('.eo-u i'), halves = Array.from({ length: HALVES }, (_, i) => { const h = mark.querySelector('.eo-h' + i); return [h.querySelector('.eo-r'), h.querySelector('.eo-i')]; });
-  const rounds = GLYPHS.map((_, j) => mark.querySelector('.eo-g' + j));
+  let bar, halves, rounds;
+  const take = () => { bar = mark.querySelector('.eo-u i'); halves = Array.from({ length: HALVES }, (_, i) => { const h = mark.querySelector('.eo-h' + i); return [h.querySelector('.eo-r'), h.querySelector('.eo-i')]; }); rounds = GLYPHS.map((_, j) => mark.querySelector('.eo-g' + j)); };
+  take();
   let line = null, led = null, anims = [], goal = 0, ended = false;
   const at = () => { // [drawn, how fast]
     if (!line) { const a = bar.getAnimations && bar.getAnimations()[0], t = (a && typeof a.currentTime === 'number' ? a.currentTime : performance.now()) / 1000; return [creepAt(t), (creepAt(t + 0.1) - creepAt(t)) * 10]; }
@@ -94,27 +95,24 @@ export function createOpening(doc = typeof document === 'undefined' ? null : doc
     for (const a of old) a.cancel();
   }
   const fade = (el, k, ms, more = {}) => el.animate(k, { duration: ms, fill: 'forwards', easing: 'ease-out', ...more });
-  function slices(bare = false) {
-    const W = doc.createElement('div'), tall = Math.tan((LEAN * Math.PI) / 180) / 2, H = boot.clientHeight, over = Math.ceil(H * tall) + 2, full = boot.clientWidth + over * 2, w = full / SLICES, svg = mark.querySelector('.eo-f');
+  function slices(plain = false) {
+    const W = doc.createElement('div'), tall = Math.tan((LEAN * Math.PI) / 180) / 2, H = boot.clientHeight, over = Math.ceil(H * tall) + 2, full = boot.clientWidth + over * 2, w = full / SLICES, svg = mark && mark.querySelector('.eo-f');
     W.className = 'eo-s'; W.style.cssText = `position:absolute;inset:0;visibility:hidden;transform:skewX(-${LEAN}deg)`;
     for (let i = 0; i < SLICES; i++) { // (each its own strip of the sheet, with what of the mark lies on it)
-      const s = doc.createElement('div'), m = doc.createElement('div'), e = doc.createElement('div'), b = doc.createElement('div'), c = svg.cloneNode(true), x = i * w - over;
-      s.style.cssText = `position:absolute;top:0;height:100%;left:${x}px;width:${w + 1}px;overflow:hidden;background:#0a0a0a;will-change:transform`; W.append(s); if (bare) continue; m.style.cssText = `position:absolute;top:0;left:${-x}px;width:${boot.clientWidth}px;height:100%;transform:skewX(${LEAN}deg)`;
+      const s = doc.createElement('div'), m = doc.createElement('div'), e = doc.createElement('div'), b = doc.createElement('div'), c = svg && svg.cloneNode(true), x = i * w - over;
+      s.style.cssText = `position:absolute;top:0;height:100%;left:${x}px;width:${w + 1}px;overflow:hidden;background:#0a0a0a;will-change:transform`; W.append(s); if (plain) continue; m.style.cssText = `position:absolute;top:0;left:${-x}px;width:${boot.clientWidth}px;height:100%;transform:skewX(${LEAN}deg)`;
       e.className = 'eo'; b.className = 'eo-u'; b.style.background = '#f2b53c'; c.style.opacity = 1; e.append(b, c); m.append(e); s.append(m);
     }
-    boot.insertBefore(W, mark); return W;
+    if (mark) boot.insertBefore(W, mark); else boot.append(W); return W;
   }
-  const drop = (el) => { for (const a of el.getAnimations ? el.getAnimations() : []) a.cancel(); };
-  /** nothing of it drawn yet, as it stands in the page */
-  function blank() {
-    for (const a of anims) a.cancel(); anims = []; goal = 0; ended = false; line = [0, 0]; led = { currentTime: 0, playState: 'finished' };
-    for (const el of [mark, mark.querySelector('.eo-f'), mark.querySelector('.eo-l')]) drop(el);
-    halves.forEach(([r, i]) => { r.style.animation = i.style.animation = 'none'; r.style.transform = 'rotate(-180deg)'; i.style.transform = 'rotate(180deg)'; }); rounds.forEach((el) => { el.style.animation = 'none'; el.style.opacity = litAt(0, 0); }); bar.style.animation = 'none'; bar.style.transform = 'scaleX(0)';
-  }
+  const bare = () => { for (const e of [...boot.children]) e.remove(); mark = null; };
+  /** the mark as the page first had it, made anew, with the stylesheet drawing it on from nothing. Never the old one shown again: iPhones do not
+   *  paint the letters (SVG) of one that had been out of sight, and there was only its bar */
+  function anew() { bare(); for (const a of anims) a.cancel(); anims = []; goal = 0; ended = false; line = led = null; boot.insertAdjacentHTML('beforeend', markup().html); mark = boot.querySelector('.eo'); take(); }
   const fall = (i) => `translateY(${i % 2 ? 102 : -102}%)`, AWAY = { duration: 560, easing: 'cubic-bezier(.7,0,.25,1)' }, EACH = 70;
   return {
     soft: still, get drawn() { return at()[0]; },
-    to(k) { if (ended) return; const g = 0.36 + 0.58 * Math.max(0, Math.min(1, k)); if (line && g < goal + 0.012 && led.playState !== 'finished') return; goal = Math.max(goal, g); const [p, v] = at(); lay(curve(p, v, Math.max(goal, p))); },
+    to(k) { if (ended || !mark) return; const g = 0.36 + 0.58 * Math.max(0, Math.min(1, k)); if (line && g < goal + 0.012 && led.playState !== 'finished') return; goal = Math.max(goal, g); const [p, v] = at(); lay(curve(p, v, Math.max(goal, p))); },
     async close() {
       if (ended) return; ended = true;
       try {
@@ -131,16 +129,15 @@ export function createOpening(doc = typeof document === 'undefined' ? null : doc
     /** the slices come in from where they went, the last of them first, and then the mark; done once it is dark all over */
     async cover() {
       try {
-        mark.style.display = ''; blank(); if (still) return;
-        for (const e of boot.querySelectorAll('.eo-s')) e.remove();
-        mark.style.visibility = 'hidden'; boot.style.background = 'none'; boot.style.pointerEvents = ''; const W = slices(true); W.style.visibility = 'visible';
+        if (still) { anew(); return; }
+        bare(); boot.style.background = 'none'; boot.style.pointerEvents = ''; const W = slices(true); W.style.visibility = 'visible';
         [...W.children].forEach((s, i) => { s.style.borderLeft = '2px solid #f2b53c'; s.animate([{ transform: fall(i) }, { transform: 'none' }], { ...AWAY, delay: (SLICES - 1 - i) * EACH, fill: 'both' }); });
         await pause(AWAY.duration + EACH * (SLICES - 1) + 40);
-        boot.style.background = ''; W.remove(); mark.style.visibility = ''; mark.animate([{ opacity: 0, transform: 'translateY(.18em)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out' });
-        lay(curve(0, 0, 0.2)); await pause(60); // (what comes now may keep the page busy: the mark is to be on its way by then)
-      } catch (e) { boot.style.background = ''; mark.style.visibility = ''; console.warn('opening', e); }
+      } catch (e) { console.warn('opening', e); }
+      if (still) return;
+      boot.style.background = ''; anew(); mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); await pause(200); // (what comes now may keep the page busy: the mark is to be on its way by then)
     },
-    /** the sheet is down: away with the slices, and the mark out of the way till the next time */
-    clear() { for (const e of boot.querySelectorAll('.eo-s')) e.remove(); mark.style.display = 'none'; mark.style.visibility = ''; boot.style.background = boot.style.pointerEvents = ''; },
+    /** the sheet is down: nothing is left on it */
+    clear() { bare(); boot.style.background = boot.style.pointerEvents = ''; },
   };
 }

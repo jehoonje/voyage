@@ -41,6 +41,7 @@ ok('the land, the models asked for and your body are what is waited for; a world
   ok('wanted again while it goes, it comes again', log.join() === 'cover,close,clear,cover' && cls.has('hold')); wait.drop('world'); await nap(20); const waits = !log.slice(4).length; dark(); await nap(20); ok('let go while it still comes, it comes all the way and then goes', waits && log.at(-1) === 'close'); done(); await nap(20);
   wait.raise('page'); dark(); await nap(20); m.close = () => new Promise(() => {}); wait.drop('page'); await nap(4100); ok('and should it never come to its end, it goes all the same', !cls.has('hold') && !wait.seen);
   const src = read('src/opening.js'); ok('it closes as it opens: the same slices, the other way about', /slices\(true\)/.test(src) && /transform: fall\(i\) \}, \{ transform: 'none' \}/.test(src) && /transform: 'none' \}, \{ transform: fall\(i\) \}/.test(src));
+  ok('the mark is made anew each time, never an old one shown again (iPhones left its letters out)', /insertAdjacentHTML\('beforeend', markup\(\)\.html\)/.test(src) && !/mark\.style\.display/.test(src) && /clear\(\) \{ bare\(\);/.test(src));
   ok('into the world, over to a friend in the other one and into the other language: nothing is touched before it is dark', /await wait\.covered\(\); await wait\.painted\(\); await Promise/.test(main) && /await wait\.covered\(\); gone = go\(\)/.test(main) && /wait\.covered\(\)\.then\(\(\) => setLang/.test(read('src/langPick.js')));
 }
 
