@@ -53,6 +53,8 @@ ok('on both sides', A.friends.length === 1 && B.friends.length === 1 && B.friend
 ok('asking again: already friends', (await B.add(A.code)) === 'already');
 online.push({ id: 'local-anna-x7k2', name: 'Anna', x: 120, z: -40 }, { id: 'g-abc-12', name: 'Someone', x: 0, z: 0 });
 ok('an online friend has a place', B.friends[0].at && B.friends[0].at.x === 120);
+online.push({ id: 'local-anna-new1', name: 'Anna', x: 900, z: 0, t: 5 }); ok('of two entries of theirs, the latest word', B.friends[0].at.x === 900);
+online.at(-1).nv = true; ok('one who takes no visits cannot be called over', B.call('local-anna') === 'shut'); online.pop();
 ok('a presence id maps back to its account (guests to none)', B.accountOf('local-anna-x7k2') === 'local-anna' && B.accountOf('g-abc-12') === null
   && B.accountOf('3f1c2a9e-1b2c-4d5e-8f90-0123456789ab-q1w2e3') === '3f1c2a9e-1b2c-4d5e-8f90-0123456789ab');
 ok('asked first by them: adding them back makes you friends at once', await (async () => {

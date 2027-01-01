@@ -1404,6 +1404,8 @@ export default {
   'Won {n} times': '우승 {n}회',
   'Place {n}': '{n}위',
   'Check your connection and try again': '연결을 확인하고 다시 시도해 주세요',
+  'Block calls and travel to me': '이리 와 · 나에게 이동 막기', 'No visits': '이동 막음', '{name} isn’t taking visits now': '{name}님이 이리 와와 이동을 막아 뒀어요',
+  'Friends can’t call you over or travel to you': '친구가 나를 부르거나 내 옆으로 이동할 수 없어요', 'Friends can call you over and travel to you': '친구가 나를 부르거나 내 옆으로 이동할 수 있어요',
   'In a race': '게임 중', 'Nova': '노바', 'Up for a race?': '한 판 달려볼래?', 'Let’s go': '좋아',
   'Couldn’t load the race': '경기장을 불러오지 못했어요', 'Leave': '나가기',
   'Turn your phone sideways': '휴대폰을 가로로 돌려주세요', 'Not turning? Switch off the rotation lock': '돌아가지 않으면 회전 잠금을 꺼주세요', 'Grip': '접지력', 'Handling': '핸들링', 'Acceleration': '가속',

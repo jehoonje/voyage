@@ -319,6 +319,7 @@ export function createProgress() {
     get wing() { return st.wing; },
     setWing(on) { st.wing = { on: !!on }; dirty = true; itemListeners.forEach((f) => f()); },
     /** the grapple hook on or off: kept with the save (so it is still on when you come back, on any device) */
+    setShut(on) { st.shut = !!on; dirty = true; }, // (no calls, no visits: friends.js)
     setGrappleWorn(on) { st.grappleWorn = !!on; dirty = true; },
     /** a food buff: kind 'speed' | 'bite', k = strength, for secs */
     addBuff(kind, k, secs) {
@@ -377,6 +378,7 @@ export function createProgress() {
       st.house = s.house || null; st.igloo = s.igloo || null; st.homeRestAt = s.homeRestAt || 0;
       st.cabinSets = Array.isArray(s.cabinSets) ? s.cabinSets.slice(0, 6) : []; // (the room's kept layouts: decorUI.js cleans them)
       st.giftDay = typeof s.giftDay === 'string' ? s.giftDay.slice(0, 10) : ''; // (the day a plaza's presents were last opened: xmasTreats.js)
+      st.shut = s.shut === true; // (friends may not call one over, nor come: Settings › Friends)
       st.grappleWorn = typeof s.grappleWorn === 'boolean' ? s.grappleWorn : null; // (the grapple hook on or off, kept with the save: main.js)
       st.relics = sanitizeRelics(s.relics); st.sea = cleanSea(s.sea); // (the ruins' relics, the sea's creatures you dressed: museum.js)
       st.given = Array.isArray(s.given) ? s.given.filter((k) => typeof k === 'string').slice(0, 200) : []; // (what you gave the museum)
@@ -395,7 +397,7 @@ export function createProgress() {
       st.xp = 0; st.lvl = 1; st.items = {}; st.cells.clear(); st.regions.clear(); st.biomes.clear(); st.codex = {}; st.buffs = {}; st.guideDone = false; st.mines.clear(); st.craft = {}; st.ruins.clear();
       st.name = ''; // a new explorer gets a new name (탐험가1234) rather than the last one
       st.tent = null; st.scope = null; st.stars = []; st.restAt = 0; st.spotted.clear(); st.lookouts = []; st.visited.clear(); st.letters = [];
-      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set(); st.wing = null; st.suit = null; st.other = null;
+      st.house = null; st.igloo = null; st.homeRestAt = 0; st.flashTold = false; st.cabinSets = []; st.giftDay = ''; st.grappleWorn = null; st.shut = false; st.relics = {}; st.sea = {}; st.given = []; st.finds = new Set(); st.wing = null; st.suit = null; st.other = null;
       refreshPerks();
       dirty = true; hud();
     },
@@ -410,7 +412,7 @@ export function createProgress() {
         ...(st.grappleWorn == null ? {} : { grappleWorn: st.grappleWorn }),
         relics: st.relics, sea: st.sea, given: st.given, finds: [...st.finds],
         ...(st.suit ? { suit: st.suit } : {}), ...(st.wing ? { wing: st.wing } : {}),
-        ...(st.other ? { other: st.other } : {}),
+        ...(st.other ? { other: st.other } : {}), ...(st.shut ? { shut: true } : {}),
       });
     },
     /** the little one that goes along (pets/): one of the treasures found, or null. Kept with the gear, which every older app passes on as it finds it */

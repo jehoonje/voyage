@@ -22,8 +22,9 @@ function supabaseInbox(uid, onPing, onCall) {
   const ch = supabase.channel(inboxName(uid), { config: { broadcast: { self: false, ack: false } } });
   ch.on('broadcast', { event: 'ping' }, () => onPing());
   ch.on('broadcast', { event: 'call' }, ({ payload }) => onCall(payload));
-  ch.subscribe();
+  let up = false; ch.subscribe((s) => { up = s === 'SUBSCRIBED'; });
   return {
+    get up() { return up; },
     /** what: { from, k } → a friend's call or its answer; without it, the nudge */
     ping(id, what = null) {
       // (the other account's channel for a moment: joined, the nudge sent, left again)
@@ -43,7 +44,7 @@ function localInbox(uid, onPing, onCall) {
   if (typeof BroadcastChannel === 'undefined') return { ping() {}, close() {} };
   const bc = new BroadcastChannel('echo-fr-inbox');
   bc.onmessage = (e) => { if (e.data && e.data.to === uid) { if (e.data.what) onCall(e.data.what); else onPing(); } };
-  return { ping(id, what = null) { bc.postMessage({ to: id, ...(what ? { what } : {}) }); }, close() { bc.close(); } };
+  return { up: true, ping(id, what = null) { bc.postMessage({ to: id, ...(what ? { what } : {}) }); }, close() { bc.close(); } };
 }
 const CODE_RE = /^[A-Z2-9]{6}$/;
 
@@ -146,7 +147,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     backend = uid ? (local ? localBackend(uid) : supabaseBackend(uid)) : null;
     if (inbox) { inbox.close(); inbox = null; }
     // nudged by another player (a request, an answer): look again now (a burst of nudges: once)
-    if (uid) { try { inbox = (local ? localInbox : supabaseInbox)(uid, () => { clearTimeout(pingT); pingT = setTimeout(() => refresh(), 250); }, heard); } catch { inbox = null; } }
+    listen();
     const cached = backend && readCache();
     if (cached) { rows = cached.rows; code = cached.code || ''; loaded = true; }
     changed();
@@ -155,8 +156,11 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
     await refresh(true);
     poll();
   }
+  function listen() { if (inbox) { inbox.close(); inbox = null; } if (uid) { try { inbox = (local ? localInbox : supabaseInbox)(uid, () => { clearTimeout(pingT); pingT = setTimeout(() => refresh(), 250); }, heard); } catch { inbox = null; } } }
+  /** back in sight after a while (a phone that slept): the line to one's friends looked after, and the list read anew */
+  async function wake() { if (!backend) return; if (!local) { try { await supabase.auth.getSession(); } catch { /* as it is */ } } if (backend && inbox && !inbox.up) listen(); await refresh(); }
   function stop() { clearTimeout(pollT); clearTimeout(pingT); if (inbox) { inbox.close(); inbox = null; } backend = null; uid = null; rows = []; code = ''; changed(); }
-  function poll() { clearTimeout(pollT); pollT = setTimeout(async () => { await saveProfile(); await refresh(); if (backend) poll(); }, POLL * 1000); }
+  function poll() { clearTimeout(pollT); pollT = setTimeout(async () => { await saveProfile(); if (inbox && !inbox.up) listen(); await refresh(); if (backend) poll(); }, POLL * 1000); }
 
   /** your name and level, where your friends can read them (only when they change) */
   async function saveProfile() {
@@ -188,8 +192,8 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
 
   /** where a friend is, if they are online: their freshest presence entry */
   function whereIs(id) {
-    for (const o of getOnline() || []) if (typeof o.id === 'string' && o.id.startsWith(id + '-')) return o;
-    return null;
+    let best = null; for (const o of getOnline() || []) if (typeof o.id === 'string' && o.id.startsWith(id + '-') && (!best || (o.t || 0) > (best.t || 0))) best = o;
+    return best;
   }
   /** a presence id ('<account id>-<tab>') back to its account id; null for guests */
   const accountOf = (peerId) => {
@@ -211,7 +215,7 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
   };
 
   return {
-    start, stop, refresh, saveProfile, whereIs, accountOf,
+    start, stop, refresh, wake, saveProfile, whereIs, accountOf,
     get signedIn() { return !!backend; },
     get uid() { return uid; },
     get loaded() { return loaded; },
@@ -230,10 +234,10 @@ export function createFriends({ local = false, getMe, getOnline, onChange = () =
       return act(() => backend.request(c, null));
     },
     addId: (id) => act(() => backend.request(null, id)),
-    /** call a friend over → 'called' | 'away' (not online now) | 'wait' (called a moment ago) | 'error' */
+    /** call a friend over → 'called' | 'away' (not online now) | 'shut' (they take no calls) | 'wait' (called a moment ago) | 'error' */
     call(id) {
       const f = rows.find((r) => r.id === id && r.status === 'accepted'), t = Date.now(); if (!inbox || !f) return 'error';
-      if (!whereIs(id)) return 'away'; if (t - (calledAt.get(id) || 0) < CALL_AGAIN * 1000) return 'wait';
+      const at = whereIs(id); if (!at) return 'away'; if (at.nv) return 'shut'; if (t - (calledAt.get(id) || 0) < CALL_AGAIN * 1000) return 'wait';
       calledAt.set(id, t); waitingOn.set(id, t + 60e3); inbox.ping(id, { from: uid, k: 'come' }); return 'called';
     },
     /** your answer to their call */

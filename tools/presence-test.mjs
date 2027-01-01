@@ -69,21 +69,24 @@ ok('another explorer is counted', net.online === 2, `online ${net.online}`);
 
 // the server closes the channel (a rate limit)
 world()[0].cb('CHANNEL_ERROR');
-ok('a closed channel is let go, and its explorers with it', world()[0].removed && net.online === 1);
-advance(10, net, s);
-ok('it does not rush back in', world().length === 1);
-advance(40, net, s);
-ok('it joins again after a wait', world().length === 2 && !world()[1].removed);
-advance(1, net, s);
+ok('a closed channel is let go; its explorers stay for the moment it takes', world()[0].removed && net.online === 2);
+advance(4, net, s);
+ok('back within a few seconds the first time', world().length === 2 && !world()[1].removed);
 ok('and says where you stand again', world()[1].tracks >= 1, `${world()[1].tracks} track(s)`);
-// closed again: the wait grows
-world()[1].cb('CLOSED');
-advance(40, net, s);
-ok('closed again: it waits longer the second time', world().length === 2);
-advance(60, net, s);
-ok('…and then comes back', world().length === 3);
+// closed again at once: the wait grows, and nobody is shown meanwhile
+world()[1].cb('CLOSED'); advance(10, net, s);
+ok('closed again: it does not rush back in, and nobody is listed', world().length === 2 && net.online === 1);
+advance(40, net, s); ok('…and then comes back', world().length === 3);
+world()[2].cb('CLOSED'); advance(40, net, s); ok('a third time: it waits longer still', world().length === 3);
+advance(60, net, s); ok('…and comes back', world().length === 4);
+// one person once
+const U = '3f1c2a9e-1b2c-4d5e-8f90-0123456789ab', V = '4f1c2a9e-1b2c-4d5e-8f90-0123456789ab', ch = world()[3];
+ch.state = { a: [{ id: U + '-old1', name: 'Una', x: 0, z: 0, b: 1 }], g: [{ id: 'g-abc-1', name: 'Guest', x: 5, z: 5, b: 1 }], h: [{ id: 'g-abc-2', name: 'Guest', x: 5, z: 5, b: 1 }] }; ch.cb('SUBSCRIBED'); advance(5, net, s);
+ch.state = { ...ch.state, b: [{ id: U + '-new2', name: 'Una', x: 900, z: 0, b: 1, nv: 1 }] }; ch.cb('SUBSCRIBED');
+{ const l = net.onlinePeers, u = l.filter((o) => o.id.startsWith(U)); ok('somebody on two devices, or back after a reload, is one person, where they last were', u.length === 1 && u[0].x === 900 && u[0].nv === true && l.length === 3 && net.online === 4, `${l.length} others`); }
+net.setMe({ id: V }); ch.state = { ...ch.state, c: [{ id: V + '-else', name: 'Me', x: 1, z: 1, b: 1 }] }; ch.cb('SUBSCRIBED'); ok('and one’s own other device is not somebody else', net.online === 4);
 net.stop();
-ok('leaving stops the retries', (advance(400, null, s), world().length === 3));
+ok('leaving stops the retries', (advance(400, null, s), world().length === 4));
 
 performance.now = realNow;
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
