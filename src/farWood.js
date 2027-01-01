@@ -23,7 +23,7 @@ import { layBlock } from './farWoodLay.js';
 
 const ATLAS = 2048, CELL = 128, SIDES = 8, UPS = [0.1, 0.62, 1.13], EDGE = 0.045, COLS = ATLAS / CELL; // UPS: rad, how steeply down they are taken; EDGE: a cell's empty rim
 /** the pictures' colours held against the real trees at the same place in the same light: leaves by kind, and the wood (its furrows and moss are not drawn) */
-const TONE = { pine: [1.05, 1.1, 1.15], snowpine: [1.05, 1.1, 1.15], pohutukawa: [1.7, 1.1, 1.1] }, LEAVES = [1.28, 1.1, 1.1], WOOD = [0.62, 0.62, 0.64], BARK = { birch: [1.05, 1.08, 1.12] };
+const TONE = { pine: [1.05, 1.1, 1.15], snowpine: [1.05, 1.1, 1.15], pohutukawa: [1.7, 1.1, 1.1] }, LEAVES = [1.215, 1.17, 1.15], WOOD = [0.62, 0.62, 0.64], BARK = { birch: [0.9, 0.94, 0.97] };
 const f3 = (v) => v.toFixed(4);
 
 /** the six-cornered shape that holds a tree in every one of its pictures: P its corners; r, hh, mid as the picture is framed. In the picture's own -1..1 */
