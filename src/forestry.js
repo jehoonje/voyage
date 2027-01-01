@@ -68,7 +68,7 @@ export function addFade(mat) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vFade = aFade;
 #ifdef USE_INSTANCING
-if (uFarOwn * uFarAt.w > .5) { vec2 fw = instanceMatrix[3].xz; if (distance(fw, uFarAt.xy) < uFarAt.z) vFade *= 1. - smoothstep(uFarOut.x, uFarOut.y, distance(fw, cameraPosition.xz)); }
+if (uFarOwn * uFarAt.w > .5) { vec2 fw = instanceMatrix[3].xz; if (distance(fw, uFarAt.xy) < uFarAt.z) vFade *= 1. - smoothstep(uFarOut.x, uFarOut.y, distance(instanceMatrix[3].xyz, cameraPosition)); } // (how far off it is, height and all: from up in the air the woods right under are their pictures too)
 #endif`);
     sh.uniforms.uFarAt = FW.at; sh.uniforms.uFarOut = FW.how; sh.uniforms.uFarOwn = own;
     sh.fragmentShader = sh.fragmentShader

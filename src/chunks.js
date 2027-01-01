@@ -19,6 +19,7 @@ import { grow, VEG_GRID, CACTI, LEANS, palmLean, treelineK, treeSize, pineHeight
 export { nearCoast, palmKind, palmLean, treelineK, pineHeightShade, palmShade } from './growth.js';
 import { SHADOW_ONLY } from './layers.js';
 import { FW, KINDS, OUT1, inTry } from './farWoodAt.js';
+import { shutDeep } from './landMap.js';
 const PICTURED = new Set(KINDS);
 export { CHUNK, CHUNK_RADIUS };
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -811,7 +812,7 @@ export class ChunkManager {
       }
       const dx = c.sphere.center.x - px, dz = c.sphere.center.z - pz;
       const dist = Math.hypot(dx, dz);
-      c.cut = dist - c.sphere.radius >= farCut; // (not drawn at all, so the far land stands in for it: farland.js)
+      c.cut = dist - c.sphere.radius >= farCut || shutDeep(c.box.y1 - SHADOW_TALL, Math.hypot(Math.max(0, c.cx * CHUNK - camera.position.x, camera.position.x - (c.cx + 1) * CHUNK), Math.max(0, c.cz * CHUNK - camera.position.z, camera.position.z - (c.cz + 1) * CHUNK)), camera.position.y); // (not drawn at all, so the far land stands in for it: farland.js)
       c.group.visible = !c.cut && (this._frustum.intersectsSphere(c.sphere) || dist < c.sphere.radius + 60);
       let cast = true;
       if (box && c.group.visible) {
@@ -838,7 +839,7 @@ export class ChunkManager {
       const close = LOD_ON && TOUCH && Math.hypot(c.sphere.center.x - camera.position.x, c.sphere.center.y - camera.position.y, c.sphere.center.z - camera.position.z) - c.sphere.radius < CLOSE;
       if (close !== c.close) { c.close = close; for (const m of c.meshes) if (m.userData.close) m.visible = !c.far && close; }
       // (where the far woods' pictures stand, farWood.js: its tall trees have all given way to them by OUT1, so past that none is drawn)
-      const eye = camera.position, x0 = c.cx * CHUNK, z0 = c.cz * CHUNK, pictures = FW.at.value.w > 0.5 && Math.hypot(Math.max(0, x0 - eye.x, eye.x - x0 - CHUNK), Math.max(0, z0 - eye.z, eye.z - z0 - CHUNK)) > OUT1 && inTry(x0, z0) && inTry(x0 + CHUNK, z0) && inTry(x0, z0 + CHUNK) && inTry(x0 + CHUNK, z0 + CHUNK);
+      const eye = camera.position, x0 = c.cx * CHUNK, z0 = c.cz * CHUNK, pictures = FW.at.value.w > 0.5 && Math.hypot(Math.max(0, x0 - eye.x, eye.x - x0 - CHUNK), Math.max(0, z0 - eye.z, eye.z - z0 - CHUNK), Math.max(0, eye.y - (c.box.y1 - SHADOW_TALL))) > OUT1 && inTry(x0, z0) && inTry(x0 + CHUNK, z0) && inTry(x0, z0 + CHUNK) && inTry(x0 + CHUNK, z0 + CHUNK);
       if (pictures !== !!c.pictures) { c.pictures = pictures; for (const m of c.meshes) if (PICTURED.has(m.name)) m.visible = !pictures; }
       const near = Math.abs(c.cx - ccx) <= NEAR && Math.abs(c.cz - ccz) <= NEAR;
       if (cast !== c.cast || near !== c.near) { c.cast = cast; c.near = near; this._dress(c); }

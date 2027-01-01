@@ -26,6 +26,7 @@ import { CLOUD_LOOKUP } from './cloudSea.js';
 import { groveAt } from './blossom.js';
 import { CHUNK, CHUNK_RADIUS } from './reach.js';
 import { inTry } from './farWoodAt.js';
+import { LAND_MAP, LAND_MAP_GLSL, SEA_GLSL } from './landMap.js';
 import { canopyAt } from './vegPick.js';
 import { QUALITY } from './quality.js';
 
@@ -72,7 +73,7 @@ const SAG = 1.8; // m: how far under the real ground's edge
 const VERT = /* glsl */ `
 attribute float aHot; // the burning ring: m in from the edge of the lava, < 0 off it
 attribute float aLift; // m: how far it comes down next to the real ground
-attribute vec4 aLand; // rgb: the ground's colour; a: 1 sea, .5 wood, 0 open
+attribute vec4 aLand; // rgb: the ground's colour; a: 1 sea, -1 wood, 0 open, .2 the burning ring (a wood was .5, and so was every shore, half way from open land to the sea)
 varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise;
 ${CLOUD_FIELD}
@@ -98,6 +99,8 @@ uniform sampler2D uAirNoise, tReady;
 varying vec3 vW, vN; varying vec4 vL; varying float vSh, vHot;
 ${AIR_GLSL}
 ${CLOUD_LOOKUP}
+${LAND_MAP_GLSL}
+${SEA_GLSL}
 float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
 float fbm3(vec2 p){ return tn(p) * .5 + tn(p * 2.03 + 7.) * .3 + tn(p * 4.1 - 3.) * .2; }
 float ridge(vec2 p){ return 1. - abs(tn(p) * 2. - 1.); }
@@ -106,14 +109,22 @@ float slagF(vec2 q, float fine){ vec2 w = q + vec2(tn(q * .45), tn(q * .45 + 9.)
 vec3 heatF(float h){ vec3 c = mix(vec3(.02, .014, .015), vec3(.3, .024, .004), smoothstep(.16, .44, h)); c = mix(c, vec3(.98, .23, .018), smoothstep(.4, .7, h)); return mix(c, vec3(1.28, .7, .16), smoothstep(.72, 1.1, h)); }
 void main(){
   if (distance(vW.xz, uInner.xy) < uInner.z) discard; // the finer sheet is there
-  ivec2 ch = ivec2(floor(vW.xz / ${CHUNK}.));
-  if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(vW.xz - cameraPosition.xz), vec2(${CHUNK * 7}.)))) discard; // the ground itself is
+  // (where the look meets the water's level: the sheet lies a little under it, and the near water, cut off by the same squares, on it: each by its own
+  // place, there was a slit between the two along every such edge, and the sky or the sea floor in it)
+  float outW = length(vW.xz); // (not out in the burning ring, whose dry floor lies lower than the sea)
+  vec2 at = vW.xz; if (vW.y < 0. && cameraPosition.y > 1. && (outW < ${f0(FIRE_FROM - 1200)} || outW > ${f0(FIRE_TO + 1200)})) at = mix(cameraPosition.xz, at, cameraPosition.y / (cameraPosition.y - vW.y));
+  ivec2 ch = ivec2(floor(at / ${CHUNK}.));
+  if (texelFetch(tReady, ch & 15, 0).r > .5 && all(lessThan(abs(at - cameraPosition.xz), vec2(${CHUNK * 7}.)))) discard; // the ground itself is
   vec3 v = vW - cameraPosition; float d = length(v); v /= d;
   vec3 n = normalize(vN), col;
 #ifdef CONE
   float foot = uShow * smoothstep(12., mix(95., 260., smoothstep(60., 240., cameraPosition.y)), vW.y) * smoothstep(-80., -44., vHot); if (foot < .004) discard; // (its foot is lost in the haze: from the air, where there is no nearer land before it, more softly)
 #endif
-  float sea = smoothstep(.75, .95, vL.a) * (1. - smoothstep(.3, 1.4, vW.y)), wood = (1. - smoothstep(.2, .3, abs(vL.a - .5))) * (1. - sea);
+  float sea = smoothstep(.75, .95, vL.a) * (1. - smoothstep(.3, 1.4, vW.y)), wood = smoothstep(-.35, -.6, vL.a) * (1. - sea);
+  // the shore as it truly runs, and how deep the water is, from the land's map (landMap.js), at this very dot; where a bank stands up steeply
+  // out of the water it is the sheet's own
+  vec2 hM = landAt(at); float hW = max(fwidth(hM.x), .03), mapped = step(.99, hM.y) * (1. - smoothstep(1.2, 3., vW.y));
+  sea = mix(sea, smoothstep(hW, -hW, hM.x), mapped); wood *= 1. - sea;
   float fine = 1. - smoothstep(500., 1800., d);
   // crowns: lumps of light and dark a tree or so across, each lit on its sunny side
   float a = tn(vW.xz * .13), b = tn(vW.xz * .13 + uLDir.xz * .35), m = tn(vW.xz * .021);
@@ -162,6 +173,7 @@ void main(){
     g = mix(g, mix(ash, old, slab * .85 * (1. - smoothstep(.3, .5, vL.r))), fire * f1);
     float lv = vHot + (f2 - .5) * 3. + (n1 - .5) * 5., w = max(fwidth(lv) * .75, .35); lava = smoothstep(-w, w, lv) * fire; bank = exp(min(lv, 0.) / 5.) * fire * (1. - lava) * step(-38., vHot);
   }
+  g = mix(g, g * vec3(.52, .5, .44), mapped * (1. - smoothstep(.2, 1.6, hM.x)) * .7); // (wet and darker along the water, as the near bank: terrainMaterial.js)
   float nl = max(dot(n, uLDir), 0.);
   // lit as the near ground's own material is (sky.js light.hemi…, sunLin: the sky's light by which way it faces, and the
   // sun's): it had its own lighter recipe, half as bright again as that on level ground in the sun, which the haze hid
@@ -187,6 +199,8 @@ void main(){
     float s = max(dot(normalize(vec3(v.x, 0., v.z)), normalize(vec3(uDir.x, 0., uDir.z) + 1e-4)), 0.);
     float road = pow(s, 160.) * (.35 + tn(vW.xz * .11 + uTime * .5) * tn(vW.xz * .23 - uTime * .4) * 2.6) * smoothstep(.75, .1, uDir.y);
     vec3 w = mix(mix(vec3(.012, .035, .085), vec3(.05, .3, .36), uDay), mix(sky * (1. - k.a) + k.rgb, sky, .3), .1 + .8 * fres) + uSunCol * road * .8;
+    // where the map tells how deep it is, as the near water goes over into it: the floor through the water, and the water's skin (landMap.js farSea)
+    if (mapped > 0.) w = mix(w, farSea(at, v, d, max(-hM.x, 0.), vL.rgb / .92, vSh), mapped);
     col = mix(col, w, sea);
   }
 #endif
@@ -256,7 +270,7 @@ export function* tileOf(sheet, ti, tj, fine = false) {
           const tone = wd && b === 'forest' && wd !== CHERRY ? woodTone(x, z) : null; // (which wood: firs, birches or broadleaf)
           if (pics && b !== 'desert' && !(s.fire > 0)) nearLook(s, c); const over = pics && s.h > 1 ? canopyAt(b, s.h, vnoise(x * 0.0035 + 61, z * 0.0035 - 14)) : 0, deep = over > 0.6; // (where the far woods' trees stand on it, farWood.js: the ground under them, in their shade, as the near ground is: terrainMaterial.js vS)
           for (let q = 0; q < 3; q++) land[k + q] = wd ? c[q] * 0.25 + wd[q + 1] * 0.8 * (tone ? tone[q] : 1) : c[q] * 0.92 * (deep ? FLOOR[q] : 1 - 0.34 * over);
-          land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? 0.5 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
+          land[k + 3] = s.fire > 0.5 ? 0.2 : wd ? -1 : 0; // (.2: the burning ring, volcano.js: dark rock, and what is over 1 in it glows)
         }
       }
     }
@@ -320,7 +334,7 @@ export function createFarland(scene, env, world) {
     tReady: { value: tReady },
     uAmb: { value: new THREE.Color() }, uSunC: { value: new THREE.Color() }, uLDir: { value: new THREE.Vector3(0, 1, 0) },
     fogColor: { value: new THREE.Color() }, fogNear: { value: 60 }, fogFar: { value: 190 }, uSunCol: env.waterUniforms.uSunCol, uTime: S.uTime, uHemiS: { value: new THREE.Color() }, uHemiG: { value: new THREE.Color() }, uSunL: { value: new THREE.Color() },
-    uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay, uCloudMap: S.uCloudMap, ...AIR,
+    uTop: S.uTop, uHorizon: S.uHorizon, uDir: S.uDir, uDay: S.uDay, uCloudMap: S.uCloudMap, ...AIR, ...LAND_MAP,
   };
   const sheets = SHEETS.map((sh) => {
     const inner = { value: new THREE.Vector4() };
@@ -378,7 +392,7 @@ export function createFarland(scene, env, world) {
   const away = () => { for (const sh of sheets) { for (const t of sh.tiles.values()) { group.remove(t.mesh); t.mesh.geometry.dispose(); } sh.tiles.clear(); } };
   const api = {
     /** told of every tile as it is laid, before it is first drawn (curl/index.js) */ laid: null,
-    group, materials: sheets.map((s) => s.mat),
+    group, materials: sheets.map((s) => s.mat), /** its uniforms, for what is drawn to match it (ocean.js) */ shared,
     /** the same for a great volcano's own mountain (volcanoFar.js): it steps back where the finer sheet lies, as the coarse one does; uShow: how much of it shows */
     coneMaterial: () => new THREE.ShaderMaterial({ defines: { CONE: '' }, uniforms: { ...shared, uInner: sheets[1].inner, uShow: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true }),
     /** testing aid: tiles laid, tiles still to come */
