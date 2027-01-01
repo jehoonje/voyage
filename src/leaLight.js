@@ -9,7 +9,7 @@ import { hash2 } from './noise.js';
 import { greatMeadowAt, makeLea, firsIn, leaPool, leaMistAt, basinTree, LEA_FIELDS } from './greatMeadows.js';
 
 export const CELL = 8, SPAN = N * CELL; // m
-const DEEP = 0.18; // how much of the sun still comes through between the pools of light
+const DEEP = 0.34; // how much of the sun still comes through under a cloud's shadow
 const NEXT = 2.6; // s: from one picture to the next (the sun goes on a degree or so)
 const LM = makeLea();
 /** the ground's height, the quick way where it is all meadow */
@@ -68,7 +68,7 @@ export function createLeaLight() {
   return {
     /** testing aid */ get state() { return { holes, k, strip, on: L.w }; },
     /** x, z: where you are; near: 0..1 how much of a meadow is about; dir: toward the sun or the moon; dt: s */
-    update(dt, x, z, near, dir, ms = 0.7) {
+    update(dt, x, z, near, dir, ms = 0.7, fog = 1, cover = 0) { // (fog: 0..1 how much mist lies in the valleys just now, leaWeather.js; cover: how much cloud: under a closed sky there are no shadows of single ones)
       if (near <= 0.001) { if (on) { on = false; L.w = 0; F.w = 0; k = 0; shown = 0; strip = -1; } return; }
       on = true;
       const i = Math.round(x / CELL), j = Math.round(z / CELL);
@@ -89,7 +89,7 @@ export function createLeaLight() {
         fogT.needsUpdate = true;
         tex.needsUpdate = true; since = 0; L.y = 0; strip = -1; shown = 2;
       }
-      k += ((shown ? near : 0) - k) * Math.min(1, dt * 1.5); L.w = k; F.w = k; E.y = L.y; E.z = (E.z + dt * 0.0011) % 1; E.w = (E.w + dt * 0.0006) % 1;
+      k += ((shown ? near : 0) - k) * Math.min(1, dt * 1.5); L.w = k * (1 - 0.8 * Math.min(1, Math.max(0, (cover - 0.6) / 0.25))); F.w = k * Math.min(1, fog); F.y = MIST + 10 * Math.max(0, fog - 0.6); E.y = L.y; E.z = (E.z + dt * 0.0011) % 1; E.w = (E.w + dt * 0.0006) % 1;
       { const w = mist[idx(Math.floor(x / CELL), Math.floor(z / CELL))] / 255; E.x += (w - E.x) * Math.min(1, dt * 0.8); }
     },
   };

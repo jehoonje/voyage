@@ -110,10 +110,9 @@ const { sheetShaders } = await import('../src/meadowBlades.js'), { leaSheetGlsl 
   const cx = new Proxy({}, { get: (t, k) => (k === 'getImageData' || k === 'createImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.matchMedia ??= () => ({ matches: false }); globalThis.document ??= { createElement: () => ({ getContext: () => cx, style: {} }) };
   const { createMeadowGrass } = await import('../src/whorl/grassView.js'), sc = new THREE.Scene(), seen = new Set(); createMeadowGrass(sc); sc.traverse((o) => { const m = o.material; if (!m || seen.has(m.vertexShader)) return; seen.add(m.vertexShader); const k = 'whorl-blades' + (seen.size - 1); GRASS[k] = [DEFS + m.vertexShader, DEFS + m.fragmentShader]; GRASS[k + '-shadowed'] = [SHADOWED + m.vertexShader, SHADOWED + m.fragmentShader]; }); }
-// the great meadows' flowers and clouds (leaFlowers.js, leaClouds.js)
-const { FLOWER_SHADERS } = await import('../src/leaFlowers.js'), { CLOUD_SHADERS } = await import('../src/leaClouds.js');
+// the great meadows' flowers (leaFlowers.js)
+const { FLOWER_SHADERS } = await import('../src/leaFlowers.js');
 for (const [k, [v, f]] of Object.entries(FLOWER_SHADERS)) { GRASS[k] = [DEFS + v, DEFS + f]; GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
-Object.assign(GRASS, CLOUD_SHADERS);
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };

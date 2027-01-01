@@ -2,6 +2,7 @@
 // walks them, only of this land: what this gives it is the colour of a cell, the marks on it (the silver lens, the
 // rocks and the whirls one has been to) and the words. All of it is turned inside out on the screen with the rest of
 // the interface (style.css body.other), so the colours are handed over already turned, to come out as they are here.
+import { within, toRim } from '../radarShape.js';
 import { GROTTO_MID, VALE, valePoint, riverMid, valeNear } from './vale.js';
 import { land, CAVE_MID, canyonsNear, gorgeAt, gorgePoint, massifsNear, whirlsNear, piecesOf, SILVER, REACH } from './land.js';
 import { grovesNear, bedsNear } from './growth.js';
@@ -105,19 +106,20 @@ export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
     },
     /** in the corner: toR a place on it, R its radius, z pixels to a metre */
     radar(g, { toR, R, z, charted }) {
-      for (const q of whirlsNear(P.x, P.z, R / z, ws)) if (!q.great && charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); spiral(g, x, y, Math.max(7, q.r * z), 2.2); }
-      for (const m of massifsNear(P.x, P.z, R / z, ms)) for (const q of piecesOf(m)) if (charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 6) stone(g, q.kind === 'arch' ? 'arch' : 'spires', x, y, Math.max(6, Math.min(12, q.h * z * 0.18))); }
-      { let [x, y] = toR(CAVE_MID.x, CAVE_MID.z); const d = Math.hypot(x - R, y - R), known = charted(CAVE_MID.x, CAVE_MID.z); if (known ? d < R - 8 : d / z < HINT) { if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } hollow(g, x, y, known ? 9 : 10, known); } }
-      { let [x, y] = toR(GROTTO_MID.x, GROTTO_MID.z); const d = Math.hypot(x - R, y - R), known = charted(GROTTO_MID.x, GROTTO_MID.z); if (known ? d < R - 8 : d / z < HINT_V) { if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } hollow(g, x, y, known ? 9 : 10, known); if (known) grown(g, 'crystal', x + 9, y + 3, 6); } }
-      for (const c of canyonsNear(P.x, P.z, HINT_C, cs)) { let [x, y] = toR(c.x, c.z); const d = Math.hypot(x - R, y - R), known = seen(c, charted); if (d / z > HINT_C || (known && d > R - 8)) continue; if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } if (known) stone(g, 'canyon', x, y, 10); else hollow(g, x, y, 10, false); }
-      for (const b of bedsNear(P.x, P.z, R / z, bs)) if (b.big && met(b, charted)) { const [x, y] = toR(b.x, b.z); if (Math.hypot(x - R, y - R) < R - 8) grown(g, 'crystal', x, y, 8); }
-      for (const q of grovesNear(P.x, P.z, HINT_G, gs)) { let [x, y] = toR(q.x, q.z); const d = Math.hypot(x - R, y - R), known = met(q, charted); if (d / z > HINT_G || (known && d > R - 8)) continue; if (d > R - 14) { x = R + ((x - R) / d) * (R - 14); y = R + ((y - R) / d) * (R - 14); } if (known) grown(g, 'grove', x, y, 10); else hollow(g, x, y, 10, false); }
-      for (const q of islesNear(P.x, P.z, R / z, is)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 8) isle(g, x, y, 9); }
-      for (const q of fieldsNear(P.x, P.z, R / z, fs)) if (met(q, charted)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 8) low(g, 'bloom', x, y, 8); }
-      for (const q of choirsNear(P.x, P.z, R / z, ch)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 9) { if (met(q, charted)) low(g, 'choir', x, y, 10); else hollow(g, x, y, 10, false); } }
-      for (const q of whales()) { const [x, y] = toR(q.solid.x, q.solid.z); if (Math.hypot(x - R, y - R) < R - 8) whale(g, x, y, 11, q.solid.yaw - Math.PI / 2); }
-      { const [x, y] = toR(NOVA.x, NOVA.z); if (Math.hypot(x - R, y - R) < R - 10) flag(g, x, y, 11); }
-      let [x, y] = toR(SILVER.x, SILVER.z); const d = Math.hypot(x - R, y - R), far = d > R - 15; if (far) { x = R + ((x - R) / d) * (R - 15); y = R + ((y - R) / d) * (R - 15); }
+      const reach = (R / z) * 1.42; // (out to its corners)
+      for (const q of whirlsNear(P.x, P.z, reach, ws)) if (!q.great && charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); spiral(g, x, y, Math.max(7, q.r * z), 2.2); }
+      for (const m of massifsNear(P.x, P.z, reach, ms)) for (const q of piecesOf(m)) if (charted(q.x, q.z)) { const [x, y] = toR(q.x, q.z); if (within(x - R, y - R, R) > 6) stone(g, q.kind === 'arch' ? 'arch' : 'spires', x, y, Math.max(6, Math.min(12, q.h * z * 0.18))); }
+      { let [x, y] = toR(CAVE_MID.x, CAVE_MID.z); const d = Math.hypot(x - R, y - R), known = charted(CAVE_MID.x, CAVE_MID.z); if (known ? within(x - R, y - R, R) > 8 : d / z < HINT) { [x, y] = toRim(x, y, R, 14); hollow(g, x, y, known ? 9 : 10, known); } }
+      { let [x, y] = toR(GROTTO_MID.x, GROTTO_MID.z); const d = Math.hypot(x - R, y - R), known = charted(GROTTO_MID.x, GROTTO_MID.z); if (known ? within(x - R, y - R, R) > 8 : d / z < HINT_V) { [x, y] = toRim(x, y, R, 14); hollow(g, x, y, known ? 9 : 10, known); if (known) grown(g, 'crystal', x + 9, y + 3, 6); } }
+      for (const c of canyonsNear(P.x, P.z, HINT_C, cs)) { let [x, y] = toR(c.x, c.z); const d = Math.hypot(x - R, y - R), known = seen(c, charted); if (d / z > HINT_C || (known && within(x - R, y - R, R) < 8)) continue; [x, y] = toRim(x, y, R, 14); if (known) stone(g, 'canyon', x, y, 10); else hollow(g, x, y, 10, false); }
+      for (const b of bedsNear(P.x, P.z, reach, bs)) if (b.big && met(b, charted)) { const [x, y] = toR(b.x, b.z); if (within(x - R, y - R, R) > 8) grown(g, 'crystal', x, y, 8); }
+      for (const q of grovesNear(P.x, P.z, HINT_G, gs)) { let [x, y] = toR(q.x, q.z); const d = Math.hypot(x - R, y - R), known = met(q, charted); if (d / z > HINT_G || (known && within(x - R, y - R, R) < 8)) continue; [x, y] = toRim(x, y, R, 14); if (known) grown(g, 'grove', x, y, 10); else hollow(g, x, y, 10, false); }
+      for (const q of islesNear(P.x, P.z, reach, is)) { const [x, y] = toR(q.x, q.z); if (within(x - R, y - R, R) > 8) isle(g, x, y, 9); }
+      for (const q of fieldsNear(P.x, P.z, reach, fs)) if (met(q, charted)) { const [x, y] = toR(q.x, q.z); if (within(x - R, y - R, R) > 8) low(g, 'bloom', x, y, 8); }
+      for (const q of choirsNear(P.x, P.z, reach, ch)) { const [x, y] = toR(q.x, q.z); if (within(x - R, y - R, R) > 9) { if (met(q, charted)) low(g, 'choir', x, y, 10); else hollow(g, x, y, 10, false); } }
+      for (const q of whales()) { const [x, y] = toR(q.solid.x, q.solid.z); if (within(x - R, y - R, R) > 8) whale(g, x, y, 11, q.solid.yaw - Math.PI / 2); }
+      { const [x, y] = toR(NOVA.x, NOVA.z); if (within(x - R, y - R, R) > 10) flag(g, x, y, 11); }
+      let [x, y] = toR(SILVER.x, SILVER.z); const far = within(x - R, y - R, R) < 15; if (far) [x, y] = toRim(x, y, R, 15);
       lens(g, x, y, far ? 9 : 12);
     },
   };
