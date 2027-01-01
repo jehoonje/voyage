@@ -512,12 +512,15 @@ function friendCall(c) {
   if (!started || safety.isBlocked(c.id)) return;
   if (c.k !== 'come') { progress.toast('Friends', tt(c.k === 'coming' ? '{name} is on the way' : '{name} can’t come right now', { name: c.name }), ''); buzz('light'); return; }
   buzz('medium'); sfx.play('pluck', { vol: 0.45, ui: true });
-  askBar.show({ key: 'come:' + c.id, text: tt('{name} is calling you', { name: c.name }), sub: tt('Come over here! · {d} away', { d: kmOrM(Math.hypot(c.at.x - P.x, c.at.z - P.z)) }), yesLabel: tt('Go to them'), noLabel: tt('Later'), secs: 25,
+  askBar.show({ key: 'come:' + c.id, text: tt('{name} is calling you', { name: c.name }), sub: tt(apart(c.at) ? 'Come over here! · {d}' : 'Come over here! · {d} away', { d: awayTo(c.at) }), yesLabel: tt('Go to them'), noLabel: tt('Later'), secs: 25,
     yes: () => friends.answer(c.id, goToFriend(c.id) === true), no: (timedOut) => { if (!timedOut) friends.answer(c.id, false); } });
 }
+/** a friend at `at` (net.onlinePeers): on the other side of a sky lens from me? how far off, or which world */
+const apart = (at) => !!at.o !== lensSide.on;
+const awayTo = (at) => { if (apart(at)) return tt(at.o ? 'The Other Side' : 'Home world'); const q = at.o || at; return kmOrM(Math.hypot(q.x - P.x, q.z - P.z)); };
 /** call one over; says how that went */
 function callFriend(id) {
-  const f = friends.friends.find((q) => q.id === id), name = f ? f.name : ''; if (side.busy) { progress.toast('Friends', tt('Friends can’t follow you here'), ''); return; }
+  const f = friends.friends.find((q) => q.id === id), name = f ? f.name : ''; if (side.busy && !lensSide.on) { progress.toast('Friends', tt('Friends can’t follow you here'), ''); return; }
   const r = friends.call(id); if (r === 'called') { buzz('light'); emotes.play?.('wave'); }
   progress.toast('Friends', tt({ called: 'You called {name} over', away: '{name} is not online now', wait: 'You called {name} a moment ago', error: 'Could not reach the server · try again' }[r], { name }), r === 'called' ? tt('They arrive beside you if they say yes') : '');
 }
@@ -2046,10 +2049,12 @@ const GO_ICON = {
   camp: WHEEL_ICON.camp, tent: WHEEL_ICON.tent, house: WHEEL_ICON.home,
   igloo: '<path d="M3 19a9 9 0 0 1 18 0z"/><path d="M9.5 19v-3a2.5 2.5 0 0 1 5 0v3M12 10v3M5 14.500h3M16 14.500h3"/>',
   museum: '<path d="M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/>',
+  lens: '<circle cx="12" cy="10" r="6.5"/><path d="M8.500 8.500a4 4 0 0 1 2.500-2.200M5 20.500h14"/>',
   friend: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2.500-6.500 6-6.500s6 2.500 6 6.500M16 5.500a3 3 0 0 1 0 5M17.500 14c2.300.7 3.500 3 3.500 6"/>',
 };
 function renderTravel() {
   const rows = [];
+  if (lensSide.on) rows.push(['lens', '', tt('Sky lens'), lensSide.atLens ? tt('You are there now') : tt('Before the silver lens'), lensSide.atLens]); else {
   // the nearest meeting camp (one every 10 km: hubs.js), and how many are at it
   const near0 = nearestCamp(P.x, P.z), camp0 = near0 && { ...near0, n: net.onlinePeers.filter((q) => Math.hypot(q.x - near0.x, q.z - near0.z) < HUB_NEAR * 2).length };
   if (camp0) {
@@ -2068,9 +2073,10 @@ function renderTravel() {
     const what = kind === 'house' ? (rec.tier === 1 && rec.stage === 0 ? tt('Your plot') : tt(tiersOf(rec)[rec.tier].name)) : tt('Igloo');
     rows.push([kind, '', kind === 'house' ? tt('House') : tt('Igloo'), here ? tt('You are there now') : tt('{what} · {d}', { what, d: kmOrM(d) }), here]);
   }
+  }
   if (friends.signedIn) {
     const on = friends.friends.filter((f) => f.at);
-    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, f.name, tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: kmOrM(Math.hypot(f.at.x - P.x, f.at.z - P.z)) }), false]);
+    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, f.name, tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: awayTo(f.at) }), false]);
     if (!on.length) rows.push(['', '', tt('Friends'), friends.friends.length ? tt('No friends online right now') : tt('Add friends in Settings › Friends'), true]);
   }
   travelMenu.innerHTML = rows.map(([go, id, b, sm, off]) => { // the line on a tile: how far (or, for a camp, who is there), the last thing said
@@ -2083,7 +2089,7 @@ function setTravelMenu(open) {
   travelMenu.hidden = !open; travelBtn.setAttribute('aria-expanded', open);
   if (open) { campMenu.hidden = true; setEmoteMenu(false); if (!document.getElementById('rideMenu').hidden) vehicles.toggleMenu(); }
 }
-travelBtn.addEventListener('click', () => { if (side.on) { wheel.close(); askLens(); } else setTravelMenu(travelMenu.hidden); }); // (over there: one place to go, so it asks at once)
+travelBtn.addEventListener('click', () => { if (side.on && !lensSide.on) { wheel.close(); askLens(); } else setTravelMenu(travelMenu.hidden); }); // (in the rolled lands: one place to go, so it asks at once)
 travelMenu.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]');
   if (!b || b.disabled || !b.dataset.go) return;
@@ -2104,6 +2110,7 @@ function askInvite(f, go) {
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 function askTravel(kind, id) {
+  if (kind === 'lens') { askLens(); return; }
   const f = kind === 'friend' ? friends.friends.find((q) => q.id === id) : null;
   if (kind === 'friend' && !f) return;
   travelPick = { kind, id, name: f ? f.name : '' }; document.getElementById('travelCall').hidden = kind !== 'friend';
@@ -2153,6 +2160,16 @@ function teleport(x, z, face, title, text = '') {
   }, 480);
   return true;
 }
+/** over to somebody on the other side of a sky lens, without going in by one */
+function crossTo(q, title) {
+  if (raft.aboard) { progress.toast('Travel', tt('Step off the boat first'), ''); return false; }
+  if (glider.active) { progress.toast('Travel', tt('Land first'), ''); return false; }
+  if (folk.talking || indoorsNow() || mines.inside() || museum.inside || underwater.under || P.dive || tour.active || decor.on || raft.busy || dolphins.riding || twister.on) { progress.toast('Travel', tt('Not from here'), ''); return false; }
+  if (vehicles.riding) vehicles.dismount(); if (fishing.active) fishing.cancel(); if (actions.sitting) actions.leave(); emotes.stop();
+  const fade = document.getElementById('fade'); fade.classList.add('on');
+  setTimeout(() => { lensSide.visit(q); setTimeout(() => fade.classList.remove('on'), 300); progress.toast('Travel', title, ''); }, 480);
+  return true;
+}
 function goToTent() {
   const t = camp.tent;
   if (!t) return;
@@ -2173,6 +2190,9 @@ function goToCamp() {
 function goToFriend(id) {
   const f = friends.friends.find((q) => q.id === id);
   if (!f || !f.at) { progress.toast('Travel', tt('{name} is not online now', { name: f ? f.name : '' }), ''); return false; }
+  const o = f.at.o, here = tt('You arrive next to {name}', { name: f.name });
+  if (o && lensSide.on) return lensSide.beside(o, here);
+  if (o && !side.busy) return crossTo(o, here);
   // a step or two from where they last said they were (dry ground if there is any close by)
   let best = null;
   for (let k = 0; k < 24 && !best; k++) {
@@ -2180,7 +2200,7 @@ function goToFriend(id) {
     if (sample(x, z).h > 0.3) best = { x, z };
   }
   const p = best || { x: f.at.x, z: f.at.z };
-  return teleport(p.x, p.z, Math.atan2(f.at.x - p.x, f.at.z - p.z), tt('You arrive next to {name}', { name: f.name }));
+  const face = Math.atan2(f.at.x - p.x, f.at.z - p.z); return lensSide.on ? lensSide.goHome(p.x, p.z, face) : teleport(p.x, p.z, face, here);
 }
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
@@ -3013,7 +3033,7 @@ addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
   if (side.busy) { // on the other side: the moves, and T for the way to its lens
     if (side.held || e.repeat) return;
-    if (e.code === 'KeyT') askLens(); else if (e.code === 'KeyV') { side.rides.pick(); } else if (e.code === 'KeyE') { if (ctxBtn.dataset.mode) doContext(); else emote('call'); }
+    if (e.code === 'KeyT') travelBtn.click(); else if (e.code === 'KeyV') { side.rides.pick(); } else if (e.code === 'KeyE') { if (ctxBtn.dataset.mode) doContext(); else emote('call'); }
     for (const [k, em] of Object.entries(EMOTES)) if (e.code === em.key) emote(k);
     return;
   }
@@ -3125,7 +3145,7 @@ const SIDE_NEEDS = {
   gotSuit() { progress.setSuit(true); hero.suit(true); saveAll(); progress.toast('Treasure', tt('Diving suit'), tt('No more running out of breath · take it off or put it on in your bag')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
   fx, floor: (x, z) => world.groundAt(x, z) ?? sample(x, z).h,
   away: () => indoorsNow() || !!mines.inside() || museum.inside || underwater.under || tour.active,
-  placeHome: (x, z, face) => placeAt(x, z, face),
+  placeHome: (x, z, face) => placeAt(x, z, face), homeReady: () => landReady(),
   putAway: (walking) => putAllAway(walking), // (taken)
   // the wire hook and the animal masks go over with you
   hookWorn: () => wornNow() && grappleOwned(), hookHands, hookModel, hookMoves: (afoot, g) => grMoves(afoot, g),

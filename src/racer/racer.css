@@ -52,6 +52,9 @@ body.racing{overflow:hidden;overscroll-behavior:none}
 #racer .r-menu button.on{color:#fff;transform:scale(1.1);text-shadow:0 0 .5em rgba(143,247,230,.95),0 0 1.6em rgba(80,220,255,.6)}
 .r-menu button.on::before{opacity:1;transform:translate(0,-50%) rotate(45deg)}.r-menu button.on::after{opacity:1;transform:translate(0,-50%) rotate(-135deg)}
 
+/* how often one has come first */
+.r-wins{position:absolute;left:var(--l);bottom:var(--b);margin:0;display:flex;align-items:center;gap:.5em;font-weight:700;color:#ffe08a;text-shadow:0 1px 4px #0a0620}.r-wins svg{width:1.5em;height:1.5em}
+
 /* choosing a craft */
 .r-pick{display:block}
 .r-name{position:absolute;left:var(--l);top:var(--t);pointer-events:none;max-width:22em}

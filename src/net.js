@@ -248,7 +248,8 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         else if (now - f.at > PRESENCE_STALE) continue;
       }
       const id = typeof last.id === 'string' && ID_RE.test(last.id) ? last.id : key;
-      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z) });
+      const o = Array.isArray(last.o) && last.o.length === 2 && last.o.every((v) => Number.isFinite(v) && Math.abs(v) < 2e4) ? { x: last.o[0], z: last.o[1] } : null; // (on the other side of a sky lens: where there)
+      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z), o });
       seen.add(key);
     }
     for (const key of [...online.keys()]) if (!seen.has(key)) online.delete(key);
@@ -514,12 +515,13 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         // which 25 m square you are in, never the spot; those near you get the exact one over the cells above
         // (over on the other side: at the lens you went in by, as far as the world at home can tell)
         const gx = Math.round((s.wx ?? s.x) / WORLD_GRID) * WORLD_GRID, gz = Math.round((s.wz ?? s.z) / WORLD_GRID) * WORLD_GRID;
-        const sig = `${gx},${gz},${me.name}`;
+        const over = s.ov ? [Math.round(s.x / WORLD_GRID) * WORLD_GRID, Math.round(s.z / WORLD_GRID) * WORLD_GRID] : null; // (and, for the apps that know of it, where over there)
+        const sig = `${gx},${gz},${me.name},${over || ''}`;
         if (sig !== presenceSig || wall >= presenceBeat) {
           presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;
           beatN = (beatN + 1) % 1e6;
           if (echoSeen && echoWant < 0 && presenceCh.live()) { echoWant = beatN; echoSince = wall; } // (before: it can come back at once)
-          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, b: beatN });
+          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, ...(over ? { o: over } : {}), b: beatN });
         }
       }
       if (presenceCh) {

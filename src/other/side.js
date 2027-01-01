@@ -169,7 +169,11 @@ export function createOtherSide(d) {
     const L = lensOf(P.x, P.z);
     return Math.hypot(P.x - L.x, P.z - L.z) < NEAR ? { x: L.x, z: L.z, cy: L.cy, r: LENS_R, L } : null;
   }
+  let homeTo = null; // (going home to somebody: { x, z, face })
+  /** somewhere dry beside a lens, as far out as one comes to lie */
+  function besideLens(L) { for (let k = 0, a = Math.random() * 6.283; k < 24; k++, a += 0.9) { const x = L.x + Math.sin(a) * 84, z = L.z + Math.cos(a) * 84; if (sample(x, z).h > 0.6) return { x, z }; } return { x: L.x, z: L.z + 84 }; }
   const passage = createPassage({
+    settled: () => on || d.homeReady(),
     P, camera, cam, hero, tt, buzz, toast: d.toast, lens: () => (still ? { x: from.x, z: from.z, cy: from.cy, r: LENS_R, L: from } : before()),
     wake: (soon) => { if (on) return; make(); wanted = Math.max(wanted, soon ? 2 : 1); },
     // (nothing is drawn meanwhile: as much of each frame as it takes; and if it is late, all the rest at one go)
@@ -182,7 +186,9 @@ export function createOtherSide(d) {
         const to = still || w.landing, q = { lens: w.lens, to: { x: to.x, z: to.z, y: Math.max(w.world.groundAt(to.x, to.z, land(to.x, to.z, {}).h), SWIM_Y), face: still ? Math.atan2(SILVER.x - to.x, SILVER.z - to.z) : LANDING.face }, still: !!still };
         still = null; d.progress.setOther({ x: to.x, z: to.z, id: from.id }); d.save(); return q;
       }
-      leave(); d.placeHome(base.x, base.z, Math.atan2(from.x - base.x, from.z - base.z)); d.save();
+      const to = homeTo; homeTo = null; leave();
+      if (to) { from = lensOf(to.x, to.z); base = { x: to.x, z: to.z }; d.placeHome(to.x, to.z, to.face); d.save(); return { lens: { x: from.x, z: from.z, cy: from.cy, r: LENS_R }, to: { x: to.x, y: P.y, z: to.z, face: to.face }, still: true }; } // (to a friend: simply there)
+      from = LENSES[Math.floor(Math.random() * LENSES.length)]; base = besideLens(from); d.placeHome(base.x, base.z, Math.atan2(from.x - base.x, from.z - base.z)); d.save(); // (out of any one of the lenses that stand round the first plaza, never mind which one went in by)
       return { lens: { x: from.x, z: from.z, cy: from.cy, r: LENS_R }, to: { x: base.x, y: P.y, z: base.z, face: P.face } };
     },
     end() { homeward = false; letGo = 0; d.input().reset(); if (on) { P.y = Math.max(P.y, w.world.drawn(P.x, P.z)); arrive(); } else d.onHome(); },
@@ -207,7 +213,7 @@ export function createOtherSide(d) {
   /** what goes on while a race has the screen: the clock, the sounds, and oneself, for the others, where one stood when it began */
   function idle(dt) {
     d.clock(dt); sfx.listen(P.x, P.z); sfx.update(); d.radio(); d.autoRes(performance.now());
-    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: 0, swim: false, grounded: true, sitting: false, fishing: false, md: '', bt: 0, rc: 1, wx: base.x, wz: base.z }));
+    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: 0, swim: false, grounded: true, sitting: false, fishing: false, md: '', bt: 0, rc: 1, ov: true, wx: base.x, wz: base.z }));
   }
   /* ---------- a frame of it ---------- */
   function step(dt, now) {
@@ -275,7 +281,7 @@ export function createOtherSide(d) {
     if ((seaT -= dt) <= 0) { seaT = 0.5; const s = land(P.x, P.z, {}); sea = Math.max(0, Math.min(1, s.h < 0 ? 1 : 1 - (s.h - 0.3) / 7)); }
     sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('amb:beach', sea * 0.6); const below = d.deepSound(dt, { eye: under.depth, surf: surfAt(P.x, P.z), hs }); if (P.swim && !below) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); if (wing.active) { const k = wing.readout.speed / 330; sfx.loop('wind', 0.4 + 0.6 * Math.min(1, k), 0.85 + 0.45 * Math.min(1, k)); } sfx.update();
     d.emoji(dt); d.radio();
-    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: ufo.riding ? 'u' : wing.active ? 'w' : hook.md || (P.swim && d.suited() ? 's' : ''), bt: d.mask.id, wx: base.x, wz: base.z }));
+    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: ufo.riding ? 'u' : wing.active ? 'w' : hook.md || (P.swim && d.suited() ? 's' : ''), bt: d.mask.id, ov: true, wx: base.x, wz: base.z }));
     if (!passage.on && !thrown.on) d.progress.exploreOver(P.x, P.z, wing.active ? 1 : ufo.riding ? 0 : undefined); // (from the UFO only what lies right under it: it goes ten times as fast)
     if (passage.on || thrown.on) door.hide(); else door.update(dt, now);
     hud(dt); d.autoRes(now); draw(now);
@@ -324,15 +330,21 @@ export function createOtherSide(d) {
     if (t >= TAKE) { taking = null; g.visible = false; if (at === CHEST2) d.gotWing(); else d.gotSuit(); }
   }
   const depthOf = (x, z) => land(x, z, {});
-  /** the one way to get anywhere here: to the lens. False if you are at it already */
+  /** to the lens. False if you are at it already */
+  const atLens = () => Math.hypot(P.x - LANDING.x, P.z - LANDING.z) < 26, free = () => on && !passage.on && !thrown.on && !door.busy && !taking;
   function toLens() {
-    if (passage.on || thrown.on) return false;
-    if (Math.hypot(P.x - LANDING.x, P.z - LANDING.z) < 26) { d.toast('Travel', tt('You are before the lens'), ''); return false; }
+    if (!free()) return false;
+    if (atLens()) { d.toast('Travel', tt('You are before the lens'), ''); return false; }
+    return goTo(LANDING.x, LANDING.z, LANDING.face, tt('You arrive at the sky lens'), tt('Call three times to go home'));
+  }
+  /** anywhere over here, behind the dark */
+  function goTo(x, z, face, title, text = '') {
+    if (!free()) return false;
     const f = $('fade'); f.classList.add('on'); d.emotes.stop();
     setTimeout(() => {
-      wing.reset(); ufo.drop(); d.leftGround(); P.x = LANDING.x; P.z = LANDING.z; P.y = Math.max(land(P.x, P.z, {}).h, SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = LANDING.face; P.swim = false; P.grounded = true; cam.yaw = P.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
+      wing.reset(); ufo.drop(); d.leftGround(); P.x = x; P.z = z; P.y = Math.max(w.world.groundAt(x, z, land(x, z, {}).h), SWIM_Y); P.vx = P.vy = P.vz = 0; P.face = face; P.swim = false; P.grounded = true; cam.yaw = P.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
       for (let i = 0; i < 40 && !w.prepare(P.x, P.z, 60, 1); i++) { /* the land there, all of it, behind the dark */ }
-      placeT = 0; setTimeout(() => f.classList.remove('on'), 250); d.toast('Travel', tt('You arrive at the sky lens'), tt('Call three times to go home'));
+      placeT = 0; setTimeout(() => f.classList.remove('on'), 250); d.toast('Travel', title, text);
     }, 480);
     return true;
   }
@@ -343,6 +355,11 @@ export function createOtherSide(d) {
   };
   return {
     passage, step, draw, toLens, UFO_LVL,
+    /** beside somebody: over here (from here, or from home), or home from here. { x, z } is where they are. False: not now */
+    beside(q, title) { const a = Math.random() * 6.283; let x = q.x, z = q.z; for (let k = 0; k < 24; k++) { const r = 2.5 + k * 0.6; x = q.x + Math.sin(a + k * 0.9) * r; z = q.z + Math.cos(a + k * 0.9) * r; if (land(x, z, {}).h > 0.3) break; } return goTo(x, z, Math.atan2(q.x - x, q.z - z), title); },
+    visit(q) { if (this.busy) return false; const a = Math.random() * 6.283, L = LENSES[Math.floor(Math.random() * LENSES.length)]; this.resume({ x: q.x + Math.sin(a) * 3, z: q.z + Math.cos(a) * 3, id: L.id }); return true; },
+    goHome(x, z, face) { if (!free()) return false; homeTo = { x, z, face }; passage.cross(); return true; },
+    get atLens() { return atLens(); },
     /** it has you, whatever it is: a lens, a whirl. Nothing you press does anything */
     get held() { return passage.on || !!(thrown && thrown.on) || !!(door && door.busy); },
     /** who runs ECHO RACER, within reach; and talked to */
@@ -363,7 +380,7 @@ export function createOtherSide(d) {
     get busy() { return on || passage.on; },
     /** the light covers all of home: no need to step it (but for the first few frames of a game carried on over there: home
      *  has to have been drawn once, to have its picture taken) */
-    get covered() { return passage.mode === 'warp' && !on && !(still && first-- > 0); },
+    get covered() { return passage.mode === 'warp' && !on && !passage.changed && !(still && first-- > 0); },
     get base() { return base; }, get world() { return w; }, get from() { return from; },
     /** the land to dive by there (dive.js elsewhere), or null: home's */
     sea: () => (on ? depthOf : null),

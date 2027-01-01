@@ -35,6 +35,7 @@ const thumb = (id) => { const n = SHIP[id].n; return `background-position:${(n %
 const TIPS = ['Boost too long and the engine overheats and cuts out', 'Let go of a drift to burst forward: the longer, the stronger', 'Hit boost just as the lights turn green for a perfect start', 'Blue lights cool the engine and repair the hull', 'Tuck in close behind a rival to pick up speed'];
 const BACK = `<button type="button" class="r-ib back" aria-label="${tt('Back')}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" aria-hidden="true"><path d="M12.500 4l-6 6 6 6"/></svg></button>`;
 const CHIPSVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="#ffd9a8" stroke-width="3" stroke-linecap="round">${[18, 27, 37, 46].map((p) => `<path d="M${p} 4v9M${p} 51v9M4 ${p}h9M51 ${p}h9"/>`).join('')}</g><rect x="12" y="12" width="40" height="40" rx="6" fill="#3a1030" stroke="#ffb35c" stroke-width="2.5"/><path d="M36 17 23 35h8l-4 13 15-20h-9z" fill="#ffe08a"/></svg>`;
+const CUP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H3.500c0 3 1.300 5 3.900 5.300M17 5.500h3.500c0 3-1.300 5-3.900 5.300M12 14v3.500M8 20.500h8M9.500 20.500c0-2 1-3 2.500-3s2.500 1 2.500 3"/></svg>';
 const MINI = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 2 5 14h5l-2 8 11-13h-6z"/></svg>';
 /** the mark of it: two words, and the first one echoing away */
 const LOGO = `<svg class="r-logo" viewBox="0 0 640 214" role="img" aria-label="ECHO RACER"><defs>
@@ -57,7 +58,7 @@ export function createGame(d) {
   root.innerHTML = `<video class="r-film" muted playsinline loop preload="auto" disablepictureinpicture poster="${A}film.jpg" style="background-image:url(${A}film.jpg)" hidden><source src="${A}film.mp4" type="video/mp4"></video>`;
   const film = $('.r-film'); film.muted = true; film.defaultMuted = true;
   const btn = (cls, text, more = '') => `<button type="button" class="r-btn ${cls}" ${more}><span>${text}</span></button>`;
-  const title = el('r-s r-title', `<div class="r-shade"></div><div class="r-lines"></div>${LOGO}<div class="r-menu" role="menu">${[['cup', 'Tournament'], ['versus', 'Versus'], ['attack', 'Time attack'], ['exit', 'Exit']].map(([k, t], i) => `<button type="button" role="menuitem" data-k="${k}" lang="en" style="--i:${i}">${t}</button>`).join('')}</div>`);
+  const title = el('r-s r-title', `<div class="r-shade"></div><div class="r-lines"></div>${LOGO}<div class="r-menu" role="menu">${[['cup', 'Tournament'], ['versus', 'Versus'], ['attack', 'Time attack'], ['exit', 'Exit']].map(([k, t], i) => `<button type="button" role="menuitem" data-k="${k}" lang="en" style="--i:${i}">${t}</button>`).join('')}</div><p class="r-wins"></p>`);
   const pickS = el('r-s r-pick', `<div class="r-drag"></div><div class="r-name"><h1 class="r-w"></h1><p></p></div>
     <div class="r-stats r-p">${STATS.map((s) => `<div class="row"><span>${tt(s)}</span><div class="r-bar">${Array.from({ length: 10 }, (_, n) => `<u style="--n:${n}"></u>`).join('')}</div></div>`).join('')}</div>
     <div class="r-grid">${SHIPS.map((s, i) => `<button type="button" class="r-cell" data-i="${i}" aria-label="${s.name}"><i style="${thumb(s.id)}"></i></button>`).join('')}</div>
@@ -76,7 +77,7 @@ export function createGame(d) {
   /* ---------- the title ---------- */
   const items = $$('.r-menu button'); const aim = (i, quiet) => { const n = (i + items.length) % items.length; if (n !== menuAt && !quiet) sound.play('move'); menuAt = n; items.forEach((b, k) => b.classList.toggle('on', k === n)); };
   items.forEach((b, i) => { b.addEventListener('pointerenter', () => aim(i)); b.addEventListener('click', () => { aim(i, true); choose(b.dataset.k); }); });
-  function home() { leaveRoom(); cup = null; drop(); show('title'); aim(menuAt, true); }
+  function home() { leaveRoom(); cup = null; drop(); show('title'); $('.r-wins').innerHTML = `${CUP}<span>${tt('Won {n} times', { n: keep().wins })}</span>`; aim(menuAt, true); }
   function choose(k) { if (wipeT > 0) return; if (k === 'exit') { tap('back'); leave(); return; } tap('pick'); mode = k; wiped(() => toPick()); }
 
   /* ---------- the hangar ---------- */
