@@ -1404,7 +1404,7 @@ export default {
   'Won {n} times': '우승 {n}회',
   'Place {n}': '{n}위',
   'Check your connection and try again': '연결을 확인하고 다시 시도해 주세요',
-  'In a race': '게임 중', 'Nova': '노바', 'Up for a race?': '한 판 달려볼래?', 'Come back at Lv.{n} and I’ll give you a seat': '레벨 {n}이 되면 태워줄게', 'Let’s go': '좋아',
+  'In a race': '게임 중', 'Nova': '노바', 'Up for a race?': '한 판 달려볼래?', 'Let’s go': '좋아',
   'Couldn’t load the race': '경기장을 불러오지 못했어요', 'Leave': '나가기',
   'Turn your phone sideways': '휴대폰을 가로로 돌려주세요', 'Not turning? Switch off the rotation lock': '돌아가지 않으면 회전 잠금을 꺼주세요', 'Grip': '접지력', 'Handling': '핸들링', 'Acceleration': '가속',
   'Top speed': '최고속도', 'Braking': '제동', 'Cooling': '냉각', 'Hull': '내구도', 'Select': '선택',

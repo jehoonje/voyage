@@ -9,7 +9,7 @@ const { newCraft, drive, gearOf, HOVER } = await import('../src/racer/drive.js')
 const { createRace, clock, COUNT } = await import('../src/racer/race.js');
 const { newPilot } = await import('../src/racer/pilot.js');
 const { rivals, skills, PACE, SOFT, LAPS, cleanRacer, joinRacer } = await import('../src/racer/save.js');
-const { NOVA, RACER_LVL } = await import('../src/racer/spot.js');
+const { NOVA } = await import('../src/racer/spot.js');
 const { GROVES } = await import('../src/other/growth.js');
 const { BOT_NAMES } = await import('../src/botNames.js');
 let n = 0, bad = 0; const ok = (w, c, x = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${w}${x !== '' ? '  ' + x : ''}`); }, read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -26,7 +26,7 @@ ok('the stretches come in order', SECTORS.every((s, i) => !i || s.at > SECTORS[i
 ok('strips and cells lie on it, clear of what stands there', [...C.pads, ...C.cells].every((p) => { const i = C.at(Math.round(p.s / C.step)); return p.w < C.L[i] && p.w > -C.R[i] && C.near[i].every((q) => { C.place(p.s, p.w, Q); return Math.hypot(q.x - Q.x, q.z - Q.z) > q.r; }); }), `${C.pads.length} + ${C.cells.length}`);
 ok('eight places on the grid, none on another', (() => { const g = Array.from({ length: 8 }, (_, k) => gridPlace(k)); return g.every((a, i) => g.every((b, j) => i === j || Math.hypot(a.s - b.s, a.w - b.w) > 6)); })());
 { const near = [...GROVES].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0], i = C.find(NOVA.x, NOVA.z), w = (NOVA.x - C.x[i]) * C.nx[i] + (NOVA.z - C.z[i]) * C.nz[i]; let off = 1e9; for (let j = 0; j < C.n; j++) off = Math.min(off, Math.hypot(C.x[j] - NOVA.x, C.z[j] - NOVA.z)); void w;
-  ok('Nova waits in the grove nearest the sky lens', Math.hypot(NOVA.x - near.x, NOVA.z - near.z) < near.r); let clear = true; for (let a = 0; a < 16; a++) for (const r of [0, 2, 4]) { const x = NOVA.x + Math.cos(a) * r, z = NOVA.z + Math.sin(a) * r; if (stand.groundAt(x, z, stand.drawn(x, z) + 2) > stand.drawn(x, z) + 0.5) clear = false; } ok('on open ground, and off the course', clear && off > 36, `${off.toFixed(0)} m from its middle`); ok('from level 30', RACER_LVL === 30); }
+  ok('Nova waits in the grove nearest the sky lens', Math.hypot(NOVA.x - near.x, NOVA.z - near.z) < near.r); let clear = true; for (let a = 0; a < 16; a++) for (const r of [0, 2, 4]) { const x = NOVA.x + Math.cos(a) * r, z = NOVA.z + Math.sin(a) * r; if (stand.groundAt(x, z, stand.drawn(x, z) + 2) > stand.drawn(x, z) + 0.5) clear = false; } ok('on open ground, and off the course', clear && off > 36, `${off.toFixed(0)} m from its middle`); }
 
 /* ---------- the craft ---------- */
 ok('twenty of them, each its own', SHIPS.length === 20 && new Set(SHIPS.map((s) => s.id)).size === 20 && new Set(SHIPS.map((s) => s.name)).size === 20 && new Set(SHIPS.map((s) => s.trait[0])).size === 20 && new Set(SHIPS.map((s) => s.stats.join())).size === 20);
@@ -83,4 +83,5 @@ ok('it is only brought in when a race is wanted', /import\('\.\/game\.js'\)/.tes
   ok('a piece for each race, all eight before any comes again, never one twice running', TRACKS.length === 8 && Array.from({ length: 50 }, (_, i) => new Set(h.slice(i * 8, i * 8 + 8)).size).every((n) => n === 8) && h.every((q, i) => q !== h[i - 1]) && new Set(Array.from({ length: 50 }, (_, i) => h.slice(i * 8, i * 8 + 8).join())).size > 40);
   ok('the files are there, and the hangar has its own', [...TRACKS, LOUNGE].every((n) => statSync(new URL(`../public/assets/music/${n}.mp3`, import.meta.url)).size > 5e5) && !TRACKS.includes(LOUNGE) && /: 'lounge'; sound\.music\(!quiet && at === 'title'\)/.test(g));
   ok('the radio and the background’s switch still them, and they end with the game', /const quiet = radio \|\| !d\.sfx\.bgEnabled/.test(g) && /sound\.stop\(\); d\.sfx\.music\(null, 0, 0\.8\)/.test(g)); }
+ok('anyone may race, whatever their level', !/level\(\)|Lv\./.test(read('src/racer/door.js')) && !/LVL/.test(read('src/racer/spot.js') + read('src/racer/door.js')));
 void FLOAT; console.log(`\n${n - bad} of ${n}`); process.exit(bad ? 1 : 0);

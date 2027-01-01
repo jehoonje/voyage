@@ -35,7 +35,6 @@ import { createUnderwater } from '../underwater.js';
 import { compileFor } from '../warm.js';
 import { trace } from './trace.js';
 import { createRacerDoor } from '../racer/door.js';
-import { RACER_LVL } from '../racer/spot.js';
 import { AIR } from '../airlight.js';
 import { lensOf, LENSES, LENS_R } from '../lens.js';
 import { sfx } from '../sfx.js';
@@ -88,7 +87,7 @@ export function createOtherSide(d) {
     hook = createGrapple({ scene: w.scene, P, world: null, fx, sfx, buzz, canUse: d.hookWorn, hands: d.hookHands, hookModel: d.hookModel, level: () => d.progress.state.lvl,
       choose: (me, ux, uz, reach, keep) => chooseCap(w.world, me, ux, uz, reach * FAR, keep), floorAt: (x, z) => w.world.groundAt(x, z, P.y) });
     // ECHO RACER, and who runs it (racer/): while a race has the screen nothing else here is stepped but what `idle` says
-    door = createRacerDoor({ P, tt, camera, scene: w.scene, drawn: (x, z) => w.world.drawn(x, z), buzz, level: () => d.progress.state.lvl, toast: (k, a, b) => d.toast(k, a, b), putAway() { wing.reset(); hook.reset(); d.putAway(); d.emotes.stop(); P.vx = P.vz = 0; },
+    door = createRacerDoor({ P, tt, camera, scene: w.scene, drawn: (x, z) => w.world.drawn(x, z), buzz, toast: (k, a, b) => d.toast(k, a, b), putAway() { wing.reset(); hook.reset(); d.putAway(); d.emotes.stop(); P.vx = P.vz = 0; },
       game: () => ({ w, renderer, camera, post, hero, sfx, buzz, draw, idle, local: d.local, radioOn: d.radioOn, name: d.name, save: () => d.save(), gain: (n) => d.progress.gain(n), racer: { get: () => (d.progress.state.craft || {}).racer, set: (v) => d.progress.setRacer(v) } }),
       back() { cam.yaw = P.face + Math.PI; hero.root.visible = true; camera.zoom = 1; camera.near = 0.3; camera.far = w.view; camera.updateProjectionMatrix(); d.input().reset(); for (let i = 0; i < 24 && !w.prepare(P.x, P.z, 40, 1); i++) { /* the land here again */ } ctxT = 0; d.save(); } });
     map = createOtherMap({ P, tt, whales: () => w.drift.whales, peers: () => { const o = []; for (const [id, p] of d.net.peers) if (p.char && p.char.root.visible) o.push({ id, x: p.P.x, z: p.P.z, name: p.name || '' }); return o; } });
@@ -194,7 +193,7 @@ export function createOtherSide(d) {
     end() { homeward = false; letGo = 0; d.input().reset(); if (on) { P.y = Math.max(P.y, w.world.drawn(P.x, P.z)); arrive(); } else d.onHome(); },
   });
   let told = false, hinted = false;
-  function arrive() { placeT = 0; if (!told) { told = true; d.toast('The Other Side', tt('Another world'), tt('Call three times before the silver lens to go home')); } else d.toast('The Other Side', tt('Another world'), ''); if (!hinted && d.progress.state.lvl >= RACER_LVL && !((d.progress.state.craft || {}).racer || {}).races) { hinted = true; d.toast('Echo Racer', 'ECHO RACER', tt('There are races at the mushroom grove: go and talk to Nova')); } }
+  function arrive() { placeT = 0; if (!told) { told = true; d.toast('The Other Side', tt('Another world'), tt('Call three times before the silver lens to go home')); } else d.toast('The Other Side', tt('Another world'), ''); if (!hinted && !((d.progress.state.craft || {}).racer || {}).races) { hinted = true; d.toast('Echo Racer', 'ECHO RACER', tt('There are races at the mushroom grove: go and talk to Nova')); } }
 
   /** a low voice the place has: three notes that never quite agree, and a wind */
   function startHum() {
