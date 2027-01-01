@@ -2385,13 +2385,14 @@ body.racing #racerTalk,body.racing #racerTag{display:none}
    ============================================================================================ */
 body.other .hud:not(#names,#joy,#setMenu,#toast,#stats,#place,#pickup),body.other #setMenu .sm-panel,body.other :is(#map,.ask,#keepCard,#radioWheel,#radioNow){filter:invert(1)}
 body.other :is(#buffs,#hp,#breath,#meAvatar,.hud img,.hud .flag,.rows .ico,#tray .tr-grid .mi i,#radioWheel .rw-disc img){filter:invert(1)}
+body.other #xpwrap i{filter:invert(1)} /* (what one has learnt keeps its own mint on either side: the bar, and the level below) */
 body.other{--sky-gold:#b7ccff;--sky-teal:#ffabc0}
 body.other #setMenu{background:rgba(228,221,250,.5)}
 body.other #fade{background:#e9e3fb}
 body.other .act-btn{background:rgba(10,10,10,.62)}
 body.other :is(#stats,#place,#toast,#pickup){--amber:var(--sky-gold);--teal:var(--sky-teal);color:#fff}
 body.other :is(#clock,#xptxt,#place b,#place small,#toast .t,#toast .x){color:#fff}
-body.other #lvl{color:var(--sky-teal)} body.other #area,body.other #toast .k{color:var(--sky-gold)}
+body.other #lvl{color:#3fc1a8} body.other #area,body.other #toast .k{color:var(--sky-gold)}
 /* home's making has no place there (the hook has: it takes the great mushrooms, other/hook.js); its menu holds four (Emote, Echo, Ride, Travel) round Jump */
 body.ufo #diveDown,body.winged #diveDown{display:block} body.ufo #runBtn,body.winged #runBtn{visibility:hidden}
 body.other :is(#campBtn,#viewBtn,#raftSeats){display:none!important}
