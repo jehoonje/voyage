@@ -611,7 +611,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     skyU.uCloudShade.value.setRGB(0.8, 0.83, 0.9).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).lerp(tmpC.setRGB(0.15, 0.14, 0.27), 1 - day).multiplyScalar((1 - storm * 0.55) * (1 - grey * 0.18));
     if (lm > 0.002) { const k = lm * dusk * day; skyU.uCloudLit.value.lerp(tmpC.setRGB(1, 0.9, 0.66), Math.min(1, k * 1.3)); skyU.uCloudShade.value.lerp(tmpC.setRGB(0.5, 0.5, 0.58), Math.min(1, k * 1.2)).lerp(tmpC.setRGB(0.55, 0.62, 0.76), lm * day * (1 - dusk) * 0.75); } // (by day their bellies a deeper blue-grey; at sunset cream and gold over lavender)
     if (burn > 0.002) { const n = mix(0.3, 1, day); skyU.uCloudLit.value.lerp(tmpC.copy(FIRE_LIT).multiplyScalar(n), burn * 0.9); skyU.uCloudShade.value.lerp(tmpC.copy(FIRE_SHADE).multiplyScalar(mix(0.6, 1, day)), burn * 0.94); skyU.uBandK.value *= 1 - 0.5 * burn; }
-    skyU.uBow.value.set(-dir.x, -Math.min(0.1, dir.y), -dir.z, 0).normalize(); // (as high an arch as a low sun throws, whatever the hour: a great one)
+    skyU.uBow.value.set(-dir.x, -Math.min(0.3, Math.max(0.2, dir.y)), -dir.z, 0).normalize(); // (right across from the sun, as a true one; but never lower than some twenty degrees at its top, however high the sun: and as that sinks, it climbs)
     skyU.uBow.value.w = bow * lea * sstep(0.0, 0.08, el) * (1 - 0.9 * wx.rain) * (1 - sstep(0.8, 0.95, cover));
     skyU.uRainbow.value = (1 - lea) * (1 - burn) * wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
     skyU.uAurora.value = (1 - day) * Math.max(bio.cold, wx.aurora || 0) * (1 - grey); // (over the cold land; and wherever you are, on the night it was promised you: tonight.js)
