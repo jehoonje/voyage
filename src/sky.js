@@ -36,8 +36,9 @@ const HEMI_DAY = col(0xd8ecff), HEMI_NIGHT = col(0x5a5ab0), HEMI_GREY = col(0xc4
 const GROUND_DAY = col(0x5b6440), GROUND_NIGHT = col(0x1c1830);
 const SUN_DAY = col(0xfff0d0), SUN_DUSK = col(0xff9a62), MOON = col(0xb2b4ff);
 const DISC_DAY = col(0xfffbf0), DISC_DUSK = col(0xffd2b0), DISC_MOON = col(0xf4f2ff);
-// the great meadows' own light (greatMeadows.js; jehoon, Jan 1: "빛이중요해 빛이…."), after his pictures: teal overhead, a pale green air, the sun low
-const LEA_TOP = col(0x2c5f74), LEA_TOP_N = col(0x0c1830), LEA_HOR = col(0xb2ccb8), LEA_HOR_N = col(0x22384c), LEA_AIR = col(0xabc0a6), LEA_BLUE = col(0x4c6a78), LEA_SHADE = col(0x86b0b4), LEA_UNDER = col(0x26361e), LEA_SUN = col(0xffe9bd), LEA_LOW = 0.56;
+// the great meadows' own light (greatMeadows.js), after jehoon's pictures of Jan 1: a deep clear blue overhead going over into a pale bright edge, blue hills far off,
+// the sun never high. (It was teal with a green air: "녹조낀듯한 빛깔인데".) At sunset a pale grey-blue sky, and gold low down by the sun
+const LEA_TOP = col(0x5096e4), LEA_TOP_N = col(0x0c1434), LEA_TOP_D = col(0xb3c8d8), LEA_HOR = col(0xd3e6f4), LEA_HOR_N = col(0x26325a), LEA_HOR_D = col(0xfbe9c0), LEA_AIR = col(0xa9c8e6), LEA_AIR_D = col(0xcdb894), LEA_SHADE = col(0xb9d3f2), LEA_UNDER = col(0x4a6a2a), LEA_SUN = col(0xfff1d2), LEA_SUN_D = col(0xffbd72), LEA_GOLD = col(0xffdf92), LEA_LOW = 0.74;
 const AMB_DAY = col(0x8c8c8c), AMB_NIGHT = col(0x2e3266); // grass ambient
 
 // fog tints by biome (mixed into the horizon colour)
@@ -63,7 +64,7 @@ void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix *
 export const SKY_COLOR = /* glsl */ `
 uniform vec3 uTop, uHorizon, uDisc, uDir, uHalo, uBand, uCloudLit, uCloudShade;
 uniform float uDiscCos, uDiscK, uGlow, uTime, uCover, uRainbow, uAurora, uMoon, uFlash, uBandK, uDay, uGalaxy, uIce, uLow, uGreen;
-uniform vec3 uFogC;
+uniform vec3 uFogC; uniform vec4 uBow; // (uBow: the great meadows' rainbow: what it stands round, and how much of it there is)
 ${NOISE}
 ${CLOUD_LOOKUP}
 ${RING_GLSL}
@@ -208,6 +209,14 @@ vec3 skyColor(vec3 d){
     vec4 k = cloudsSoft(d) * (1. - uGalaxy * .9) * smoothstep(-.02, .03, h);
     c = c * (1. - k.a) + k.rgb;
   }
+  // the great rainbow over the meadows after rain (leaWeather.js): before the clouds, as it stands in the last of the falling rain; brighter within it than
+  // without, a second bow outside with its colours the other way round, and the sky between the two dark
+  if (uBow.w > .01) {
+    float ang = acos(clamp(dot(d, uBow.xyz), -1., 1.)), x = (ang - .672) / .062, y = (ang - .862) / .085, up = smoothstep(-.03, .03, h) * uBow.w;
+    c *= 1. - .1 * up * smoothstep(.0, 1., x) * (1. - smoothstep(.86, .9, ang)); c += vec3(.95, .97, 1.) * .055 * up * smoothstep(.0, .66, ang) * (1. - smoothstep(.0, .5, x));
+    vec3 s1 = spectrum(1. - clamp(x, 0., 1.)) * smoothstep(-.12, .22, x) * (1. - smoothstep(.78, 1.12, x)), s2 = spectrum(clamp(y, 0., 1.)) * smoothstep(-.12, .25, y) * (1. - smoothstep(.75, 1.12, y));
+    c = mix(c, c * .72 + (s1 * .62 + s2 * .2) * mix(.35, 1., uDay), up * clamp(max(s1.r, max(s1.g, s1.b)) * .9 + max(s2.r, max(s2.g, s2.b)) * .4, 0., 1.));
+  }
   // low down it runs into the haze the land fades into, so far ridges have no hard edge against it
   c = mix(c, uFogC + (c - uHorizon) * .8, .85 * (1. - smoothstep(-.01, .1, h)));
   c += vec3(.75, .8, 1.) * uFlash * (.4 + .6 * smoothstep(0., .5, h));
@@ -344,7 +353,7 @@ export const SKY_SHADERS = { vert: () => SKY_VERT, frag: () => SKY_FRAG }; // (t
 
 export function createEnvironment(scene, startTime = 0.3) {
   let time = startTime, lamp = 0; // lamp 0..1: the lantern turned up (main.js), pushing the dark back
-  let lea = 0; // 0..1: in the great meadows (setMeadow)
+  let lea = 0, bow = 0; // 0..1: in the great meadows (setMeadow); its rainbow
   let vista = 0; // 0..1: somewhere with a great view (the falls): the haze stands well back, by day most of all
   let galaxy = 0; // 0..1: under a dark sky (the salt flat): the Milky Way and a sky full of stars by night
   const horizon = new THREE.Color(), zenith = new THREE.Color();
@@ -422,7 +431,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     uTop: { value: zenith }, uHorizon: { value: horizon }, uDisc: { value: new THREE.Color() },
     uDir: { value: discDir }, uHalo: { value: new THREE.Color() }, uDiscCos: { value: 0.999 }, uDiscK: { value: 1 }, uGlow: { value: 1 },
     uBand: { value: BAND_DUSK.clone() }, uBandK: { value: 0 }, uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
-    uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 }, uGalaxy: { value: 0 },
+    uTime: { value: 0 }, uCover: { value: 0.3 }, uRainbow: { value: 0 }, uBow: { value: new THREE.Vector4(0, 0, 1, 0) }, uAurora: { value: 0 }, uMoon: { value: 0 }, uFlash: { value: 0 }, uDay: { value: 1 }, uGalaxy: { value: 0 },
     uFogC: { value: new THREE.Color() }, uCloudMap: { value: null }, uRing: { value: new THREE.Vector4(0.47, 0.88, 1, 0) }, uSunP: { value: new THREE.Vector3(0, 1, 0) },
     uIce: { value: 0 }, uLow: { value: 0 }, uGreen: { value: 0 },
   };
@@ -532,24 +541,27 @@ export function createEnvironment(scene, startTime = 0.3) {
     scene.fog.far = mix(far, 55, thick);
     skyU.uFogC.value.copy(fogTint);
 
-    const lm = lea * (1 - 0.65 * grey) * (1 - burn);
-    if (lm > 0.002) { // the great meadows: a deep teal sky, and an air pale and a little green, that the far ridges sink into one paler than the next
-      tmpC.copy(LEA_TOP_N).lerp(LEA_TOP, day).lerp(TOP_DUSK, dusk * 0.12); zenith.lerp(tmpC, lm * 0.9);
-      tmpC.copy(LEA_HOR_N).lerp(LEA_HOR, day).lerp(HOR_DUSK, dusk * 0.42); horizon.lerp(tmpC, lm * 0.9);
-      tmpC.copy(LEA_AIR).multiplyScalar(mix(0.2, 1, day)).lerp(horizon, 0.2).lerp(LEA_BLUE, 0.75 * dusk); scene.fog.color.lerp(tmpC, lm * 0.9); skyU.uFogC.value.copy(scene.fog.color).lerp(horizon, lm * 0.85); // (low down the sky is what the last ridges are lost in)
+    const lm = lea * (1 - 0.9 * sstep(0.66, 0.95, cover)) * (1 - burn); // (its plain day is a cloudy one: leaWeather.js)
+    if (lm > 0.002) { // the great meadows: a deep blue sky, and a clear blue air that the far ridges sink into one paler than the next
+      const dk = dusk * mix(0.35, 1, day); // (after sunset the night's own blue)
+      tmpC.copy(LEA_TOP_N).lerp(LEA_TOP, day).lerp(LEA_TOP_D, Math.min(1, dk * 1.25)); zenith.lerp(tmpC, lm);
+      tmpC.copy(LEA_HOR_N).lerp(LEA_HOR, day).lerp(LEA_HOR_D, Math.min(1, dk * 1.25)); horizon.lerp(tmpC, lm);
+      tmpC.copy(LEA_AIR).multiplyScalar(mix(0.2, 1, day)).lerp(LEA_AIR_D, 0.8 * dk).lerp(horizon, 0.2); scene.fog.color.lerp(tmpC, lm * 0.95 * (1 - 0.6 * thick)); skyU.uFogC.value.copy(scene.fog.color).lerp(horizon, lm * 0.85 * (1 - 0.6 * thick)); // (low down the sky is what the last ridges are lost in)
     }
 
     hemi.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, day).lerp(HEMI_GREY, grey * 0.6 * day);
     hemi.groundColor.copy(GROUND_NIGHT).lerp(GROUND_DAY, day);
     hemi.intensity = (mix(0.4, 0.9, day) * (1 - storm * 0.3) + lamp * 0.45 * (1 - day) + wx.flash * 2.5) * Math.PI;
 
+    if (lea > 0 && wx.fog > 0.3) { const k = lea * sstep(0.3, 0.85, wx.fog) * (1 - burn); tmpC.setRGB(0.74, 0.79, 0.84).multiplyScalar(mix(0.12, 1, day)).lerp(LEA_HOR_D, 0.35 * dusk * day); zenith.lerp(tmpC, k * 0.8); horizon.lerp(tmpC, k); scene.fog.color.lerp(tmpC, k); skyU.uFogC.value.lerp(tmpC, k); } // (a real fog: white all round, and overhead only brighter)
+    if (lm > 0) light.dusk = dusk * (1 - 0.6 * lm); // (post.js: its rose and violet for the evening are not this one's)
     // the afterglow: with the sun just gone the whole sky is still lit, and lights the land, evenly and a little rosy
     const after = dusk * (1 - day) * (1 - grey * 0.7);
     hemi.color.lerp(tmpC.setRGB(0.95, 0.74, 0.78), after * 0.55); hemi.groundColor.lerp(tmpC.setRGB(0.42, 0.33, 0.36), after * 0.5); hemi.intensity += after * 0.42 * Math.PI;
 
     if (burn > 0.002) { hemi.color.lerp(tmpC.copy(FIRE_HEMI).multiplyScalar(mix(0.5, 1, day)), burn * 0.7); hemi.groundColor.lerp(tmpC.copy(FIRE_GROUND), burn * 0.8); hemi.intensity *= 1 + burn * mix(0.6, 0.65, day); } // (lit from the smoke above, and from the lava below)
 
-    if (lm > 0.002) { hemi.color.lerp(tmpC.copy(LEA_SHADE).multiplyScalar(mix(0.6, 1, day)), lm * 0.7); hemi.groundColor.lerp(tmpC.copy(LEA_UNDER).multiplyScalar(mix(0.5, 1, day)), lm * 0.8); hemi.intensity *= 1 - lm * mix(-0.25, 0.32, day) * (1 - 0.8 * dusk); }
+    if (lm > 0.002) { hemi.color.lerp(tmpC.copy(LEA_SHADE).multiplyScalar(mix(0.6, 1, day)), lm * 0.7); hemi.groundColor.lerp(tmpC.copy(LEA_UNDER).multiplyScalar(mix(0.5, 1, day)), lm * 0.8); hemi.intensity *= 1 + lm * mix(0.25, 0.12, day); }
 
     // sun above the horizon, moon otherwise; both fade to zero at the horizon so the swap is invisible
     const cx = Math.cos(a), shade = (1 - sstep(0.4, 1, cover) * 0.78) * (1 - wx.dust * 0.45);
@@ -579,7 +591,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
     ATMOS.day.value = el >= 0 ? sstep(0, 0.15, el) : 0; // (the water lilies open by it: vegetation.js)
     if (burn > 0.002) { key.color.lerp(FIRE_SUN, burn * 0.8); key.intensity *= 1 + 0.1 * burn; skyU.uDisc.value.lerp(FIRE_SUN, burn * 0.7); skyU.uHalo.value.lerp(tmpC.setRGB(1, 0.32, 0.12), burn * 0.85); skyU.uGlow.value *= 1 - 0.35 * burn; } // (a red sun, seen through smoke)
-    if (lm > 0.002) { key.intensity *= 1 + 0.85 * lm * mix(0.4, 1, day); key.color.lerp(tmpC.copy(LEA_SUN).lerp(SUN_DUSK, dusk * 0.7), lm * 0.7 * day); }
+    if (lm > 0.002) { key.intensity *= 1 + 0.5 * lm * mix(0.6, 1, day); key.color.lerp(tmpC.copy(LEA_SUN).lerp(LEA_SUN_D, dusk), lm * 0.85 * day); }
     discDir.copy(dir);
     if (discDir.y < 0.02) { discDir.y = 0.02; discDir.normalize(); }
     const held = slots[cur].dir;
@@ -590,14 +602,18 @@ export function createEnvironment(scene, startTime = 0.3) {
     }
     shareLight();
 
-    skyU.uBandK.value = dusk * 0.74;
+    const gold = lm * dusk; // (the meadows' sunset is gold and not rose)
+    skyU.uBandK.value = dusk * 0.74 * (1 - 0.45 * gold); skyU.uBand.value.copy(BAND_DUSK).lerp(LEA_GOLD, gold); skyU.uHalo.value.lerp(LEA_GOLD, Math.min(1, gold * 1.3)); skyU.uGlow.value *= 1 - 0.35 * gold;
     skyU.uCover.value = cover;
     skyU.uDay.value = day;
     // cloud colours: white tops and blue-grey bellies by day, peach at dusk, slate by night
     skyU.uCloudLit.value.setRGB(1, 0.99, 0.97).lerp(tmpC.setRGB(1, 0.74, 0.62), dusk * 0.8).lerp(tmpC.setRGB(0.26, 0.26, 0.4), 1 - day).multiplyScalar(1 - storm * 0.45); // (by the moon: pale blue)
     skyU.uCloudShade.value.setRGB(0.8, 0.83, 0.9).lerp(tmpC.setRGB(0.62, 0.45, 0.6), dusk * 0.6).lerp(tmpC.setRGB(0.15, 0.14, 0.27), 1 - day).multiplyScalar((1 - storm * 0.55) * (1 - grey * 0.18));
+    if (lm > 0.002) { const k = lm * dusk * day; skyU.uCloudLit.value.lerp(tmpC.setRGB(1, 0.9, 0.66), Math.min(1, k * 1.3)); skyU.uCloudShade.value.lerp(tmpC.setRGB(0.5, 0.5, 0.58), Math.min(1, k * 1.2)).lerp(tmpC.setRGB(0.55, 0.62, 0.76), lm * day * (1 - dusk) * 0.75); } // (by day their bellies a deeper blue-grey; at sunset cream and gold over lavender)
     if (burn > 0.002) { const n = mix(0.3, 1, day); skyU.uCloudLit.value.lerp(tmpC.copy(FIRE_LIT).multiplyScalar(n), burn * 0.9); skyU.uCloudShade.value.lerp(tmpC.copy(FIRE_SHADE).multiplyScalar(mix(0.6, 1, day)), burn * 0.94); skyU.uBandK.value *= 1 - 0.5 * burn; }
-    skyU.uRainbow.value = (1 - burn) * wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
+    skyU.uBow.value.set(-dir.x, -Math.min(0.1, dir.y), -dir.z, 0).normalize(); // (as high an arch as a low sun throws, whatever the hour: a great one)
+    skyU.uBow.value.w = bow * lea * sstep(0.0, 0.08, el) * (1 - 0.9 * wx.rain) * (1 - sstep(0.8, 0.95, cover));
+    skyU.uRainbow.value = (1 - lea) * (1 - burn) * wx.rainbow * day * sstep(0.03, 0.08, el) * (1 - sstep(0.55, 0.65, el)); // (only with the sun low enough to throw one: it fades in and out)
     skyU.uAurora.value = (1 - day) * Math.max(bio.cold, wx.aurora || 0) * (1 - grey); // (over the cold land; and wherever you are, on the night it was promised you: tonight.js)
     skyU.uFlash.value = wx.flash;
     // the air's optics (SKY_COLOR): the low sun squashed by refraction, its green flash as it goes, the pillar of light
@@ -616,12 +632,12 @@ export function createEnvironment(scene, startTime = 0.3) {
     const A = AIR.uAirHalo.value, B = AIR.uAirBand.value;
     A.x = skyU.uHalo.value.r; A.y = skyU.uHalo.value.g; A.z = skyU.uHalo.value.b;
     const bk = dusk * 0.5 * (1 - cover * 0.6);
-    B.x = BAND_DUSK.r * bk; B.y = BAND_DUSK.g * bk; B.z = BAND_DUSK.b * bk;
+    B.x = skyU.uBand.value.r * bk; B.y = skyU.uBand.value.g * bk; B.z = skyU.uBand.value.b * bk;
     B.w = (bio.floor || 0) + 7;
     AIR.uAirSun.value.w = skyU.uGlow.value * 0.85 * (1 - cover * 0.8) * (1 - thick * 0.5);
     AIR.uAirFar.value.x = mix(mix(1500, 2900, day), 260, thick); AIR.uAirFar.value.y = mix(24, 260, thick);
     AIR.uAirFar.value.z = day * (1 - grey * 0.7) * (1 - wx.dust); AIR.uAirFar.value.w = AIR_END; // (the haze closes by here: past it the far land is coarse, airlight.js; the other world sets its own)
-    AIR.uAirFar.value.x = mix(AIR.uAirFar.value.x, 820, lm); // (row behind row, each paler)
+    AIR.uAirFar.value.x = mix(AIR.uAirFar.value.x, 820, lm * (1 - thick)); // (row behind row, each paler)
     AIR.uCloudA.value.w = mix(0.3, 0.5, day) * (1 - sstep(0.55, 0.9, cover)) * (1 - lea); // (the meadows have their own pools of light: leaLight.js)
     { const ly = Math.max(0.14, dir.y); AIR.uCloudB.value.x = dir.x / ly; AIR.uCloudB.value.y = dir.z / ly; }
     if (camera) {
@@ -639,7 +655,8 @@ export function createEnvironment(scene, startTime = 0.3) {
 
     light.amb.copy(AMB_NIGHT).lerp(AMB_DAY, day); // (under a grey sky less of it, and cooler)
     { const g = grey * 0.24 + storm * 0.2; light.amb.r *= 1 - g * 1.12; light.amb.g *= 1 - g; light.amb.b *= 1 - g * 0.8; }
-    if (lm > 0.002) { const k = lm * mix(-0.3, 1, day) * (1 - 0.75 * dusk); light.amb.r *= 1 - 0.5 * k; light.amb.g *= 1 - 0.32 * k; light.amb.b *= 1 - 0.4 * k; }
+    if (lm > 0.002) { const k = lm * mix(-0.3, 1, day) * (1 - 0.75 * dusk); light.amb.r *= 1 - 0.08 * k; light.amb.g *= 1 + 0.06 * k; light.amb.b *= 1 + 0.14 * k; light.amb.multiplyScalar(1 + 0.35 * lm * dusk * day); }
+    if (lea > 0) light.amb.multiplyScalar(1 + 0.3 * lea * grey * day); // (a wide open land: under a grey sky it is still lit from all round) // (in shade it is the blue sky that lights it)
     light.amb.r += after * 0.2; light.amb.g += after * 0.145; light.amb.b += after * 0.135;
     light.sun.copy(key.color).multiplyScalar((key.intensity / Math.PI) * 0.53);
     light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI); light.hemiGround.copy(hemi.groundColor).multiplyScalar(hemi.intensity / Math.PI); light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI);
@@ -664,7 +681,7 @@ export function createEnvironment(scene, startTime = 0.3) {
     setGalaxy(k) { galaxy = k; },
     /** 0..1: how much of a great view this is (wondersView.js) */
     /** 0..1: how much of the great meadows' own light there is here (leaView.js): the sun low and from the side at any hour, all it does not reach sunk deep */
-    setMeadow(k) { lea = k; }, get meadow() { return lea; },
+    setMeadow(k, b = 0) { lea = k; bow = b; }, get meadow() { return lea; }, /** (b: 0..1: how much of its rainbow, leaWeather.js) */
     setVista(k) { vista = k; water.scale.setScalar(1 + k * 1.3); }, // (the near water reaches out as far as the eye now does)
     /** the sky's uniforms, for a mirror that shows the same sky (sky.js SKY_COLOR) */
     skyUniforms: skyU,

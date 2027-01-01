@@ -399,7 +399,8 @@ const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, came
 const melt = createMelt(canvas); const farland = createFarland(scene, env, world); const landMap = createLandMap(renderer); { const q = farland.shared; Object.assign(env.waterUniforms, LAND_MAP, { tReady: q.tReady, uHemiS: q.uHemiS, uSunL: q.uSunL, uLDir: q.uLDir, uCloudA: q.uCloudA, uCloudB: q.uCloudB }); } const farwood = createFarWood({ renderer, scene, camera, farland, target: () => post.target }); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
 const LEA_SIGHT = [[1, 2.5], [0.7, 1.9], [0.45, 1.5]]; let leaLift = 0; // how far toward the eye, and how high over the ground there its line to you has to pass (m)
 const leaStill = createLeaStill((x, z) => sample(x, z).h); // (standing still there: the eye draws far back)
-const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and clouds (greatMeadows.js)
+const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and weather (greatMeadows.js)
+if (DEBUG.has('lea')) leaView.sky.force(DEBUG.get('lea')); // (testing aid: ?lea=shower, storm, fog, cloudy, gale, rainbow, fair)
 const volcanoes = createVolcanoView(scene, env, farland, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -3450,7 +3451,7 @@ function stepInner(now) {
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
     if (leaView.near > 0.01 && !homes.inIgloo && !P.dive) { // the great meadows are steep, and their grass stands high: the eye keeps clear of it, and of the hill between it and you
-      let up = cy; const tall = 0.35 + 0.65 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, headY + (g - headY) / t); }
+      let up = cy; const tall = 0.4 + 0.85 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, headY + (g - headY) / t); }
       leaLift += (Math.min(up - cy, 26) - leaLift) * Math.min(1, dt * 7); cy += leaLift * leaView.near;
     } else leaLift = 0;
     cy = bridges.eye(cx, cz, cy); // (on a rope bridge: over its planks)
@@ -3492,7 +3493,7 @@ function stepInner(now) {
   // wholly past the fog (only fog there anyway) isn't drawn — the frame time goes to what is near
   { const q = world.queue.length, t = performance.now(); world.pump(driverView.on ? 1 : 2); if (curl.held) while (world.queue.length && performance.now() - t < 12) world.pump(2); if (perfHud && world.queue.length < q) perfHud.note('chunk×' + (q - world.queue.length), performance.now() - t); }
   world.cull(camera, PS.x, PS.z, env.shadowBox, driverView.on && scene.fog ? scene.fog.far + 8 : Infinity);
-  windTime.value = now / 1000;
+  windTime.value = now / 1000 + leaView.gust;
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.part(driverView.on ? 1.5 : 0); // from the driver's seat the grass under and round the buggy lies flat
@@ -3516,7 +3517,7 @@ function stepInner(now) {
   if (seasons) seasons.update(dt, P.x, standY, P.z, camera, env.shadowBox); // (camera: the season trees well behind the view are left out; the sun's box: only trees that can shadow it go into the shadow map)
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
-  leaView.update(dt, P.x, P.z, now * 0.001, camera, wait.on); // (and so do the great meadows)
+  leaView.update(dt, P.x, P.z, now * 0.001, camera, wait.on, worldDay()); // (the great meadows have a weather of their own, by the shared clock: leaWeather.js)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.treesTo = curl.treesTo; flora.update(dt, PS.x, PS.z, now * 0.001);
   oases.update(dt, P.x, P.z);
@@ -3525,7 +3526,7 @@ function stepInner(now) {
   { const far = 3600; if (Math.abs(camera.far - far) > 4) { camera.far = far; camera.updateProjectionMatrix(); } } // (a great view: seen far off)
   if (!wonders.vista && cam.dist > DIST_MAX) cam.dist = Math.max(DIST_MAX, cam.dist - dt * 12); // (leaving it: back in)
   windOverSand(dt, indoors || underwater.under || !!mines.inside());
-  const sky = weather.last = weather.update(dt, camera, bio, env.light, standY, indoors);
+  const sky = weather.last = weather.update(dt, camera, bio, env.light, standY * (1 - leaView.near), indoors); // (no snow on the great meadows' hills, however high)
   env.follow(worldTime()); // one shared clock for every player
   dusty(sky); sky.aurora = tonightK;
   const lensLit = side.answer();

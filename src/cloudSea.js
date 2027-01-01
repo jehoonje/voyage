@@ -138,16 +138,16 @@ export function createCloudSea(renderer, env) {
     get texture() { return rt.texture; },
     /** call every frame, after the sky has been set (env.update). wx: the weather's output; now in ms */
     tick(now, wx) {
-      const cover = wx ? wx.cover : 0.35, cut = cloudCut(cover) + 0.2 * (env.meadow || 0); // (over the great meadows one cloud is all there is: leaClouds.js)
+      const cover = wx ? wx.cover : 0.35, cut = cloudCut(cover);
       const dt = lastNow ? Math.min(0.2, (now - lastNow) / 1000) : 0; lastNow = now;
       drift += dt * (1 + (wx ? wx.storm : 0) * 1.6);
       U.uTime2.value = drift;
       AIR.uCloudA.value.x = drift * 0.0062; AIR.uCloudA.value.y = drift * 0.0021;
       AIR.uCloudA.value.z = cut;
       const storm = wx ? wx.storm : 0, heavy = Math.max(storm, Math.min(1, Math.max(0, cover - 0.6) / 0.4)); // (only rain clouds are thick and dark)
-      U.uThick.value = 0.011 + 0.016 * heavy; U.uVeil.value = 1 - (1 - S.uDay.value) * (0.5 - 0.35 * heavy); // (at night the stars and the ring show through)
+      U.uThick.value = 0.011 + 0.016 * heavy; U.uVeil.value = 1 - (1 - S.uDay.value) * (0.5 - 0.35 * heavy); if (wx && env.meadow > 0) U.uVeil.value *= 1 - 0.9 * env.meadow * Math.min(1, wx.fog / 0.8); // (in the meadows' fog none are seen; at night the stars and the ring show through)
       U.uDeep.value = DEEP[0] + (DEEP[1] - DEEP[0]) * cover;
-      U.uCirrus.value = Math.max(0, 0.75 - cover * 0.6) * (1 - S.uGalaxy.value) * (1 - 0.92 * (env.meadow || 0));
+      U.uCirrus.value = Math.max(0, 0.75 - cover * 0.6) * (1 - S.uGalaxy.value) * (1 - 0.4 * (env.meadow || 0));
       U.uSunD.value.copy(S.uDir.value);
       U.uSunC.value.copy(S.uCloudLit.value); U.uSkyC.value.copy(S.uCloudShade.value); U.uGndC.value.copy(S.uCloudShade.value).multiplyScalar(0.86); U.uHazeC.value.copy(S.uFogC.value);
       // a jump in time, or the weather changed at once: the whole of it, now

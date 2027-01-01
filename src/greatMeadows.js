@@ -136,11 +136,11 @@ export function greatMeadowAt(x, z, h, out = LM) {
 }
 /** noise with no squares in it: two lattices, turned against each other and bent (-1..1) */
 const soft = (x, z, k) => { const a = x * k, b = z * k, u = a + 0.45 * Math.sin(b * 2.1 + 1.3), v = b + 0.45 * Math.sin(a * 1.9 - 0.7); return (vnoise(u, v) + vnoise(u * 0.62 - v * 0.78 + 31, u * 0.78 + v * 0.62 - 17)) * 0.62; };
-/** 0..1: how much of a pool of light falls on (x, z) at t (s). The meadows lie deep in shade, and here and there the sun comes through on a hill, and moves
- *  slowly on (jehoon, Jan 1: "빛이중요해"). The basin's hill always has some of it. T: the nearest basin's tree */
+/** 0..1: how much sun falls on (x, z) at t (s): the land lies open to it, and the shadows of the great clouds go slowly over the hills, as on a bright windy
+ *  day (jehoon's picture of Jan 1). The basin's hill always has some of it. T: the nearest basin's tree */
 export function leaPool(x, z, t, T) {
   const a = x - t * 1.5, b = z + t * 0.95, n = soft(a, b, 0.0046) * 0.8 + soft(b + 700, a, 0.0108) * 0.2, d = T ? Math.hypot(x - T.x, z - T.z) : 1e9;
-  return Math.max(sstep(-0.36, 0.1, n), d < 190 ? 0.95 * (1 - sstep(55, 190, d)) : 0);
+  return Math.max(sstep(-0.5, -0.16, n), d < 190 ? 0.95 * (1 - sstep(55, 190, d)) : 0);
 }
 /** 0..1: how much mist lies at (x, z), its valleys' floor (M: greatMeadowAt there): along the river, round the foot of the basin's hill, and in some of the valleys between the ridges */
 export function leaMistAt(x, z, M, T) {

@@ -53,10 +53,13 @@ vec2 leaLay(vec2 p, out vec2 D){
 }
 /** the waves the wind drives over it, 0 in a trough .. 1 on a crest, f: leaLay's: the blades bow by it, and the ground far beyond them,
  *  where no blade is drawn, is light and dark by it (leaGround.js, farland.js) */
-float leaWave(vec2 f, float t){
-  float w = gustN(vec2((f.x - t * 7.5) * .05, f.y * .016)) * .6 + gustN(vec2((f.x - t * 9.) * .13 + 31., f.y * .038)) * .32 + gustN(vec2((f.x - t * 10.) * .34 + 7., f.y * .1)) * .14;
-  return smoothstep(.3, .78, w);
-}
+vec3 leaGusts(vec2 f, float t){ return vec3(gustN(vec2((f.x - t * 6.5) * .05, f.y * .019)), gustN(vec2((f.x - t * 7.5) * .14 + 31., f.y * .06)), gustN(vec2((f.x - t * 8.5) * .37 + 7., f.y * .17))); }
+float leaCrest(vec3 g){ return smoothstep(.3, .76, dot(g, vec3(.42, .4, .25))); }
+/** how far (radians) the wind swings round from its way there: it is never one wind, whole patches of the grass turn with it, now this way, now that */
+float leaSwirl(vec3 g){ return g.x * 1.1 + g.z * .3 - g.y * 1.4; }
+float leaWave(vec2 f, float t){ return leaCrest(leaGusts(f, t)); }
+/** how high the sward stands at f, 0..1: it grows in long soft mounds with hollows between them, drawn out along the wind (jehoon's picture of Jan 1) */
+float leaMound(vec2 f){ return smoothstep(.16, .84, gustN(f * vec2(.082, .165) + 19.)); }
 /** the light running along grass that lies over T, as along combed hair: 0..1 */
 float leaSheen(vec3 T, vec3 L, vec3 V){ float t = dot(T, normalize(L + V)); return pow(max(0., 1. - t * t), 14.); }
 ${PET_GLSL}
@@ -119,15 +122,17 @@ void main(){
   float gust = gustAt(root.xz, uTime);
   float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
   vec2 b = f * (aF.z * (.7 + .6 * r2) + steep * .5) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
-  float wave = 0.;
+  float wave = 0., mound = .6;
   vec2 LD = WIND; float comb = 0.;
   if (tall > .5) { // the great meadows': every blade laid over the way the wind goes there, and down the hill, further as a wave goes over
     vec2 lf = leaLay(root.xz, LD); LD -= aSlope * .8; LD /= max(length(LD), .35);
-    wave = leaWave(lf, uTime);
+    vec3 gs = leaGusts(lf, uTime); wave = leaCrest(gs);
 #ifdef SHEET
     comb = (gustN(vec2(lf.x * .026, lf.y * .3)) - .5) * .7 + (gustN(vec2(lf.x * .09, lf.y * 1.1 + 7.)) - .5) * .6; comb *= smoothstep(25., 90., d); len *= 1. + comb * .5; // (combed in locks, light and dark, long after a single blade can be told from the next)
 #endif
-    b = f * aF.z * .3 + LD * (.85 + .8 * wave + .3 * r1) + vec2(-LD.y, LD.x) * (shake * .7 + (r2 - .5) * .34) + LD * shake * .5;
+    mound = leaMound(lf); len *= .74 + .6 * mound;
+    float sw = leaSwirl(gs) * (.85 + .7 * wave), cs = cos(sw), sn = sin(sw); LD = vec2(LD.x * cs - LD.y * sn, LD.x * sn + LD.y * cs);
+    b = f * aF.z * .26 + LD * (.72 + 1.0 * wave + .28 * r1) + vec2(-LD.y, LD.x) * (shake * .5 + (r2 - .5) * .3) + LD * shake * .4;
   }
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
@@ -170,7 +175,7 @@ void main(){
   col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old) * (1. - .8 * fine)); // (autumn's: some rust, some bleached)
   col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
   vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
-  if (tall > .5) vCol *= (.6 + .55 * wave) * (.74 + .36 * t); // (and so a whole wave of it does: light and dark run over the field)
+  if (tall > .5) vCol *= (.64 + .66 * wave) * (.64 + .48 * t) * (.74 + .4 * mound); // (and so a whole wave of it does: light and dark run over the field)
 #ifdef SHEET
   { float far = smoothstep(40., 260., d); vCol *= mix(1., (1. + .9 * (1. - t)) * .92, far * .8); vCol *= 1. + comb * .85; } // (its dark foot is lost to the eye with distance)
   if (petal) vCol = vec3(1.02, 1.05, 1.);
