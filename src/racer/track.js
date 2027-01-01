@@ -2,19 +2,18 @@
 // every bend; strips, cells, arches of light where a stretch begins; the start, with its lamps, and the crowd by it. It is only there while you race.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { LEN, SECTORS, sectorAt } from './course.js';
 
 const MINT = new THREE.Color(0x7dffe6), VIOLET = new THREE.Color(0xb08cff), ROSE = new THREE.Color(0xff8fd0), AMBER = new THREE.Color(0xffb35c);
-const TINT = [MINT, MINT, MINT, VIOLET, VIOLET, AMBER, ROSE, AMBER, ROSE, VIOLET, MINT, VIOLET, MINT, MINT, ROSE];
+const NAMED = { mint: MINT, violet: VIOLET, rose: ROSE, amber: AMBER };
 
 export function createTrack(scene, C) {
   const root = new THREE.Group(); root.name = 'racer-track'; const U = { uT: { value: 0 }, uMe: { value: new THREE.Vector3() }, uHit: { value: new THREE.Vector4(0, 0, 0, 0) } }, trash = [], keep = (o) => { trash.push(o); return o; };
-  const g3 = (s, w) => C.groundAt(s, w), q = {}, n = C.n;
+  const g3 = (s, w) => C.groundAt(s, w), q = {}, n = C.n, TINT = C.sectors.map((t) => NAMED[t.tint] || new THREE.Color(t.tint));
 
   /* ---------- the walls of light ---------- */
   for (const side of [1, -1]) {
     const pos = [], at = [], col = [], idx = [], ks = (i) => { let m = 0; for (let e = -2; e <= 5; e++) { const k = C.k[C.at(i + e)]; if (Math.abs(k) > Math.abs(m)) m = k; } return m; };
-    for (let i = 0; i <= n; i++) { const j = i % n, w = side > 0 ? C.L[j] : -C.R[j], x = C.x[j] + C.nx[j] * w, z = C.z[j] + C.nz[j] * w, h = g3(j * C.step, w), s = i * C.step, c = TINT[sectorAt(j * C.step)], out = Math.max(0, Math.min(1, (-ks(j) * side - 0.004) / 0.008)); for (const v of [0, 1]) { pos.push(x, h - 0.5 + v * 3.6, z); at.push(s, v, out, side); col.push(c.r, c.g, c.b); } if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    for (let i = 0; i <= n; i++) { const j = i % n, w = side > 0 ? C.L[j] : -C.R[j], x = C.x[j] + C.nx[j] * w, z = C.z[j] + C.nz[j] * w, h = g3(j * C.step, w), s = i * C.step, c = TINT[C.sectorAt(j * C.step)], out = Math.max(0, Math.min(1, (-ks(j) * side - 0.004) / 0.008)); for (const v of [0, 1]) { pos.push(x, h - 0.5 + v * 3.6, z); at.push(s, v, out, side); col.push(c.r, c.g, c.b); } if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('aC', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     const m = keep(new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 aS; attribute vec3 aC; varying vec4 vS; varying vec3 vC; varying float vD; void main(){ vS = aS; vC = aC; vec4 mv = modelViewMatrix * vec4(position, 1.); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
       fragmentShader: `varying vec4 vS; varying vec3 vC; varying float vD; uniform float uT; uniform vec4 uHit;
@@ -39,7 +38,7 @@ void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .
     const o = new THREE.InstancedMesh(g, m, C.cells.length); C.cells.forEach((p, i) => { C.place(p.s, p.w, q); o.setMatrixAt(i, M.makeTranslation(q.x, g3(p.s, p.w) + 2.3, q.z)); }); o.frustumCulled = false; root.add(o); }
 
   /* ---------- arches of light ---------- */
-  { const arc = keep(mergeGeometries([new THREE.TorusGeometry(1, 0.011, 6, 48, Math.PI), new THREE.TorusGeometry(0.965, 0.004, 5, 48, Math.PI)])), o = new THREE.InstancedMesh(arc, keep(new THREE.MeshBasicMaterial({ fog: true })), C.gates.length - 1), c = new THREE.Color(); C.gates.slice(1).forEach((g, k) => { const s = (g.s + LEN) % LEN, i = Math.round(s / C.step) % n, L = C.L[i], R = C.R[i], w = (L - R) / 2, r = (L + R) / 2 + 1.5; C.place(s, w, q); M.makeRotationY(q.yaw).scale(new THREE.Vector3(r, Math.max(12, r * 0.62), 14)).setPosition(q.x, Math.min(g3(s, L - 1), g3(s, -R + 1)) - 0.6, q.z); o.setMatrixAt(k, M); o.setColorAt(k, c.copy(TINT[sectorAt(s)]).multiplyScalar(1.7)); }); o.frustumCulled = false; root.add(o); }
+  { const arc = keep(mergeGeometries([new THREE.TorusGeometry(1, 0.011, 6, 48, Math.PI), new THREE.TorusGeometry(0.965, 0.004, 5, 48, Math.PI)])), o = new THREE.InstancedMesh(arc, keep(new THREE.MeshBasicMaterial({ fog: true })), C.gates.length - 1), c = new THREE.Color(); C.gates.slice(1).forEach((g, k) => { const s = (g.s + C.len) % C.len, i = Math.round(s / C.step) % n, L = C.L[i], R = C.R[i], w = (L - R) / 2, r = (L + R) / 2 + 1.5; C.place(s, w, q); M.makeRotationY(q.yaw).scale(new THREE.Vector3(r, Math.max(12, r * 0.62), 14)).setPosition(q.x, Math.min(g3(s, L - 1), g3(s, -R + 1)) - 0.6, q.z); o.setMatrixAt(k, M); o.setColorAt(k, c.copy(TINT[C.sectorAt(s)]).multiplyScalar(1.7)); }); o.frustumCulled = false; root.add(o); }
 
   /* ---------- the start ---------- */
   const start = new THREE.Group(), lamps = []; C.place(0, 0, q); { const y = Math.min(g3(0, 30), g3(0, -30)); start.position.set(q.x, y, q.z); start.rotation.y = q.yaw; root.add(start);
@@ -48,7 +47,7 @@ void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 64; const c = cv.getContext('2d'); c.fillStyle = '#0a0820'; c.fillRect(0, 0, 1024, 64); c.font = 'italic 46px Michroma, "Arial Black", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#bffff2'; c.fillText('ECHO RACER', 512, 35); c.fillStyle = '#b08cff'; for (const s of [-1, 1]) for (let i = 0; i < 7; i++) { const x = 512 + s * (262 + i * 34); c.beginPath(); c.moveTo(x, 12); c.lineTo(x + 16 * s, 12); c.lineTo(x + 30 * s, 32); c.lineTo(x + 16 * s, 52); c.lineTo(x, 52); c.lineTo(x + 14 * s, 32); c.fill(); }
     const tx = keep(new THREE.CanvasTexture(cv)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; const sign = new THREE.Mesh(keep(new THREE.PlaneGeometry(W * 1.9, 3.6)), keep(new THREE.MeshBasicMaterial({ map: tx, color: new THREE.Color(1.5, 1.5, 1.5) }))); sign.position.set(0, H, -0.65); sign.rotation.y = Math.PI; start.add(sign); const s2 = sign.clone(); s2.position.z = 0.65; s2.rotation.y = 0; start.add(s2);
     for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.85, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: 0x140a1c }))); m.position.set((1.5 - i) * 4.2, H - 3.4, -0.6); start.add(m); lamps.push(m); }
-    const line = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1, 24, 1).rotateX(-Math.PI / 2)), keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vU; void main(){ vec2 c = floor(vU * vec2(44., 4.)); float k = mod(c.x + c.y, 2.); gl_FragColor = vec4(mix(vec3(.05, .04, .12), vec3(1.15), k), .88); }' }))); { const p = line.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const w = p.getX(i) * (C.L[0] + C.R[0]), z = p.getZ(i) * 7; p.setXYZ(i, w, g3((z + LEN) % LEN, w) - y + 0.28, z); } } line.frustumCulled = false; line.renderOrder = 2; start.add(line); }
+    const line = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1, 24, 1).rotateX(-Math.PI / 2)), keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vU; void main(){ vec2 c = floor(vU * vec2(44., 4.)); float k = mod(c.x + c.y, 2.); gl_FragColor = vec4(mix(vec3(.05, .04, .12), vec3(1.15), k), .88); }' }))); { const p = line.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const w = p.getX(i) * (C.L[0] + C.R[0]), z = p.getZ(i) * 7; p.setXYZ(i, w, g3((z + C.len) % C.len, w) - y + 0.28, z); } } line.frustumCulled = false; line.renderOrder = 2; start.add(line); }
 
   /* ---------- the crowd ---------- */
   { const coat = new THREE.LatheGeometry([[0.34, 0], [0.3, 0.3], [0.17, 0.72], [0, 0.76]].map(([r, y]) => new THREE.Vector2(r, y)), 10), head = new THREE.SphereGeometry(0.25, 12, 9).translate(0, 0.98, 0); const paint = (g, v) => { const a = new Float32Array(g.attributes.position.count).fill(v); g.setAttribute('aH', new THREE.BufferAttribute(a, 1)); g.deleteAttribute('uv'); return g.toNonIndexed(); };
@@ -64,4 +63,3 @@ void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .
     dispose() { scene.remove(root); for (const o of trash) o.dispose(); },
   };
 }
-void SECTORS;

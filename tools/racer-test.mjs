@@ -2,7 +2,7 @@
 // tournament, what is kept and what is believed of what a friend's browser says.   node tools/racer-test.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { stand, solidAt, FLOAT } from './racer-land.mjs';
-const { course, LEN, SECTORS, sectorAt, gridPlace, ahead } = await import('../src/racer/course.js');
+const { course, gridPlace } = await import('../src/racer/course.js'), { len: LEN, sectors: SECTORS, sectorAt, ahead } = course();
 const { CTRL } = await import('../src/racer/courseLine.js');
 const { SHIPS, STATS, SUM, CHIP } = await import('../src/racer/ships.js');
 const { newCraft, drive, gearOf, HOVER } = await import('../src/racer/drive.js');

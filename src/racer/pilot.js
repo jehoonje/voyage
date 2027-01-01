@@ -1,6 +1,5 @@
 // The crew that races you (상대 조종사): how one of them flies. They have a craft like yours, the same rules (drive.js) and the same stick and two
 // buttons; what they know is the quick line, what lies ahead on it, and who is in the way. No three.js here.
-import { ahead } from './course.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), T = {};
 /** skill 0 … 1; rnd: 0 … 1 numbers of its own */
@@ -12,13 +11,13 @@ export function fly(C, c, p, all, dt) {
   const look = 10 + v * 0.24, n = Math.max(1, Math.round(look / step)), j = at(c.i + n);
   /* where to be across it: the line, a little off it each in their own way, and not where someone else is */
   let want = Math.sin(p.wobble) * 3.4 * (1.2 - sk); let block = null, gap = 48;
-  for (const o of all) { if (o === c || o.wreck > 0) continue; const d = ahead(o.s, c.s), q = Math.abs(o.w - c.w); if (d > -3 && d < gap && q < 5.5 && (d > 4 || q < 5)) { gap = Math.max(4, d); block = o; } }
+  for (const o of all) { if (o === c || o.wreck > 0) continue; const d = C.ahead(o.s, c.s), q = Math.abs(o.w - c.w); if (d > -3 && d < gap && q < 5.5 && (d > 4 || q < 5)) { gap = Math.max(4, d); block = o; } }
   if (block && (c.v > block.v - 4 || gap < 8)) { const room = C.L[j] - block.w, other = block.w + C.R[j]; if (Math.abs(c.w - block.w) > 1.2) p.side = Math.sign(c.w - block.w); if (p.side > 0 ? room < 9 : other < 9) p.side = -p.side; want = clamp(block.w + p.side * 6.5 - line.w[j], -16, 16); }
   p.off += (want - p.off) * (1 - Math.exp(-dt * (block ? 3.4 : 1.2)));
   let w = clamp(line.w[j] + p.off, -C.R[j] + 4, C.L[j] - 4);
   /* now and then one of them misjudges it, and has flown into a stem or a rock before they know: oftener where you can see it, and the less they can, the oftener */
-  const you = c.seen; p.err -= dt * (you > -15 && you < 150 ? 1 : 0.2); if (p.slip > 0 && ((p.slip -= dt) <= 0 || ahead(p.aim.i * step, c.s) < -4)) p.slip = 0;
-  if (p.err <= 0 && p.slip <= 0 && !c.air && c.safe <= 0 && c.v > 90) for (const q of C.near[j]) { const d = ahead(q.i * step, c.s); if (d > 18 && d < 90 && q.w < C.L[j] - 1 && q.w > -C.R[j] + 1) { p.aim = q; p.slip = 1.6; p.err = (22 + 46 * p.rnd()) * (0.7 + 0.8 * sk); break; } }
+  const you = c.seen; p.err -= dt * C.slip * (you > -15 && you < 150 ? 1 : 0.2); if (p.slip > 0 && ((p.slip -= dt) <= 0 || C.ahead(p.aim.i * step, c.s) < -4)) p.slip = 0;
+  if (p.err <= 0 && p.slip <= 0 && !c.air && c.safe <= 0 && c.v > 90) for (const q of C.near[j]) { const d = C.ahead(q.i * step, c.s); if (d > 18 && d < 90 && q.w < C.L[j] - 1 && q.w > -C.R[j] + 1) { p.aim = q; p.slip = 1.6; p.err = (22 + 46 * p.rnd()) * (0.7 + 0.8 * sk); break; } }
   c.frail = p.slip > 0 ? 3.2 : 1.35; if (p.slip > 0) w = p.aim.w; else for (const q of C.near[j]) { const along = Math.abs((q.x - C.x[j]) * -C.nz[j] + (q.z - C.z[j]) * C.nx[j]), m = q.r + 4; if (along < m + 9 && Math.abs(w - q.w) < m) w = q.w + (Math.sign(line.w[j] - q.w) || 1) * m; }
   C.place(at(c.i + n) * step + c.f * step, w, T); const go = c.v > 20 ? Math.atan2(c.vx, c.vz) : c.yaw, e = wrap(Math.atan2(T.x - c.x, T.z - c.z) - wrap(c.yaw + wrap(go - c.yaw) * 0.45));
   /* how hard it bends ahead, and how fast one can take that */

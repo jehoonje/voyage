@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { buildCraft } from './craft.js';
 import { createSparks, createRibbon } from './fx.js';
 import { createTrack } from './track.js';
-import { LEN } from './course.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mix = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const FLAME_V = 'varying vec2 vU; varying float vF; uniform float uT, uK; void main(){ vU = uv; vec3 p = position; p.z *= (.35 + 1.9 * uK) * (1. + .12 * sin(uT * 70.)); p.xy *= .75 + .35 * uK; vec4 mv = modelViewMatrix * vec4(p, 1.); vF = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }';
@@ -52,7 +51,7 @@ export function createRaceView(d, race) {
       done += dt; const a = cam.yaw + Math.PI + done * 0.45, r = 9 + Math.min(4, done); const px = c.x + Math.sin(a) * r, pz = c.z + Math.cos(a) * r, py = Math.max(c.y + 1.6 + Math.min(2, done * 0.5), C.groundAt(c.s, c.w) + 1.5); const e = 1 - Math.exp(-dt * 6); if (done < dt * 1.5) { cam.x = camera.position.x; cam.y = camera.position.y; cam.z = camera.position.z; } cam.x += c.vx * dt + (px - cam.x) * e; cam.y += (py - cam.y) * e; cam.z += c.vz * dt + (pz - cam.z) * e; camera.position.set(cam.x, cam.y, cam.z); camera.up.set(0, 1, 0); camera.lookAt(c.x, c.y + 0.9, c.z); fov(dt, 50); return;
     }
     if (grid > 0.9) { // along the grid, over the heads of the crew, and round behind you
-      const u = 1 - clamp((grid - 0.9) / 3.3, 0, 1), k = ease(u), s = mix(34, -13, k) + me.c.s - (me.c.s > LEN / 2 ? LEN : 0), side = Math.cos(u * 3.1) * mix(15, 1, k), q = C.place(s, side, AT); camera.position.set(q.x, C.groundAt(s, side) + mix(2.2, 5.4, Math.sin(k * 2.4)), q.z); camera.up.set(0, 1, 0); v1.set(c.x, c.y + 1.1, c.z); C.place(s + 30, 0, AT); v2.set(AT.x, C.groundAt(s + 30, 0) + 5, AT.z); v1.lerp(v2, ease((u - 0.72) / 0.28) * 0.55); camera.lookAt(v1); fov(dt, mix(44, 60, k)); cam.yaw = c.yaw; cam.set = false; return;
+      const u = 1 - clamp((grid - 0.9) / 3.3, 0, 1), k = ease(u), s = mix(34, -13, k) + me.c.s - (me.c.s > C.len / 2 ? C.len : 0), side = Math.cos(u * 3.1) * mix(15, 1, k), q = C.place(s, side, AT); camera.position.set(q.x, C.groundAt(s, side) + mix(2.2, 5.4, Math.sin(k * 2.4)), q.z); camera.up.set(0, 1, 0); v1.set(c.x, c.y + 1.1, c.z); C.place(s + 30, 0, AT); v2.set(AT.x, C.groundAt(s + 30, 0) + 5, AT.z); v1.lerp(v2, ease((u - 0.72) / 0.28) * 0.55); camera.lookAt(v1); fov(dt, mix(44, 60, k)); cam.yaw = c.yaw; cam.set = false; return;
     }
     const dist = 6.7 + 2.1 * vf + 1.7 * cam.kick, hgt = 2.55 + 0.45 * vf; place(c.x, c.y, c.z, dt, dist, hgt, vf); void now;
   }

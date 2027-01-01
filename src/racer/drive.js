@@ -6,7 +6,6 @@
 //
 //   steer   −1 (right) … 1 (left)          boost   hotter and faster; too hot, and the engine cuts out
 //   brake   the air brake. With the stick over it is a drift: tighter, sliding, and winding up a push that comes on letting go
-import { LEN, ahead } from './course.js';
 import { CHIP } from './ships.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -19,7 +18,7 @@ export function gearOf(ship, chips = 0) {
   return { t, top: (146 + 2.5 * top) * (1 + CHIP.k * clamp(chips, 0, CHIP.most)), acc: 27 + 2.9 * acc, turn: 1.02 + 0.045 * turn, grip: 4.4 + 0.46 * grip, air: 0.55 + 0.05 * air, slide: 1.42 + 0.045 * air + (t === 'feet' ? 0.3 : 0), cool: (9 + 1.3 * cool) * (t === 'sinks' ? 1.8 : 1), hull: 70 + 6 * hull, mend: 0.8 + 0.28 * hull, mass: t === 'heavy' ? 2.6 : 0.8 + 0.06 * hull, wind: t === 'mill' ? 1.6 : 1, chips };
 }
 export function newCraft(C, ship, { chips = 0, s = 0, w = 0 } = {}) {
-  const g = gearOf(ship, chips), p = C.place(s, w), q = { ship, g, x: p.x, z: p.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: p.yaw, rate: 0, i: p.i, f: p.f, s: ((s % LEN) + LEN) % LEN, w, nx: 1, nz: 0, way: p.yaw, v: 0, up: 0, air: false, aloft: 0, heat: 0, hot: 0, hull: g.hull, wind: 0, drift: 0, kick: 0, kickK: 0, pad: 0, stage: 0, swing: 0, swingT: 9, pulse: 6, wreck: 0, safe: 0, boosting: false, draft: 0, laps: -1, far: s, wrong: 0, steer: 0, said: [], took: new Set() };
+  const g = gearOf(ship, chips), p = C.place(s, w), q = { ship, g, x: p.x, z: p.z, y: 0, vx: 0, vz: 0, vy: 0, yaw: p.yaw, rate: 0, i: p.i, f: p.f, s: ((s % C.len) + C.len) % C.len, w, nx: 1, nz: 0, way: p.yaw, v: 0, up: 0, air: false, aloft: 0, heat: 0, hot: 0, hull: g.hull, wind: 0, drift: 0, kick: 0, kickK: 0, pad: 0, stage: 0, swing: 0, swingT: 9, pulse: 6, wreck: 0, safe: 0, boosting: false, draft: 0, laps: -1, far: s, wrong: 0, steer: 0, said: [], took: new Set() };
   q.y = C.groundAt(q.s, w) + HOVER; return q;
 }
 /** a push forward: for t seconds, k of its top speed */
@@ -41,7 +40,7 @@ export function drive(C, c, inp, env, dt) {
   if (c.pad > 0) { c.pad -= dt; k += 0.2; } if (c.kick > 0) { c.kick -= dt; k += c.kickK; } else c.kickK = 0;
   k += c.draft * (t === 'slick' ? 0.16 : 0.08);
   if (t === 'last' && env.last) k += 0.09; if (t === 'both') k += 0.08 * clamp((env.back || 0) / 260, 0, 1); if (t === 'glide' && c.air) k += 0.1;
-  if (t === 'skip' && C.groundAt(c.s, c.w) < 0.3) k += 0.06; if (t === 'lean') k += 0.07 * Math.abs(c.steer) ** 2;
+  if (t === 'skip' && C.wetAt(c.s, c.w)) k += 0.06; if (t === 'lean') k += 0.07 * Math.abs(c.steer) ** 2;
   if (t === 'pulse' && (c.pulse -= dt) <= 0) { c.pulse = 6; kick(c, 1, 0.16); say(c, 'pulse'); }
   if (c.hull < g.hull * 0.3) k -= 0.06; if (c.hot > 0) k -= 0.22;
   let top = g.top * k * (env.ease || 1); const go = env.done ? 0.55 : clamp(inp.go ?? 1, 0, 1); top *= go;
@@ -70,8 +69,8 @@ export function drive(C, c, inp, env, dt) {
   return c;
 }
 function locate(C, c, env) {
-  C.locate(c.x, c.z, c.i, L_); const d = ahead(L_.s, c.s); c.far += d; c.i = L_.i; c.f = L_.f; c.s = L_.s; c.w = L_.w; c.nx = L_.nx; c.nz = L_.nz; c.way = L_.yaw;
-  const lap = Math.floor(c.far / LEN); if (lap > c.laps) { c.laps = lap; c.took.clear(); if (lap > 0) { say(c, 'lap', lap); if (c.g.t === 'lap') { c.heat = 0; c.hot = 0; c.hull = Math.min(c.g.hull, c.hull + 22); } } } void env;
+  C.locate(c.x, c.z, c.i, L_); const d = C.ahead(L_.s, c.s); c.far += d; c.i = L_.i; c.f = L_.f; c.s = L_.s; c.w = L_.w; c.nx = L_.nx; c.nz = L_.nz; c.way = L_.yaw;
+  const lap = Math.floor(c.far / C.len); if (lap > c.laps) { c.laps = lap; c.took.clear(); if (lap > 0) { say(c, 'lap', lap); if (c.g.t === 'lap') { c.heat = 0; c.hot = 0; c.hull = Math.min(c.g.hull, c.hull + 22); } } } void env;
 }
 /** it runs along the wall of light: turned aside, slowed by how squarely it came at it */
 function walls(C, c) {
@@ -106,8 +105,8 @@ function height(C, c, dt) {
 /** the strips and the cells it goes over */
 function things(C, c, env) {
   const far = c.g.t === 'pull' ? 2.1 : 1;
-  for (let k = 0; k < C.pads.length; k++) { const p = C.pads[k], d = ahead(c.s, p.s); if (d >= 0 && d < 9 && Math.abs(c.w - p.w) < PAD_R * far && c.padAt !== k) { c.padAt = k; c.pad = 1.15 * (c.g.t === 'width' ? 1.6 : 1); say(c, 'pad'); } else if (c.padAt === k && (d < -20 || d > 20)) c.padAt = -1; }
-  if (env.cells) for (let k = 0; k < C.cells.length; k++) { const p = C.cells[k]; if (c.took.has(k)) continue; const d = ahead(c.s, p.s); if (d > -3 * far && d < 7 && Math.abs(c.w - p.w) < CELL_R * far && c.up < 7) { c.took.add(k); c.heat = Math.max(0, c.heat - 9); c.hull = Math.min(c.g.hull, c.hull + 3.5); say(c, 'cell', k); } }
+  for (let k = 0; k < C.pads.length; k++) { const p = C.pads[k], d = C.ahead(c.s, p.s); if (d >= 0 && d < 9 && Math.abs(c.w - p.w) < PAD_R * far && c.padAt !== k) { c.padAt = k; c.pad = 1.15 * (c.g.t === 'width' ? 1.6 : 1); say(c, 'pad'); } else if (c.padAt === k && (d < -20 || d > 20)) c.padAt = -1; }
+  if (env.cells) for (let k = 0; k < C.cells.length; k++) { const p = C.cells[k]; if (c.took.has(k)) continue; const d = C.ahead(c.s, p.s); if (d > -3 * far && d < 7 && Math.abs(c.w - p.w) < CELL_R * far && c.up < 7) { c.took.add(k); c.heat = Math.max(0, c.heat - 9); c.hull = Math.min(c.g.hull, c.hull + 3.5); say(c, 'cell', k); } }
 }
 /** back on the course after a wreck */
 export function back(C, c) { const p = C.place(c.s + 4, C.line.w[c.i]); c.x = p.x; c.z = p.z; c.yaw = p.yaw; c.i = p.i; c.f = p.f; c.w = C.line.w[p.i]; c.y = C.groundAt(c.s + 4, c.w) + HOVER + 2; c.vx = Math.sin(p.yaw) * 62; c.vz = Math.cos(p.yaw) * 62; c.vy = 0; c.rate = 0; c.hull = c.g.hull * 0.65; c.safe = 2.4; c.wreck = 0; c.said.push(['back', 1]); }
@@ -120,4 +119,4 @@ export function knock(a, b) {
   const hurt = Math.max(0, into - 8) * 0.25; if (a.safe <= 0) a.hull -= hurt * ka * 2 * (a.frail || 1); if (b.safe <= 0) b.hull -= hurt * kb * 2 * (b.frail || 1); return into;
 }
 /** how much of another's slipstream it is in: 0 … 1 */
-export function wakeOf(C, c, all) { let k = 0; for (const o of all) { if (o === c || o.wreck > 0) continue; const d = ahead(o.s, c.s); if (d > 5 && d < 55 && Math.abs(o.w - c.w) < 5.5) k = Math.max(k, (1 - (d - 5) / 50) ** 0.5); } return k; }
+export function wakeOf(C, c, all) { let k = 0; for (const o of all) { if (o === c || o.wreck > 0) continue; const d = C.ahead(o.s, c.s); if (d > 5 && d < 55 && Math.abs(o.w - c.w) < 5.5) k = Math.max(k, (1 - (d - 5) / 50) ** 0.5); } return k; }
