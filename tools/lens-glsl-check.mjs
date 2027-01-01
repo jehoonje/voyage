@@ -64,10 +64,9 @@ const DEFS = `#define average three_average
 #define UNION_CLIPPING_PLANES 0
 #define USE_FOG
 `;
-const { STONE_PATCH } = await import('../src/lensView.js');
-const stoneV = (src) => src.replace('#include <common>', '#include <common>\n' + STONE_PATCH.head).replace('#include <begin_vertex>', '#include <begin_vertex>' + STONE_PATCH.body);
-const STONES = { 'lens-stones': [DEFS + '#define FLAT_SHADED\nin vec3 color;\n' + stoneV(THREE.ShaderLib.lambert.vertexShader), DEFS + '#define FLAT_SHADED\nvec4 linearToOutputTexel(vec4 v){ return v; }\n' + THREE.ShaderLib.lambert.fragmentShader],
-  'lens-stones-depth': [DEFS + '#define DEPTH_PACKING 3201\n' + stoneV(THREE.ShaderLib.depth.vertexShader), DEFS + '#define DEPTH_PACKING 3201\n' + THREE.ShaderLib.depth.fragmentShader] };
+const { stonePatch: lensStonePatch } = await import('../src/lensStones.js');
+const lensStone = (lib, depth) => { const sh = { vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader }, D = DEFS + (depth ? '#define DEPTH_PACKING 3201\n' : ''); lensStonePatch(sh, depth); return [D + sh.vertexShader, D + (depth ? '' : 'vec4 linearToOutputTexel(vec4 v){ return v; }\n') + sh.fragmentShader]; };
+const STONES = { 'lens-stones': lensStone('lambert', false), 'lens-stones-depth': lensStone('depth', true) };
 // the foliage: the snow and the sun through the leaves (vegetation.js), on three's Lambert
 const RIM = 'outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);\n#include <opaque_fragment>';
 // (vegetation.js needs a page to load, so its light through the leaves is read as text)
