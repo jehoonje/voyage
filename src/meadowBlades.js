@@ -16,6 +16,7 @@ import { windTime } from './wind.js';
 import { groundVersion, changedSince } from './homeGround.js';
 import { LOOP, stale } from './curl/loop.js';
 import { LEA_FIELDS } from './greatMeadows.js';
+import { HEAVE, HEAVE_LIGHT } from './leaHeave.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
 /** the little one that goes along (pets/): where it stands (x, z), and how far the grass gives way to it (0: there is none) */
@@ -62,6 +63,7 @@ float leaWave(vec2 f, float t){ return leaCrest(leaGusts(f, t)); }
 float leaMound(vec2 f){ return smoothstep(.16, .84, gustN(f * vec2(.082, .165) + 19.)); }
 /** the light running along grass that lies over T, as along combed hair: 0..1 */
 float leaSheen(vec3 T, vec3 L, vec3 V){ float t = dot(T, normalize(L + V)); return pow(max(0., 1. - t * t), 14.); }
+${HEAVE_LIGHT}
 ${PET_GLSL}
 `;
 
@@ -175,6 +177,7 @@ void main(){
   col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old) * (1. - .8 * fine)); // (autumn's: some rust, some bleached)
   col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
   vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
+  if (fine > .5) vCol *= heaveLight(root.xz, uSunWay);
   if (tall > .5) vCol *= (.64 + .66 * wave) * (.64 + .48 * t) * (.74 + .4 * mound); // (and so a whole wave of it does: light and dark run over the field)
 #ifdef SHEET
   { float far = smoothstep(40., 260., d); vCol *= mix(1., (1. + .9 * (1. - t)) * .92, far * .8); vCol *= 1. + comb * .85; } // (its dark foot is lost to the eye with distance)
@@ -295,11 +298,13 @@ export class Cull {
   }
   /** may anything within r m of the upright line at (x, z), so much (tall: m) over or under the eye at the most, be in view? (asked first: no height need be known) */
   may(x, z, r, tall) {
+    tall += HEAVE.slack;
     const p = this.p, y = this.y;
     return p[0] * x + p[1] * y + p[2] * z + p[3] > -r - Math.abs(p[1]) * tall && p[4] * x + p[5] * y + p[6] * z + p[7] > -r - Math.abs(p[5]) * tall;
   }
   /** is a ball of radius r at (x, y, z) in view? */
   sees(x, y, z, r) {
+    r += HEAVE.slack; // (the great meadows' waves: drawn so much higher or lower than it stands)
     const p = this.p;
     return p[0] * x + p[1] * y + p[2] * z + p[3] > -r && p[4] * x + p[5] * y + p[6] * z + p[7] > -r
       && p[8] * x + p[9] * y + p[10] * z + p[11] > -r && p[12] * x + p[13] * y + p[14] * z + p[15] > -r;

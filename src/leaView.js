@@ -30,7 +30,7 @@ export function createLeaView(scene, env, weather, { farland, renderer, ground, 
   }
   return {
     get near() { return near; },
-    /** the weather there just now; force(kind): keep one (testing aid, ?lea=), null: the calendar's again */ sky: { get now() { return now0; }, force(k) { force = k; want = undefined; jump = true; } },
+    /** the weather there just now; force(kind): keep one (testing aid, ?lea=), null: the calendar's again */ sky: { get now() { return now0; }, /** (testing aid: the land heaving all the time) */ get waves() { return force === 'wave'; }, force(k) { force = k; want = undefined; jump = true; } },
     /** s: how much further on than the clock the wind in the grass is: it runs faster in a gale and slower in a fog (main.js windTime) */ get gust() { return gust; },
     /** the lone tree in its basin (leaTree.js: at, glow(k)), or null while no meadow is near */ get tree() { return parts && parts.tree; }, light, get parts() { return parts; },
     /** just before the picture is drawn: the flowers in view (as grass.js view) */

@@ -110,7 +110,7 @@
     "test:signbitmap": "node tools/sign-bitmap-test.mjs",
     "test:scenewarm": "node tools/scene-warmer-test.mjs",
     "test:greatmesa": "node tools/great-mesa-test.mjs",
-    "test:greatmeadow": "node tools/great-meadow-test.mjs && node tools/lea-weather-test.mjs",
+    "test:greatmeadow": "node tools/great-meadow-test.mjs && node tools/lea-weather-test.mjs && node tools/lea-heave-test.mjs",
     "test:farfine": "node tools/far-fine-test.mjs",
     "test:roll": "node tools/roll-test.mjs && node tools/whorl-test.mjs && node tools/curl-test.mjs && node tools/cool-hills-test.mjs && node tools/far-wood-test.mjs && node tools/land-map-test.mjs",
     "test:ready": "node tools/ready-first-test.mjs"

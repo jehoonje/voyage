@@ -32,6 +32,8 @@ import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
 import { createLeaView } from './leaView.js';
+import { HEAVE, heave, heaveAt, setHeave, tellHeave } from './leaHeave.js';
+import { createLeaRide } from './leaRide.js';
 import { createWonderFlora } from './wonderFlora.js';
 import { loadPlants } from './plantModels.js';
 import { createOases } from './oasisView.js';
@@ -400,7 +402,20 @@ const melt = createMelt(canvas); const farland = createFarland(scene, env, world
 const LEA_SIGHT = [[1, 2.5], [0.7, 1.9], [0.45, 1.5]]; let leaLift = 0; // how far toward the eye, and how high over the ground there its line to you has to pass (m)
 const leaStill = createLeaStill((x, z) => sample(x, z).h); // (standing still there: the eye draws far back)
 const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and weather (greatMeadows.js)
-if (DEBUG.has('lea')) leaView.sky.force(DEBUG.get('lea')); // (testing aid: ?lea=shower, storm, fog, cloudy, gale, rainbow, fair)
+if (DEBUG.has('lea')) leaView.sky.force(DEBUG.get('lea')); // (testing aid: ?lea=shower, storm, fog, cloudy, gale, rainbow, fair; wave: the land heaving all the time)
+// the meadows' land heaves by day (leaHeave.js), and takes you along (leaRide.js)
+let heaveCalm = 1, heaveTold = false;
+/** calm: you are at something that wants a land lying still (an eye at a scope, a plot being chosen): for you alone it does */
+function heaveStep(dt, calm) {
+  heaveCalm += Math.sign((calm ? 0 : 1) - heaveCalm) * Math.min(Math.abs((calm ? 0 : 1) - heaveCalm), dt / 1.2);
+  const k = leaView.near > 0.5 ? (leaView.sky.waves ? 1 : heaveAt(worldTime())) * heaveCalm : 0; setHeave(serverNow() / 1000, k, P.x, P.z);
+  if (k > 0.05 && !heaveTold && started && !tour.active) { heaveTold = true; progress.toast('The meadow', tt('The land is heaving'), tt('Jump as the ground comes up, and you fly far')); }
+}
+/** how far the eye goes up with it: as you do, and over whatever crest comes between it and you */
+function heaveEye(dt) {
+  if (HEAVE.amp > 0) { const c = camera.position, h0 = heave(P.x, P.z).h; let up = h0; for (const [t] of LEA_SIGHT) up = Math.max(up, (heave(P.x + (c.x - P.x) * t, P.z + (c.z - P.z) * t).h - (1 - t) * h0) / t); HEAVE.eye += (up - HEAVE.eye) * Math.min(1, dt * 9); } else HEAVE.eye = 0;
+  tellHeave(camera.position.x, camera.position.z);
+}
 const volcanoes = createVolcanoView(scene, env, farland, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
@@ -1257,7 +1272,7 @@ const input = createInput({
       if (!P.grounded && progress.state.lvl >= FLASH_LVL && physics.flash(P)) {
         sfx.play('flashJump', { jitter: 0.04 }); buzz('medium'); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); return; // pat!
       }
-      const was = P.grounded; physics.jump(P); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
+      const was = P.grounded; if (physics.jump(P)) leaRide.jumped(); if (P.vy > 0 || !P.grounded) { tour.event('jump'); if (was) sfx.play('jump', { jitter: 0.08 }); }
     }
   },
   onMap: () => { if (!side.held && (!side.trial || side.mapped) && !tour.active) map.toggle(); },
@@ -3026,6 +3041,7 @@ function underFoot(dt) {
 /* a hard landing (falls.js): a thud, a burst of dust, the edges of the screen dark, and slow for a while */
 const dazeEl = document.getElementById('daze');
 const falls = createFalls(P, hardLanding, () => rewards.on('feathershoes'));
+const leaRide = createLeaRide(P, { onThrown: (hard) => { buzz(hard > 7 ? 'medium' : 'light'); sfx.play('jump', { jitter: 0.1 }); }, onLeap: () => { buzz('heavy'); sfx.play('flashJump', { jitter: 0.06 }); fx.flash(P.x, P.y + 0.05, P.z, Math.sin(P.face), Math.cos(P.face)); } });
 /* the grapple's moves on the body (character/grappleClips.js): the throw (arms only), hanging from the wire, falling
    after letting go or from high, and a hard landing; only these, so they never cut into fishing, a drink, a roast */
 const GR_CLIPS = new Set(['grThrow', 'grHang', 'grLetGo', 'grFall', 'grLand']);
@@ -3114,7 +3130,7 @@ const SIDE_NEEDS = {
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
 const rollSide = createRollSide(SIDE_NEEDS), whorlSide = createWhorlSide(SIDE_NEEDS), side = either(lensSide, rollSide, whorlSide); // (and the whorled meadow, by a call beside the tree in a basin: src/whorl/)
-if (NET_LOCAL) Object.assign(window, { __lea: leaView, __still: leaStill, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+if (NET_LOCAL) Object.assign(window, { __lea: leaView, __heave: heave, __still: leaStill, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3209,6 +3225,7 @@ function step(now) {
   if (bench) { bench.frame(now, benchLast, started); if (bench.active) bench.sync(); benchLast = performance.now() - frameStart; } // (a run: the frame's work up to the graphics card's end of it)
 }
 function stepInner(now) {
+  HEAVE.amp = 0; P.swell = null; // (the meadows' waves are set anew below; nowhere else are there any)
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
@@ -3313,6 +3330,7 @@ function stepInner(now) {
   }
   if (actions.busy) { P.vx *= 0.8; P.vz *= 0.8; }
   P.surf = ocean.heightAt(P.x, P.z); // a swimmer rides the waves (physics.js)
+  heaveStep(dt, hunting.scoped || lookouts.scoping || camp.observing || !!homes.placing || tour.active || homes.inIgloo || homes.cabin.placed);
   dive.update(dt, inp, cam.pitch, frozen); // under the sea: up and down, and the breath (dive.js)
   const wasSwim = P.swim;
   const perks = progress.perks;
@@ -3346,6 +3364,7 @@ function stepInner(now) {
   // the rope bridges swing by the shared clock (harder in bad weather), and carry you with them (bridges.js)
   bridges.update(dt, serverNow() / 1000, P.x, P.z, 1 + 0.5 * ((weather.last && weather.last.rain) || 0) + 0.7 * ((weather.last && weather.last.storm) || 0));
   if (onFoot) bridges.carry(P);
+  leaRide.before(dt, onFoot && !actions.sitting && !actions.busy, glider.active);
   const ph = !onFoot ? { impact: 0, splash: 0 } : physics.step(P, dt, wx, wz, inp.run && !actions.busy);
   homes.cabin.keep(); // (in a house's room: its walls hold you, whatever pushed you)
   grapple.post();
@@ -3486,6 +3505,7 @@ function stepInner(now) {
   if (lookouts.scoping && !watcher.active) lookouts.aim(camera, now); // the eye at the spyglass, out over the treetops // the eye at the telescope, slowly crossing the sky
 
   // (before anything asks what is in view. Nothing lays it flat but its hour and going out over the edge: only a room of its own, where nothing of the land is seen, is drawn as it is)
+  heaveEye(dt);
   curl.update(dt, P, cam.yaw, farland, !homes.inIgloo && !homes.cabin.placed && !mines.inside() && !museum.inside, () => sample(P.x, P.z).h, !tour.active);
   const PS = curl.seen(P); // (where one is as it is drawn, however often one has been round: curl/loop.js. The ground, the grass, the trees and the light go by it, all else by one's true place)
   world.update(PS.x, PS.z);

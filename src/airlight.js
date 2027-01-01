@@ -17,6 +17,7 @@
 // The values live in plain objects (AIR), not three.js vectors: three clones a material's uniforms, but an object it
 // doesn't know it leaves as it is, so every material shares these and one write a frame reaches them all.
 import * as THREE from 'three';
+import { HEAVE } from './leaHeave.js';
 
 const v4 = (x = 0, y = 0, z = 0, w = 0) => ({ x, y, z, w });
 /** m: by here everything is lost in the haze (the far land is laid only a little past it: farland.js) */
@@ -68,7 +69,7 @@ AIR.uAirNoise = { value: noiseTexture() };
  *  then nothing is looked up). uLeaMap: r, g: how much sun reaches a place past the hills, the last picture and the next; b, a: past the firs */
 export const LEA_N = 256;
 /** 0..1: the far blades stand (leaSheet.js): the ground under them is the shade between them, not a picture of them */
-AIR.uLeaB = { value: 0 };
+AIR.uLeaB = { value: 0 }; AIR.uHvA = { value: HEAVE.A }; AIR.uHvB = { value: HEAVE.B }; // (and its waves: leaHeave.js)
 AIR.uLeaL = { value: v4(1 / 2048, 0, 0, 0) };
 {
   const t = new THREE.DataTexture(new Uint8Array(LEA_N * LEA_N * 4).fill(255), LEA_N, LEA_N, THREE.RGBAFormat);

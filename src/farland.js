@@ -188,6 +188,7 @@ void main(){
   g = mix(g, g * vec3(.52, .5, .44), mapped * (1. - smoothstep(.2, 1.6, hM.x)) * .7); // (wet and darker along the water, as the near bank: terrainMaterial.js)
   float shade = vSh, nl = max(dot(n, uLDir), 0.);
   if (lea > .01) nl = max(dot(normalize(n + uLDir * .32 * lea), uLDir), 0.);
+  if (lea > .01) g *= mix(1., heaveLight(vW.xz, uLDir), lea); // (its waves: leaHeave.js)
   if (lea > .01) { // the nap of the sward, the waves in its tall grass, and the hills' long shadows, as the near ground has them (leaGround.js, leaLight.js)
     g *= 1. + lea * ((leaN(vW.xz * .5) - .5) * .2 * (1. - smoothstep(150., 420., d)) + (leaN(vW.xz * .19) - .5) * .14 * fine);
     if (vHot > .01) { // (combed by the wind as the near ground's is: leaGround.js)
