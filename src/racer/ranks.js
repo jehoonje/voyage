@@ -7,7 +7,7 @@ import { shown } from '../clean.js';
 export const COURSE = 1, LEAST = 105e3; // (nobody is that quick: three laps of it at the top speed of the quickest craft, all the way)
 /** a map still being laid out (maps.js draft) has no board of everyone's: a time flown on it might not stand */
 /** three of the crew's times on a map, so that there is always somebody to beat: a hard one, a fair one, a gentle one. Marked as theirs (AI) on the board */
-const CREW = { other: [145230, 155480, 169320], meadow: [141400, 150900, 163700] }, crewOn = (map) => [['NOVA', 'echo1'], ['Bolt', 'triplex'], ['Ada', 'gemini']].map(([name, ship], i) => ({ name, ship, ms: (CREW[map] || CREW.other)[i], crew: true }));
+const CREW = { other: [145230, 155480, 169320], meadow: [138980, 149260, 162700] }, crewOn = (map) => [['NOVA', 'echo1'], ['Bolt', 'triplex'], ['Ada', 'gemini']].map(([name, ship], i) => ({ name, ship, ms: (CREW[map] || CREW.other)[i], crew: true }));
 export const CREW_TIMES = crewOn('other');
 const wait = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('late')), ms))]);
 /** one's best sent up; true if it is there (or a better one was) */

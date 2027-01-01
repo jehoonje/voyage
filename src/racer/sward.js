@@ -26,7 +26,7 @@ vTint = aTint; vKind = aKind; vWP = position;
 vWay = aWay; vGlow = aGlow.rgb;
 #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D uAirNoise; uniform float uT; uniform vec3 uSunDir; varying vec4 vTint, vKind; varying vec3 vWP; float gGlow = 0.;
+uniform sampler2D uAirNoise; uniform float uT, uFast; uniform vec3 uSunDir; varying vec4 vTint, vKind; varying vec3 vWP; float gGlow = 0.;
 #ifdef WAY
 varying vec3 vWay, vGlow;
 #endif
@@ -52,8 +52,10 @@ ${WIND_GLSL}`).replace('#include <color_fragment>', `
 #ifdef WAY
   { float k = fwidth(vWay.x) / 16., b = abs(fract(vWay.x / 32.) * 2. - 1.), band = smoothstep(.5 - k - .012, .5 + k + .012, b), t = smoothstep(1.2, .2, k); // mown in bands, across
     float run = gN(vec2(vWay.x * .07, vWay.y * 1.9)) * .6 + gN(vec2(vWay.x * .2 + 9., vWay.y * 5.3)) * .4 - .5; // (and its nap drawn out the way one goes)
-    vec3 lawn = c * mix(vec3(.78, .86, .74), vec3(1.2, 1.15, 1.04), mix(.5, band, t)) * (1. + run * .3 * (1. - smoothstep(.1, .5, px))); c = mix(c, lawn, in_ * green); c *= 1. - .3 * green * exp(-pow((o + .5) / .7, 2.)); // (and along its edge the cut, a dark line)
-    gGlow = exp(-abs(o + .2) * .55) * (1. - smoothstep(260., 520., d)); }
+    vec3 lawn = c * mix(vec3(.78, .86, .74), vec3(1.2, 1.15, 1.04), mix(.5, band, t)) * (1. + run * (.3 + .55 * uFast) * (1. - smoothstep(.1, .5, px)));
+    float rim = smoothstep(-2.9, -2.6, o) * smoothstep(-.35, -.6, o), dash = smoothstep(.5 - k * 1.4 - .01, .5 + k * 1.4 + .01, abs(fract(vWay.x / 24. + .25) * 2. - 1.)); lawn *= 1. + rim * mix(.0, mix(-.3, .42, dash), t); gGlow += rim * dash * t * .22 * (1. - smoothstep(160., 420., d)); // (a border, light and dark by turns)
+    c = mix(c, lawn, in_ * green); c *= 1. - .3 * green * exp(-pow((o + .5) / .7, 2.)); // (and along its edge the cut, a dark line)
+    gGlow += exp(-abs(o + .2) * .55) * (1. - smoothstep(260., 520., d)); }
 #endif
   float back = max(dot(e / d, uSunDir), 0.); c *= 1. + .45 * back * back * green * vTint.a; // (the low sun comes through the grass)
   diffuseColor.rgb = c; }`)
@@ -70,7 +72,7 @@ outgoingLight += vGlow * vGlow * gGlow * .5;
 /* ---------- blades, and daisies ---------- */
 const ON_BAND = /* glsl */ `
 attribute vec4 aG; // m along; how far across (on the way: m, again and again, as along it; beside it: m past its edge, < 0 to the right); how it is turned; a number of its own
-uniform sampler2D tW, tH, tT, tK; uniform float uS, uW, uBack, uP, uT, uN, uStep, uLen, uReach; uniform vec3 uSky, uGnd, uSun, uSunDir; uniform vec4 uMe; centroid varying vec3 vC;
+uniform sampler2D tW, tH, tT, tK; uniform float uS, uW, uBack, uP, uT, uFast, uN, uStep, uLen, uReach; uniform vec3 uSky, uGnd, uSun, uSunDir; uniform vec4 uMe; centroid varying vec3 vC;
 vec4 T_, K_; float w_, s_;
 /** where this one stands: the copy of it that lies about the eye */
 vec3 stand(){
@@ -108,7 +110,7 @@ void main(){
 #define TIP vec3(1.12, 1.2, .96)
 #define OLD vec3(1.3, 1.3, .96)
   float b_ = abs(fract(s_ / 32.) * 2. - 1.); vec3 BAND = mix(vec3(.78, .86, .74), vec3(1.2, 1.15, 1.04), smoothstep(.48, .52, b_)); // (as the ground under them: groundMaterial)
-  float sz = .2 * (.6 + .8 * aG.w);
+  float sz = .2 * (1. - .6 * uFast) * (.6 + .8 * aG.w);
 #endif
   sz *= smoothstep(uReach, uReach * .62, d) * (1. - smoothstep(.02, .3, K_.b)) * (1. - K_.a);
   vec2 D, f = leaLay(P.xz + uAt, D); D /= max(length(D), .35); float wv = leaWave(f, uT);

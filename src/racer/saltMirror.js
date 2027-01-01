@@ -1,11 +1,11 @@
 // The salt flat with water standing on it, as it is raced over (소금사막의 거울): the sky lies in it from rim to rim, the very sky overhead (sky.js
-// SKY_COLOR), and so do the hills round it and whoever goes over it, drawn once more from below (half as fine, and only while one is near).
+// SKY_COLOR), and so do the hills round it and whoever goes over it, drawn once more from below (not as fine, and only while one is near).
 // Under the hand's breadth of water the crust shows through, close by, in its great polygons: they are what runs past. Each craft draws a wake.
 import * as THREE from 'three';
 import { SKY_COLOR } from '../sky.js';
 import { AIR } from '../airlight.js';
 
-const WAKES = 4, VERT = /* glsl */ `
+const WAKES = 4, FINE = 0.6, VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 attribute float aFlat; centroid varying vec3 vW; centroid varying float vFlat;
@@ -26,8 +26,8 @@ void main(){
   float near = 1. - smoothstep(24., 105., d), ridge = 0.; if (near > .01) { vec2 k = p + (vec2(vn(p * .6), vn(p * .6 + 31.)) - .5) * 1.1; ridge = smoothstep(.05 + d * .0007, .0, crust(k * .16)) * near * (.55 + .6 * vn(p * .35)) + smoothstep(.07, .0, crust(k * .55 + 7.)) * .3 * (1. - smoothstep(8., 30., d)); }
   // nearly still: a faint stir, and the wakes
   vec2 g = vec2(sin(p.x * .7 + uT * .5) * .3 + sin(p.y * 1.3 - uT * .7) * .2, cos(p.y * .9 + uT * .4) * .3 + cos((p.x - p.y) * 1.7 + uT * .9) * .2) * .1; float foam = 0.;
-  for (int i = 0; i < ${WAKES}; i++) { if (uWakeK[i].x < .01) continue; vec2 q = p - uWake[i].xy, w = uWake[i].zw; float a = -dot(q, w), b = dot(q, vec2(-w.y, w.x)); if (a < -3. || a > 95. || abs(b) > 26.) continue;
-    float arm = abs(b) - .6 - a * .17, fade = uWakeK[i].x * smoothstep(-3., 2., a) * exp(-a * .026), k = exp(-arm * arm / (.35 + a * .05)); g += vec2(-w.y, w.x) * sign(b) * fade * (k * 2.6 + .5 * exp(-abs(b) * .5) * sin(a * 1.3 - uT * 14.)); foam += fade * (k * .55 + .8 * exp(-b * b * 1.6 - a * .03)) * (.5 + vn(p * 2.3)); }
+  for (int i = 0; i < ${WAKES}; i++) { if (uWakeK[i].x < .01) continue; vec2 q = p - uWake[i].xy, w = uWake[i].zw; float a = -dot(q, w), b = dot(q, vec2(-w.y, w.x)); if (a < -3. || a > 95. || abs(b) > 30.) continue;
+    float arm = abs(b) - .6 - a * .17, fade = uWakeK[i].x * smoothstep(-3., 2., a) * smoothstep(95., 60., a) * smoothstep(30., 22., abs(b)) * exp(-a * .026), k = exp(-arm * arm / (.35 + a * .05)); g += vec2(-w.y, w.x) * sign(b) * fade * (k * 2.6 + .5 * exp(-abs(b) * .5) * sin(a * 1.3 - uT * 14.)); foam += fade * (k * .55 + .8 * exp(-b * b * 1.6 - a * .03)) * (.5 + vn(p * 2.3)); }
   vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07)), r = reflect(-v, n); r.y = abs(r.y) + .003; vec3 sky = skyColor(normalize(r));
   if (uOn > .5) { vec4 t = uPicAt * vec4(vW, 1.); vec4 m = textureLod(uPic, t.xy / t.w + n.xz * vec2(.05, .09), 0.); sky = sky * (1. - m.a) + m.rgb; }
   float see = 1. - clamp(dot(n, v), 0., 1.), fres = .6 + .4 * see * see; vec3 bed = vec3(.62, .7, .78) * lit * (.5 + ridge * .7); // (looked straight down into, its white bed)
@@ -59,8 +59,8 @@ export function createSaltMirror({ renderer, env, lie, at, U }) {
     near: (cam, more = 120) => Math.hypot(cam.position.x - at.x, cam.position.z - at.z) < at.r + more && cam.position.y > at.y,
     /** hide: what is not to be drawn in it; air(camera): the air as that eye sees it (place.js) */
     take(scene, cam, hide, air) {
-      renderer.getDrawingBufferSize(size); const w = Math.max(64, Math.round(size.x * 0.5)), h = Math.max(64, Math.round(size.y * 0.5)); if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
-      c.setFromMatrixPosition(cam.matrixWorld); rot.extractRotation(cam.matrixWorld); v.copy(P).sub(c).reflect(N).negate().add(P); t.set(0, 0, -1).applyMatrix4(rot).add(c); t.copy(P).sub(t).reflect(N).negate().add(P);
+      renderer.getDrawingBufferSize(size); const w = Math.max(64, Math.round(size.x * FINE)), h = Math.max(64, Math.round(size.y * FINE)); if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+      c.setFromMatrixPosition(cam.matrixWorld); rot.extractRotation(cam.matrixWorld); v.copy(P).sub(c).reflect(N).negate().add(P); t.set(0, 0, -1).applyMatrix4(rot).add(c); t.sub(P).negate().reflect(N).negate().add(P);
       eye.position.copy(v); eye.up.set(0, 1, 0).applyMatrix4(rot).reflect(N); eye.lookAt(t); eye.near = cam.near; eye.far = cam.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(cam.projectionMatrix);
       M.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
       plane.setFromNormalAndCoplanarPoint(N, P).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const E = eye.projectionMatrix.elements; q.x = (Math.sign(clip.x) + E[8]) / E[0]; q.y = (Math.sign(clip.y) + E[9]) / E[5]; q.z = -1; q.w = (1 + E[10]) / E[14]; clip.multiplyScalar(2 / clip.dot(q)); E[2] = clip.x; E[6] = clip.y; E[10] = clip.z + 1 - 0.002; E[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert(); // (nothing under the water)

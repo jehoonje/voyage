@@ -22,7 +22,7 @@ const TIME = 0.265, FIRS = 1500; // (the hour; m from the way: no fir further of
 
 export function createMeadowPlace({ renderer, C, Q }) {
   const P = createPlace({ renderer, time: TIME, cover: 0.42, sky(x, z, o) { const d = Math.hypot(x - FLAT.x, z - FLAT.z), k = ease(FLAT.r - 120, FLAT.r + 420, d); o.meadow = 0.3 + 0.7 * k; o.near = 200; o.far = 2300; o.clear = 1500; o.end = 1900; } });
-  const { scene, env, U } = P, trash = [], more = Q.shadowMap >= 2048 ? 1.3 : Q.light ? 1 : 0.5; let lay = null, sward = null, mirror = null, hide = [];
+  const { scene, env, U } = P, trash = [], more = Q.shadowMap >= 2048 ? 1.3 : Q.light ? 1 : 0.5; const uWhole = { value: 0 }; let lay = null, sward = null, mirror = null, hide = [];
   P.env.follow(TIME); P.env.setMeadow(1); P.env.update(0, performance.now(), 0, 0, 0, null, {}, P.wx); const sun = env.skyUniforms.uDir.value.clone();
 
   P.add(function* () { lay = createLay(C, LAND, { sun }); yield* lay.shine(); }, 2);
@@ -35,7 +35,7 @@ export function createMeadowPlace({ renderer, C, Q }) {
   /* the firs, each a picture of the very tree (leaFirs.js) */
   P.add(function* () {
     const [[trunk, bark], [leaves, needles]] = TYPES.spire, picture = createFirPicture(renderer, [[trunk, bark.map, false], [leaves, needles.map, true]], 0.5), none = new THREE.DataTexture(new Uint8Array(16 * 16 * 4), 16, 16); none.needsUpdate = true; trash.push(none, picture);
-    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.3, alphaToCoverage: true }); mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { tReady: { value: none }, uTime: U.uT, uRim: rimLight, uSnowfall: ATMOS.snow, uFirLook: { value: picture.look }, uFirFace: { value: picture.face } }); firPatch(sh, LEAF_LIGHT); sh.fragmentShader = sh.fragmentShader.replace(`vec2(${FW.toFixed(4)}, ${FH.toFixed(4)})`, `vec2(${(FW / 2).toFixed(4)}, ${(FH / 2).toFixed(4)})`); }; mat.customProgramCacheKey = () => 'racer-firs';
+    const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, alphaTest: 0.3, alphaToCoverage: true }); mat.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, { tReady: { value: none }, uTime: U.uT, uRim: rimLight, uSnowfall: ATMOS.snow, uFirLook: { value: picture.look }, uFirFace: { value: picture.face }, uWhole }); firPatch(sh, LEAF_LIGHT); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWhole;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (uWhole > .5) gl_FragColor.a = 1.;'); sh.fragmentShader = sh.fragmentShader.replace(`vec2(${FW.toFixed(4)}, ${FH.toFixed(4)})`, `vec2(${(FW / 2).toFixed(4)}, ${(FH / 2).toFixed(4)})`); }; mat.customProgramCacheKey = () => 'racer-firs';
     const pos = [], ix = [], nor = []; for (let i = 0; i <= 4; i++) for (const x of [-1, 1]) { pos.push(x, i / 4, 0); nor.push(0, 1, 0); } for (let i = 0; i < 4; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     const [x0, z0, x1, z1] = lay.box, TILE = 512, M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), b = TINT.spire, W = {};
     for (let tz = Math.floor((z0 - FIRS) / TILE); tz * TILE < z1 + FIRS; tz++) for (let tx = Math.floor((x0 - FIRS) / TILE); tx * TILE < x1 + FIRS; tx++) {
@@ -56,9 +56,9 @@ export function createMeadowPlace({ renderer, C, Q }) {
   /** race: whose craft lay the grass flat and draw wakes on the water (to be told once all that is drawn of it is there) */
   P.race = (r) => { me = r.you; all = r.all; lightOnly(scene); };
   P.tick = (dt, now, cam) => {
-    void now; const q = me ? C.locate(cam.position.x, cam.position.z, me.i, Qn) : null; if (sward && q) { sward.at(q.s, q.w); } if (me) { wash.set(me.x, me.z, Math.max(0, 1 - Math.max(0, me.up - 1.5) / 5) * Math.min(1, me.v / 60), 0); }
+    void now; const q = me ? C.locate(cam.position.x, cam.position.z, me.i, Qn) : null; if (sward && q) { sward.at(q.s, q.w); } if (me) { U.uFast.value += (Math.max(0, Math.min(1, (me.v - 60) / 110)) - U.uFast.value) * Math.min(1, dt * 3); wash.set(me.x, me.z, Math.max(0, 1 - Math.max(0, me.up - 1.5) / 5) * Math.min(1, me.v / 60), 0); }
     if (mirror) { let n = 0; for (const c of all) { if (n >= 4) break; if (c !== me && Math.hypot(c.x - cam.position.x, c.z - cam.position.z) > 160) continue; const l = Math.hypot(c.vx, c.vz) || 1; mirror.wake[n].set(c.x, c.z, c.vx / l, c.vz / l); mirror.wakeK[n].x = c.wreck > 0 || l < 8 ? 0 : Math.max(0, 1 - Math.max(0, c.up - 2) / 4) * Math.min(1, l / 70); n++; } for (; n < 4; n++) mirror.wakeK[n].x = 0; }
   };
-  P.before = (cam) => { if (!mirror) return; if (mirror.near(cam)) mirror.take(scene, cam, hide, P.air); else mirror.off(); };
+  P.before = (cam) => { if (!mirror) return; if (!mirror.near(cam)) { mirror.off(); return; } uWhole.value = 1; mirror.take(scene, cam, hide, P.air); uWhole.value = 0; }; // (uWhole: in the water's picture there are no edges to be softened: a fir is there or it is not)
   const gone = P.dispose; P.dispose = () => { if (sward) sward.dispose(); if (mirror) mirror.dispose(); for (const t of trash) t.dispose?.(); gone(); }; P.sward = () => sward; P.mirror = () => mirror; P.leave(); return P;
 }

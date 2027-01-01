@@ -6,8 +6,8 @@ const { course, gridPlace } = await import('../src/racer/course.js');
 const { createRace } = await import('../src/racer/race.js');
 const { newPilot } = await import('../src/racer/pilot.js');
 const { SHIPS } = await import('../src/racer/ships.js');
-const { skills, PACE, SOFT } = await import('../src/racer/save.js');
-const { LEAST } = await import('../src/racer/ranks.js');
+const { skills, PACE, SOFT, ghost, best, cleanRacer } = await import('../src/racer/save.js');
+const { LEAST, board, CREW_TIMES } = await import('../src/racer/ranks.js');
 let n = 0, bad = 0; const ok = (w, c, x = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${w}${x !== '' ? '  ' + x : ''}`); }, read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 let seed = 41; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, mid = (a, q = 0.5) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * q)], avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, Q = {};
 
@@ -18,8 +18,18 @@ ok('easiest first', MAPS.every((m, i) => !i || m.stars >= MAPS[i - 1].stars));
 ok('nothing that moves on a course knows its length but from the course itself', ['drive', 'pilot', 'race', 'raceView', 'track', 'hud'].every((f) => !/import[^;]*\b(LEN|ahead|SECTORS)\b/.test(read(`src/racer/${f}.js`)) && !/(?<![.\w])LEN\b/.test(read(`src/racer/${f}.js`))));
 
 /* ---------- the first one, as it was ---------- */
-{ const run = (id) => { let s = 99; const r = createRace({ field: [{ id: 'a', name: 'a', ship: id, skill: 0.9 }], laps: 2, solo: true, rnd: () => (s = (s * 16807) % 2147483647) / 2147483647 }); while (!r.over) r.step(1 / 60); return r.all[0].time; };
-  const a = run('echo1'), C = course(HOME); ok('the other side flies as it did before there were others', Math.abs(a - 102.81) < 0.05 && C.n === 985 && C.pads.length === 17 && C.cells.length === 72 && C.posts.length === 36, `${a.toFixed(3)} s, ${C.n} samples, ${C.pads.length} + ${C.cells.length}, ${C.posts.length}`); }
+{ const WAS = { echo1: 102.81, triplex: 113.546, cask: 101.64, gemini: 97.668 }, run = (id) => { let s = 99; const r = createRace({ field: [{ id: 'a', name: 'a', ship: id, skill: 0.9 }], laps: 2, solo: true, rnd: () => (s = (s * 16807) % 2147483647) / 2147483647 }); while (!r.over) r.step(1 / 60); return r.all[0].time; }, got = Object.keys(WAS).map((id) => [id, run(id)]), C = course(HOME);
+  ok('the other side flies as it did before there were others', got.every(([id, t]) => Math.abs(t - WAS[id]) < 0.05) && C.n === 985 && C.pads.length === 17 && C.cells.length === 72 && C.posts.length === 36 && C.sectors.length === 15, got.map(([id, t]) => `${id} ${t.toFixed(2)}`).join(', ')); }
+
+/* ---------- what is kept of each ---------- */
+{ const kept = new Map(); globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); } }; const run = (ship, ms) => ({ ship, ms, p: Array.from({ length: 80 }, (_, i) => i) });
+  kept.set('voyage.racer.ghost', JSON.stringify(run('cask', 160000))); ghost.set(run('tear', 140000), 'meadow'); best.set('meadow', 140000, 'tear'); best.set('other', 1, 'tear'); best.set('nowhere', 1, 'tear');
+  ok('a ghost and a best to each map, and the first one’s where they always were', ghost.get().ship === 'cask' && ghost.get('other').ms === 160000 && ghost.get('meadow').ms === 140000 && best.get('meadow').best === 140000 && best.get('meadow').with === 'tear' && best.get('other').best === 0 && kept.size === 3, [...kept.keys()].join(', '));
+  kept.set('voyage.racer.best.meadow', '{"best":"x"'); kept.set('voyage.racer.ghost.meadow', '[]'); ok('and nonsense is none', best.get('meadow').best === 0 && ghost.get('meadow') === null);
+  const o = cleanRacer({ chips: 2, best: 151000, with: 'cask', ship: 'tear', wins: 3, races: 9 }); ok('the save is what it was, field for field: every version can read it', Object.keys(o).join() === 'chips,best,with,ship,wins,races' && o.best === 151000 && o.with === 'cask'); }
+{ const t = (m) => board([], null, 9, m).map((r) => r.ms), g = read('src/racer/game.js'), ko = (await import('../src/i18n/ko.js')).default; ok('the crew’s times are each map’s own, and none quicker than the board takes', MAPS.every((m) => t(m.id).length === 3 && t(m.id).every((ms) => ms > LEAST)) && new Set(MAPS.map((m) => t(m.id)[0])).size === MAPS.length && board([], null, 9).every((r, i) => r.ms === CREW_TIMES[i].ms));
+  ok('a map still being laid out sends no times up, and shows no board', /if \(m\.draft\) \{[^}]*return; \}[\s\S]{0,120}if \(better\) await submit/.test(g) && /'\.r-look'\)\.hidden = [^;]*draft/.test(g)); ok('each map but the first has a place of its own, fetched when it is wanted', MAPS.every((m) => m.id === HOME || new RegExp(`\\b${m.id}: \\(\\) => import\\('`).test(g)));
+  ok('the map screen says nothing but shape, name, stars and best', [...read('src/racer/mapPick.js').matchAll(/tt\('([^']+)'/g)].map((m) => m[1]).join() === 'Difficulty {n} of 5,Best' && Object.hasOwn(ko, 'Difficulty {n} of 5')); }
 
 /* ---------- each course ---------- */
 for (const m of MAPS) {
@@ -33,6 +43,11 @@ for (const m of MAPS) {
   let blind = 0, shut = 0; for (const p of C.posts) { const s = p.i * C.step, d = 2 * 165, eye = C.groundAt(s - d, 0) + 4.6, top = C.groundAt(s, p.w) + p.r * 1.6; for (let u = 0.05; u < 0.97; u += 0.03) if (C.groundAt(s - d * (1 - u), p.w * u) > eye + (top - eye) * u) { blind++; break; } if (Math.max(C.L[p.i] - p.w - p.r, p.w - p.r + C.R[p.i]) < 11) shut++; }
   ok(t('what stands on it is seen two seconds before, and there is always a way by'), !blind && !shut, `${C.posts.length} things`);
 }
+
+/* ---------- the land under it ---------- */
+{ const { createLay, VERGE } = await import('../src/racer/placeLand.js'), LAND = await import('../src/racer/meadowLand.js'), C = course('meadow'), L = createLay(C, LAND, { sun: { x: 0.8, y: 0.3, z: 0.4 } }); let off = 0, cliff = 0, dry = 0;
+  for (let i = 0; i < C.n; i++) for (const s of [1, -1]) { const e = s > 0 ? C.L[i] : C.R[i], P = (w) => { C.place(i * C.step, s * w, Q); return L.lay(Q.x, Q.z); }; off = Math.max(off, Math.abs(P(e - 1).h - C.groundAt(i * C.step, s * (e - 1)))); const a = P(e + 1).h, b = P(e + VERGE).h; cliff = Math.max(cliff, Math.abs(b - a)); if (C.wetAt(i * C.step + 0.1, 0) && Math.abs(P(e - 1).h - LAND.FLAT.y) > 0.2) dry++; }
+  ok('MIRROR MEADOW: the land it is drawn with lies where the racers feel it, and goes on beside it without a cliff', off < 1.2 && cliff < 9 && !dry, `off by ${off.toFixed(2)} m at most, ${cliff.toFixed(1)} m in the verge's ${VERGE}`); }
 
 /* ---------- flown ---------- */
 const fly = (o, auto) => { const r = createRace({ rnd, ...o }), ev = { wreck: 0, wall: 0 }; if (auto !== undefined) r.you.auto = newPilot(auto, rnd); let g = 0; while (!r.over && g++ < 30000) { r.step(1 / 60); for (const e of r.events.splice(0)) if (e.what in ev) ev[e.what]++; } r.ev = ev; return r; }, rows = [];

@@ -1,5 +1,5 @@
 /* ECHO RACER: all of its own, over the whole screen (src/racer/). Korean is set in the game's own face (--ui), which these have no letters for. Everything is measured in em, and one em by the screen's height: it is played lying down. */
-body.racing>:not(#view):not(#racer):not(script):not(.mustUpdate){visibility:hidden!important}
+body.racing>:not(#view):not(#racer):not(script):not(.mustUpdate):not(pre.perf){visibility:hidden!important}
 body.racing{overflow:hidden;overscroll-behavior:none}
 #racer{--mint:#8ff7e6;--violet:#b08cff;--rose:#ff8fd0;--amber:#ffb35c;--ink:#0a0720;--hue:#8ff7e6;--hue2:#b9a5ff;position:fixed;inset:0;z-index:900;color:#eef0ff;font-family:Oxanium,var(--ui);font-weight:500;font-size:clamp(12.5px,min(4vh,2.05vw),25px);line-height:1.25;letter-spacing:.02em;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;overflow:hidden;--l:max(1.2em,env(safe-area-inset-left));--r:max(1.2em,env(safe-area-inset-right));--t:max(.9em,env(safe-area-inset-top));--b:max(.9em,env(safe-area-inset-bottom))}
 #racer *{box-sizing:border-box}
