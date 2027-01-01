@@ -8,7 +8,7 @@ import { buildUfo, ridePose } from '../other/ufo.js';
 import { speak } from '../folk/voice.js';
 import { NOVA, RACER_LVL } from './spot.js';
 
-export const LOOK = { body: 'f', skin: 0xf4cfb2, eyes: 'almond', iris: 0x4a6a8a, freckles: false, hair: 'curly', hairColor: 0xeec765, hat: 'none', hatColor: 0x1f2a63, top: 'windbreaker', topColor: 0x1f2a63, topAccent: 0x8ff7e6, bottom: 'cargo', bottomColor: 0x1a2354, shoes: 'hightop', shoesColor: 0x1f2a63, soleColor: 0xe9ecff, acc: { phones: { c: 0x1f2a63 }, fingerless: { c: 0x1a2354 } } };
+export const LOOK = { body: 'f', skin: 0xf4cfb2, eyes: 'almond', iris: 0x3f7fa8, freckles: false, hair: 'longperm', hairColor: 0xf7d25e, hat: 'none', hatColor: 0x1f2a63, top: 'windbreaker', topColor: 0x1f2a63, topAccent: 0x8ff7e6, bottom: 'cargo', bottomColor: 0x1a2354, shoes: 'hightop', shoesColor: 0x1f2a63, soleColor: 0xe9ecff, acc: { phones: { c: 0x1f2a63 }, fingerless: { c: 0x1a2354 } } };
 const SAYS = {
   in: ['Hey! Hear that hum? The grid is warming up.', 'I am Nova. I run ECHO RACER: twenty craft, one ring round this desert, and hardly any brakes. Are you in?'],
   again: ['Back for more? Good. Your seat is still warm.'],
@@ -36,6 +36,7 @@ export function createRacerDoor(d) {
     /** the race has the screen: the other side stands still */
     get on() { return !!game; }, get game() { return game; }, get busy() { return !!game || loading || !!talk; },
     step(dt, now) { game.step(dt, now); if (game && game.gone) game = null; },
+    get who() { return who; },
     /** near enough to talk to */
     get near() { return !!who && !talk && !loading && dist() < NEAR; },
     talk() { if (d.level() < RACER_LVL) { say(SAYS.low, [['Okay', 'gg', shut]]); return; } say(raced ? SAYS.again : SAYS.in, [['Not now', '', shut], ["Let's race", 'gg', open]]); },

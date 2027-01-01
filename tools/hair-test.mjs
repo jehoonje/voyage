@@ -4,7 +4,7 @@
 //   node tools/hair-test.mjs
 import { readFileSync } from 'fs';
 import { bake } from '../src/character/bake.js';
-import { partShape, HAIR, HATS, BODY_KEYS, forBody, byBody } from '../src/character/parts.js';
+import { partShape, HAIR, HAIR_OWN, HATS, BODY_KEYS, forBody, byBody } from '../src/character/parts.js';
 
 let n = 0, bad = 0;
 const ok = (name, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
@@ -23,13 +23,14 @@ ok('the existing ten sorted too: shared crop, side part, long, ponytail, bun; �
   L.f.shared.join() === 'crop,sidepart,long,ponytail,bun' && ['bob', 'curly', 'sidebraid', 'twinbraid'].every((k) => HAIR[k].body === 'f') && HAIR.spiky.body === 'm');
 ok('each body is offered its own and the shared ones, never the other\'s', forBody(HAIR, 'f').every((k) => HAIR[k].body !== 'm') && forBody(HAIR, 'm').every((k) => HAIR[k].body !== 'f'),
   `여 ${forBody(HAIR, 'f').length} · 남 ${forBody(HAIR, 'm').length}`);
+ok('hair somebody of the story has of her own (Nova) is in none of the lists', Object.keys(HAIR_OWN).join() === 'longperm' && !HAIR.longperm);
 const ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
 const missing = keys.filter((k) => !ko.includes(`'${HAIR[k].name}':`));
 ok('every hairstyle has its Korean name', missing.length === 0, missing.join(', '));
 
 /* ---------- whole, on both bodies ---------- */
 const cut = [];
-for (const k of keys) for (const body of BODY_KEYS) {
+for (const k of [...keys, ...Object.keys(HAIR_OWN)]) for (const body of BODY_KEYS) {
   const s = partShape('hair', { hair: k, body }), q = bake('hair', { hair: k, body }, 3).position, eps = s.cell * 3 * 0.6;
   if (q.length < 300) { cut.push(`${k}/${body}: empty`); continue; }
   let hit = '';

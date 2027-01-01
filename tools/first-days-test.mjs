@@ -51,8 +51,8 @@ ok('a new trip is marked as one', /rewards\.mark\(FAVOUR_ERA\)/.test(M) && /if \
   ok('back with some missing: they say how many', FIRST_BEATS[0].left.ko.some((l) => l.includes('{n}')) && FIRST_BEATS[0].left.en.some((l) => l.includes('{n}')));
   ok('each nut picked up is told, in Korean too', ['Picked up a wheel nut', '{n} still to find', 'That was the last one · take them back to Duri', 'All {m} found · go back to Duri'].every((k) => F.includes(k) && M2.includes(`'${k}':`))); }
 { const st = src('store.js'), body = st.slice(st.indexOf('function joinProgress'), st.indexOf('/** tell the game to re-read'));
-  const { joinFolk } = await import('../src/folk/rewards.js'), { joinTonight } = await import('../src/tonight.js');
-  const join = new Function('cells', 'un', 'createCellKeeper', 'unpackCells', 'joinFolk', 'buggyMine', 'FAVOUR', 'joinTonight', body + '; return joinProgress;')((v) => (Array.isArray(v) ? v : []), (a, b) => [...new Set([...(a || []), ...(b || [])])], () => (s) => [...s], (v) => v || [], joinFolk, buggyMine, FAVOUR, joinTonight);
+  const { joinFolk } = await import('../src/folk/rewards.js'), { joinTonight } = await import('../src/tonight.js'), { joinRacer } = await import('../src/racer/save.js');
+  const join = new Function('cells', 'un', 'createCellKeeper', 'unpackCells', 'joinFolk', 'buggyMine', 'FAVOUR', 'joinTonight', 'joinRacer', body + '; return joinProgress;')((v) => (Array.isArray(v) ? v : []), (a, b) => [...new Set([...(a || []), ...(b || [])])], () => (s) => [...s], (v) => v || [], joinFolk, buggyMine, FAVOUR, joinTonight, joinRacer);
   const old = { lvl: 12, xp: 5, cells: [1], craft: { axe: 2 } }, fresh = { lvl: 1, xp: 0, cells: [2], craft: { folk: { done: done(FAVOUR_ERA), own: {}, on: {}, seen: {} }, tonight: { due: 5 } } };
   for (const [a, b, n] of [[old, fresh, 'old account, new guest trip'], [fresh, old, 'the other way round']]) { const j = join(a, b), d = j.craft.folk.done; ok(`joined saves never lose the buggy (${n})`, buggyMine(j.lvl, d) && j.lvl === 12 && j.craft.tonight.due === 5); }
   const two = join({ ...fresh, lvl: 2 }, fresh); ok('  nor hand it out', !buggyMine(two.lvl, two.craft.folk.done));
