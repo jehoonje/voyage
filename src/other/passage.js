@@ -7,6 +7,7 @@
 // It owns nothing of either world. main.js tells it which lens is before you, lets it move P and the camera while it
 // is on (`on`), and swaps the worlds when asked (swap). The flash is one white sheet in the page (#warp), faded by
 // the browser alone, so it goes smoothly even while the next world is being put together.
+import { SCALE } from '../character/character.js';
 import * as THREE from 'three';
 import { createGate, createPull, createPlunge, createLanding, flashAt, FLASHES, NEAR, OUT_T, PLUNGE_T, plungeEye } from './gate.js';
 import { sfx } from '../sfx.js';
@@ -85,13 +86,14 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     P.face += d * Math.min(1, 0.02 + spin * 0.12) ;
     P.tiltPivot = 0.9; P.tiltX = (-up - FALL_LEAN) * spin + (Math.sin(t * 2.7) * 0.17 + Math.sin(t * 4.3 + 1) * 0.09) * k; P.tiltZ = (Math.sin(t * 1.9) * 0.3 + Math.sin(t * 3.7 + 2) * 0.16) * k;
   }
-  function level() { P.tiltX = 0; P.tiltZ = 0; P.tiltPivot = 0; hero.root.scale.setScalar(1); }
+  function level() { P.tiltX = 0; P.tiltZ = 0; P.tiltPivot = 0; hero.root.scale.setScalar(SCALE); }
 
   function stepPull(dt) {
     const s = pull.step(dt), u = s.u;
     P.x = s.x; P.y = s.y; P.z = s.z; P.vx = P.vy = P.vz = 0;
     face(s.phase === 'rise' ? 0.4 + 0.6 * s.lift : 1 - u * 0.55, s.t);
-    hero.root.scale.set(1 - 0.42 * s.stretch, 1 + 0.9 * s.stretch, 1 - 0.42 * s.stretch); hero.root.visible = s.shown > 0.02;
+    { const thin = SCALE * (1 - 0.42 * s.stretch); hero.root.scale.set(thin, SCALE * (1 + 0.9 * s.stretch), thin); } // (drawn out from the size one is: it used to start from 1, and one came through a quarter smaller)
+    hero.root.visible = s.shown > 0.02;
     if (s.phase !== 'rise' && !asked) { asked = true; wake(true); }
     if (s.done) { hero.root.visible = false; level(); hero.play(null); buzz('medium'); plunge = createPlunge(camP, L); plunge.fov = camera.fov; mode = 'plunge'; }
   }

@@ -1,5 +1,5 @@
-// Who sits in the craft (타고 있는 사람들): oneself, as one is dressed, in one's own; in everybody else's somebody of Echo, each in a look made up for the
-// day (bots.js randomLook). They are made once, while the title is up, and go from the hangar to the grid. Far off, and till they are dressed, the
+// Who sits in the craft (타고 있는 사람들): oneself, as one is dressed, in whichever craft one is choosing and then in one's own; in everybody else's somebody of Echo, each in a look made up for the
+// day (bots.js randomLook). They are made once, while the title is up. Far off, and till they are dressed, the
 // little figure of the crew stands in (craft.js buildDoll): it costs next to nothing to draw.
 import * as THREE from 'three';
 import { createCharacter } from '../character/character.js';
