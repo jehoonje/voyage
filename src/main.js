@@ -413,15 +413,23 @@ function heaveStep(dt, calm) {
 }
 /** Where the eye goes while the land heaves. It stands still above the waves and lets them, and you, go up and down before it: only a little of that, and
  *  slowly, does it go along with (jehoon: "카메라도 흔들리지않게"). In the air P.y goes by the land's own waves (leaRide.js), and is taken out again here */
-const heaveSee = { k: 0, a: 0, b: 0, lift: 0, wing: 0 }, heaveWho = [];
+const heaveSee = { k: 0, a: 0, b: 0, lift: 0, wing: 0, g: null, gs: 0, x: 0, z: 0, xs: 0, zs: 0, fx: 0, fz: 0 }, heaveWho = [];
+/** from v (going at s) to `to`, in some `t` seconds, without a jolt */
+function soft(v, s, to, t, dt) { const w = 2 / t, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v - to, m = (s + w * c) * dt; return [to + (c + m) * e, (s - w * m) * e]; }
+/** and along the ground it comes after one softly: thrown, or off on a leap, one is faster all at once, the eye is not. Sets fx, fz: how far behind */
+function heaveTrail(dt) {
+  const S = heaveSee; if (!(HEAVE.amp > 0) || Math.hypot(P.x - S.x, P.z - S.z) > 12) { S.x = P.x; S.z = P.z; S.xs = P.vx; S.zs = P.vz; S.fx = S.fz = 0; return; }
+  const a = soft(S.x, S.xs, P.x, 0.3, dt), b = soft(S.z, S.zs, P.z, 0.3, dt), k = HEAVE.amp / TALL; S.x = a[0]; S.xs = a[1]; S.z = b[0]; S.zs = b[1]; S.fx = (S.x - P.x) * k; S.fz = (S.z - P.z) * k;
+}
 function heaveEye(dt) {
   const S = heaveSee, c = camera.position; tellHeave(c.x, c.z);
-  if (!(HEAVE.amp > 0)) { HEAVE.eye = S.k = S.a = S.b = S.lift = 0; return; }
-  S.k = HEAVE.amp / TALL; const h0 = heave(P.x, P.z).h, g = Math.max(sample(P.x, P.z).h, SWIM_Y), over = P.y + h0 - g, go = Math.min(1, dt * 3.2);
-  S.a += (0.16 * Math.max(-5, Math.min(5, over)) + 0.5 * Math.max(0, over - 5) - S.a) * go; S.b += (S.a - S.b) * go; // (smoothed twice: no step in how fast it goes either)
-  const clear = heave(c.x, c.z).h + 1.5 - (c.y - P.y + g + S.b - Math.max(0, sample(c.x, c.z).h)); S.lift += (Math.max(0, clear) - S.lift) * Math.min(1, dt * 3.5); // (a crest under it)
+  if (!(HEAVE.amp > 0)) { HEAVE.eye = S.k = S.a = S.b = S.lift = 0; S.g = null; return; }
+  S.k = HEAVE.amp / TALL; const h0 = heave(P.x, P.z).h, g = Math.max(sample(P.x, P.z).h, SWIM_Y), over = P.y + h0 - g, go = Math.min(1, dt * (3.2 + 2.4 * Math.min(1, Math.max(0, (over - 2.5) / 5))));
+  if (S.g === null || Math.abs(S.g - g) > 8) { S.g = g; S.gs = 0; } { const q = soft(S.g, S.gs, g, 0.16, dt); S.g = q[0]; S.gs = q[1]; } // (and the lie of the land: thrown forward over a slope one's height changes all at once)
+  S.a += (0.16 * Math.max(-5, Math.min(2.5, over)) + 0.9 * Math.max(0, over - 2.5) - S.a) * go; S.b += (S.a - S.b) * go; // (smoothed twice: no step in how fast it goes either)
+  const clear = heave(c.x, c.z).h + 2.8 - (c.y - P.y + S.g + S.b - Math.max(0, sample(c.x, c.z).h)); S.lift += (Math.max(0, clear) - S.lift) * Math.min(1, dt * 3.5); // (a crest under it)
   S.wing += ((glider.active ? 1 : 0) - S.wing) * Math.min(1, dt * 3);
-  const foot = S.k * (g + S.b + S.lift - P.y); HEAVE.eye = foot + (h0 - foot) * S.wing;
+  const foot = S.k * (S.g + S.b + S.lift + 1.2 - P.y); HEAVE.eye = foot + (h0 - foot) * S.wing;
   heaveWho.length = 0; heaveWho.push([P.x, P.z, vehicles.riding ? 2.4 : 1.5]); if (pets.body && pets.body.root.visible) heaveWho.push([pets.body.root.position.x, pets.body.root.position.z, 0.8]);
   for (const p of net.peers.values()) if (p.char && p.char.root.visible) heaveWho.push([p.char.root.position.x, p.char.root.position.z, 1.4]);
   for (const a of animals.list) if (a.x !== undefined && Math.hypot(a.x - c.x, a.z - c.z) < 60) heaveWho.push([a.x, a.z, 1.6]);
@@ -3462,7 +3470,7 @@ function stepInner(now) {
     if (wingK > 0) distNow += (Math.max(cam.dist, 5.6) + 2.6 * wingRush - distNow) * wingK; const z = 1 / (1 + 0.3 * wingRush); if (Math.abs(camera.zoom - z) > 5e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
   leaStill.update(dt, P.x, P.z, leaView.near, P.grounded && !(inp.mag > 0.06) && Math.abs(P.vx) + Math.abs(P.vz) < 0.15 && !P.swim && !map.open && !homes.placing && !homes.inIgloo && !tour.active && !folk.talking && !side.busy && !side.held && !hunting.scoped && !hunting.down && !driverView.on && !vehicles.riding && !raft.aboard && !grapple.busy && !actions.busy && !camp.busy && !camp.observing && !curl.held);
   if (leaStill.k > 0) { const e = leaStill.k, w = leaStill.eye || TOP_EYE; pitchNow += (w.pitch - pitchNow) * e; distNow += (Math.max(cam.dist, w.dist) - distNow) * e; } // (still in the great meadows: leaStill.js)
-  if (HEAVE.amp > 0) { const k = HEAVE.amp / TALL; pitchNow += (Math.max(pitchNow, 0.4) - pitchNow) * k * Math.min(1, Math.max(0, (pitchNow + 0.15) / 0.25)); distNow += (Math.max(distNow, 10.5) - distNow) * k; } // (the meadows heaving: from a little further back and higher, over the waves: heaveEye)
+  if (HEAVE.amp > 0) { const k = HEAVE.amp / TALL; pitchNow += (Math.max(pitchNow, 0.42) - pitchNow) * k * Math.min(1, Math.max(0, (pitchNow + 0.15) / 0.25)); distNow += (Math.max(distNow, 11.5) - distNow) * k; } // (the meadows heaving: from a little further back and higher, over the waves: heaveEye)
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
   distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
@@ -3479,7 +3487,7 @@ function stepInner(now) {
     const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz), museum.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
     cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
     if (homes.inIgloo && !homes.inCabin && camWant < cam.cur) cam.cur = camWant; // (in an igloo's snow walls: never a frame inside them)
-    const sx = leaStill.dx * leaStill.k, sz = leaStill.dz * leaStill.k, cx = P.x + sx + ox * cam.cur, cz = P.z + sz + oz * cam.cur;
+    heaveTrail(dt); const sx = leaStill.dx * leaStill.k + heaveSee.fx, sz = leaStill.dz * leaStill.k + heaveSee.fz, cx = P.x + sx + ox * cam.cur, cz = P.z + sz + oz * cam.cur;
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
     if (leaView.near > 0.01 && !homes.inIgloo && !P.dive) { // the great meadows are steep, and their grass stands high: the eye keeps clear of it, and of the hill between it and you
