@@ -48,7 +48,7 @@ if (vL.x > .004) {
     float tuft = (leaN(vec2(f.x * .3 + s2, f.y * 2.2)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 2.2, fx * .3))), comb = s0 * .3 + s1 * .36 + s2 * .5 + s3 * .6 + tuft * .5;
     vec3 T = normalize(vec3(D.x, .28 - dot(N.xz, D) / max(N.y, .3) + s0 * .8 + s1 * 1.1 + s2 * .7 - .3 * w, D.y));
     float sheen = leaSheen(T, uSunDir, normalize(cameraPosition - vWP)), out2 = smoothstep(6., 26., d);
-    lea *= mix(vec3(1.), LEA_FAR * (.62 + .5 * w) * (.8 + .5 * sheen) * (1. + comb), vL.z * out2) * mix(1., 1. + comb, vL.z * (1. - out2));
+    lea *= mix(vec3(1.), LEA_FAR * (.6 + .62 * w) * (.76 + .36 * leaMound(f)) * (.8 + .5 * sheen) * (1. + comb), vL.z * out2) * mix(1., 1. + comb, vL.z * (1. - out2));
     rough = (s1 * .16 + s2 * .07 + s3 * .02) * vL.z;
   }
   { // where the far blades stand (sheetBlades.js) it is what shows between them: their shade
@@ -60,7 +60,7 @@ if (vL.x > .004) {
   if (vL.y > .01) white = max(white, vL.y * mix(smoothstep(.56, .74, vn(p * 2.7) * .66 + vn(p * 1.1 + 9.) * .34), .2 + .1 * vn(p * .06), smoothstep(.12, .5, max(px * 1.7, d * .0015))) * .75 * smoothstep(32., 80., d)); // (and further, as the far land has them: farland.js)
   float gold = vL.w > .01 ? specks(p + 71., vL.w * 7., .017, px, low, .33, way) * smoothstep(9., 19., d) : 0.;
   lea = mix(lea, vec3(.93, .93, .88), white); lea = mix(lea, vec3(.95, .74, .1) * .9, gold);
-  lea *= 1. - .22 * uWet;
+  lea *= (1. - .22 * uWet) * heaveLight(p, uSunDir);
   lea = mix(lea, vec3(.84, .89, .95), uFrost * uDew * (.3 + .35 * b));
   diffuseColor.rgb = mix(diffuseColor.rgb, lea, vL.x);
   tBump = mix(tBump, ((a - .5) * .16 + (b - .5) * .1 * kb + (e - .5) * .05 * ke + rough) * (1. - smoothstep(60., 170., d)), vL.x);

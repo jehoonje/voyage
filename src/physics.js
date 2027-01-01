@@ -245,9 +245,10 @@ export function createPhysics(world, fires, { plain = false } = {}) {
       }
       // a gust that shoves you along the ground (a dust devil's swirl: main.js sets P.wind, m/s)
       if (P.wind && P.grounded && !P.swim && !P.hooked) { tx += P.wind.x; tz += P.wind.z; }
+      const swell = P.swell && P.grounded && !P.swim && !P.hooked; if (swell) { tx += P.swell.x; tz += P.swell.z; } // (the great meadows' waves: down their slopes, and no firm footing: leaRide.js)
       // on a grapple wire the wire steers you (grapple.js sets the velocity); flung off one, the air barely
       // slows you, so the swing carries on
-      const rate = P.swim ? RATE.water : !P.grounded ? (P.flung ? RATE.flung : RATE.air) : tl > 0 ? RATE.ground : RATE.brake;
+      const rate = P.swim ? RATE.water : !P.grounded ? (P.flung ? RATE.flung : RATE.air) : (tl > 0 ? RATE.ground : RATE.brake) * (swell ? 0.45 : 1);
       const k = P.hooked ? 0 : Math.min(1, dt * rate);
       P.vx += (tx - P.vx) * k;
       P.vz += (tz - P.vz) * k;

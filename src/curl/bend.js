@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { CHUNK } from '../reach.js';
 import { BLOSSOM } from '../blossom.js';
 import { CLOUD_LOOKUP } from '../cloudSea.js';
+import { HEAVE, HEAVE_GLSL, drawnUp, BODIES, WIDE, carried } from '../leaHeave.js';
 
 /** what stands up more than CAP of the radius toward the axis is pressed together there (a mountain opposite would reach down through one); up to SOFT of that untouched */
 const CAP = 0.62, SOFT = 0.35, SEAM = 0.84, OVER = 0.13; // (OVER: joined, a thing on the seam goes on this much past it: more than a triangle of the coarse sheet)
@@ -32,8 +33,8 @@ export const BEND = { k: 0, x: 0, y: 0, z: 0, sx: 1, sz: 0, C: 0, join: 0 }; // 
 
 export const CURL_GLSL = /* glsl */ `
 float cuFar = 0.; // (1: the far land's sheets, which always run on a little past the seam and are cut there dot by dot)
-layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top
-vec3 curlV(vec3 v){
+layout(std140) uniform CurlB { vec4 cuO, cuU, cuS, cuC, hvA, hvB, hvX, hvZ, hvC, hvR[${BODIES}]; }; // where one stands and k; up and the seam (m); to the side and the cap (m): as the camera sees them; m round, or 0, and how far joined at the top. hv…: the great meadows' waves (../leaHeave.js): its A and B; the map's two ways as the camera sees them, and how far the eye is carried up
+${HEAVE_GLSL}vec3 curlV(vec3 v){
   vec3 r = v - cuO.xyz; float k = cuO.w, d = dot(r, cuS.xyz), y = dot(r, cuU.xyz), m = cuU.w * (1. + ${OVER} * max(cuC.y, cuFar)), D = clamp(d, -m, m), a = D * k, t = abs(D) / cuU.w, c = cuS.w, s = c * ${SOFT};
   float Y = y > s ? s + (y - s) / (1. + (y - s) / (c - s)) : y; Y = mix(y, Y, smoothstep(.0, .7, abs(a))) * (1. - smoothstep(${SEAM}, 1., t) * (1. - cuC.y));
   float h = a * .5, sh = sin(h), ch = cos(h), sc = abs(h) < 1e-3 ? 1. : sh / h;
@@ -152,6 +153,12 @@ export function bentSource(src) {
   return src.replace(MAIN, `${CURL_GLSL}${ink ? 'vec3 cuInk = vec3(0.);\n' : ''}${far ? 'invariant gl_Position; out vec3 vCurl, vDrawn, vCuUp; out float vSeam;\n' : ''}void curlMain()`) + `
 void main(){
   curlMain(); mat4 P = projectionMatrix;${far ? ' cuFar = 1.; vSeam = 0.; vDrawn = vec3(0.); vCuUp = cuU.xyz; vCurl = vec3((gl_Position.x + P[2][0] * gl_Position.w) / P[0][0], (gl_Position.y + P[2][1] * gl_Position.w) / P[1][1], -gl_Position.w);' : ''}
+  if (hvA.w > 0. && P[3][3] < .5) { // (the meadows' waves: straight up or down, by where it stands)
+    float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w); vec2 g, q = vec2(dot(v, hvX.xyz), dot(v, hvZ.xyz)); float h = heaveSum(q, hvA, hvB, hvC, g);
+    for (int i = 0; i < ${BODIES}; i++) if (hvR[i].w > 0.) h = mix(hvR[i].z, h, smoothstep(hvR[i].w, hvR[i].w * ${WIDE.toFixed(1)}, distance(q, hvR[i].xy))); // (whoever stands there, whole)
+    v += cuU.xyz * (h - hvX.w);
+    gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);
+  }
   if (cuO.w > 0. && P[3][3] < .5) {
     float w = gl_Position.w; vec3 v = vec3((gl_Position.x + P[2][0] * w) / P[0][0], (gl_Position.y + P[2][1] * w) / P[1][1], -w);${whole ? ' if (cuC.x > 0.) v -= cuS.xyz * cuC.x * round(dot(v - cuO.xyz, cuS.xyz) / cuC.x);' : ''}${ink ? ' { float a = clamp(dot(v - cuO.xyz, cuS.xyz), -cuU.w, cuU.w) * cuO.w, s = dot(cuInk, cuS.xyz), u = dot(cuInk, cuU.xyz); cuInk += cuS.xyz * (s * (cos(a) - 1.) - u * sin(a)) + cuU.xyz * (u * (cos(a) - 1.) + s * sin(a)); }' : ''} v = curlV(v);${far ? ' vSeam = abs(dot(vCurl - cuO.xyz, cuS.xyz)) / cuU.w;' : ''}
     gl_Position = vec4(P[0][0] * v.x + P[2][0] * v.z, P[1][1] * v.y + P[2][1] * v.z, gl_Position.z + P[2][2] * (v.z + w), -v.z);${far ? ' { float a = clamp(dot(vCurl - cuO.xyz, cuS.xyz), -cuU.w * 1.13, cuU.w * 1.13) * cuO.w; vCuUp = cuU.xyz * cos(a) - cuS.xyz * sin(a); } vCurl = v; vDrawn = (inverse(viewMatrix) * vec4(v, 1.)).xyz; if (vSeam > .9 && v.z < -1.) { float D = (vSeam - .9) * cuU.w * 1.5 - v.z; gl_Position.z = (P[3][2] - P[2][2] * D) / D * -v.z; }' : ''}${fog ? '\n#ifdef USE_FOG\n    vFogPos = v;\n#endif\n' : ''}${pts ? ' if (w > 0. && v.z < 0.) gl_PointSize *= clamp(w / -v.z, .1, 4.);' : ''}
@@ -159,11 +166,12 @@ void main(){
 }`;
 }
 
+const SIZE = 36 + BODIES * 4; // (numbers in the buffer)
 /** in at the door, before the first shader is built. want(scene, camera): is this the picture that bends? */
 export function hookShaders(renderer, camera, want, air = null) {
   const gl = renderer.getContext(), put = gl.shaderSource; let n = 0;
   gl.shaderSource = function (sh, src) { const s = bentSource(src); if (s !== src) n++; return put.call(gl, sh, s); };
-  const data = new Float32Array(16), was = new Float32Array(16).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, 64, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
+  const data = new Float32Array(SIZE), was = new Float32Array(SIZE).fill(NaN), buf = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferData(gl.UNIFORM_BUFFER, SIZE * 4, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buf);
   const o = new THREE.Vector3(), render = renderer.render;
   renderer.render = function (scene, camera) {
     const k = want(scene, camera) ? BEND.k : 0; data[3] = k;
@@ -171,7 +179,12 @@ export function hookShaders(renderer, camera, want, air = null) {
       camera.updateMatrixWorld(); const M = camera.matrixWorldInverse;
       o.set(BEND.x, BEND.y, BEND.z).applyMatrix4(M).toArray(data, 0); o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seam(k); o.set(BEND.sx, 0, BEND.sz).transformDirection(M).toArray(data, 8); data[11] = CAP / k; data[12] = BEND.C; data[13] = BEND.join;
     }
-    let same = true; for (let i = 0; i < 16; i++) if (data[i] !== was[i]) { same = false; break; }
+    const hv = HEAVE.amp > 0 && want(scene, camera); data[19] = hv ? HEAVE.amp : 0;
+    if (hv) {
+      camera.updateMatrixWorld(); const M = camera.matrixWorldInverse, A = HEAVE.A, B = HEAVE.B; data[16] = A.x; data[17] = A.y; data[18] = A.z; data[20] = B.x; data[21] = B.y; data[22] = B.z; data[23] = B.w; data[32] = HEAVE.C.x; data[33] = HEAVE.C.y; data.set(carried, 36);
+      const seamWas = data[7]; o.set(0, 1, 0).transformDirection(M).toArray(data, 4); data[7] = seamWas; o.set(1, 0, 0).transformDirection(M).toArray(data, 24); data[27] = HEAVE.eye; o.set(0, 0, 1).transformDirection(M).toArray(data, 28);
+    }
+    let same = true; for (let i = 0; i < SIZE; i++) if (data[i] !== was[i]) { same = false; break; }
     if (!same) { was.set(data); gl.bindBuffer(gl.UNIFORM_BUFFER, buf); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data); }
     const back = k > 0 && air ? air(scene) : null, r = render.call(renderer, scene, camera); if (back) back(); return r;
   };
@@ -185,10 +198,11 @@ let sight = false, eye = null;
 function hookSight() {
   if (sight) return; sight = true;
   // (where on the screen is this place? asked for name tags, the ! over people, beacons: where it is drawn)
-  const flat = THREE.Vector3.prototype.project; THREE.Vector3.prototype.project = function (cam) { if (BEND.k > 0 && cam === eye) curled(this.x, this.y, this.z, this); return flat.call(this, cam); };
+  const flat = THREE.Vector3.prototype.project; THREE.Vector3.prototype.project = function (cam) { if (HEAVE.amp > 0 && cam === eye) this.y += drawnUp(this.x, this.z); if (BEND.k > 0 && cam === eye) curled(this.x, this.y, this.z, this); return flat.call(this, cam); };
   const S = new THREE.Sphere(), plain = THREE.Frustum.prototype.intersectsSphere;
   THREE.Frustum.prototype.intersectsSphere = function (ball) {
-    const k = BEND.k; if (!(k > 0)) return plain.call(this, ball);
+    const k = BEND.k; if (!(k > 0) && HEAVE.amp > 0 && this.planes[0].normal.dot(this.planes[1].normal) >= -0.999) { S.center.copy(ball.center); S.center.y += drawnUp(ball.center.x, ball.center.z); S.radius = ball.radius + Math.min(HEAVE.amp * 2, ball.radius * 0.6); return plain.call(this, S); }
+    if (!(k > 0)) return plain.call(this, ball);
     const P = this.planes; if (P[0].normal.dot(P[1].normal) < -0.999) return plain.call(this, ball); // (the sun's own box: flat)
     const r = ball.radius, c = ball.center; if (r * k > 0.9) return true;
     const d = curled(c.x, c.y, c.z, S.center); if (Math.abs(d) - r > seam(k)) return false;
