@@ -3,6 +3,7 @@
 // thirty-five kilometres away, a little larger here. What is asked is always the land itself (world.js), so the place looks as it
 // does when one goes there. No three.js here.
 import { sample, groundColor } from '../world.js';
+import { greatMeadowAt, leaDaisy, makeLea } from '../greatMeadows.js';
 import { ease } from './way.js';
 
 export const MEADOW = { x: 16700, z: 38600 }, SALT = { x: 9160, z: -3800, r: 360, h: 16 };
@@ -11,12 +12,14 @@ export const FLAT = { x: 857, z: -251, r: 679, y: 12 };
 const K = SALT.r / FLAT.r, IN = 30, OUT = 240; // (how much of it a metre here is; m past its rim: where the salt's land begins to go over into the meadow's, and where it is all meadow)
 /** how much of a place is the meadow's: 0 on the flat … 1 */
 export const meadowAt = (x, z) => ease(FLAT.r + IN, FLAT.r + OUT, Math.hypot(x - FLAT.x, z - FLAT.z));
-const out = { h: 0, salt: 0, k: 0, s: null, t: null };
-/** the land as it lies at (x, z), before there was a way through it: { h, salt: 0..1 how white, k: how much of it is meadow, s: what sample says of the meadow there, t: of the flat } (the same object each time) */
+const out = { h: 0, salt: 0, k: 0, tall: 0, daisy: 0, s: null, t: null }, LM = makeLea();
+/** the land as it lies at (x, z), before there was a way through it: { h, salt: 0..1 how white, k: how much of it is meadow, tall: 0..1 how long the grass, daisy: 0..1 how thick the daisies, s: what sample says of the meadow there, t: of the flat } (the same object each time) */
 export function lie(x, z) {
   const k = (out.k = meadowAt(x, z)); out.s = k > 0 ? sample(x + MEADOW.x, z + MEADOW.z) : null; out.t = k < 1 ? sample((x - FLAT.x) * K + SALT.x, (z - FLAT.z) * K + SALT.z) : null;
-  const a = out.t ? out.t.h - SALT.h + FLAT.y : 0, b = out.s ? out.s.h : 0; out.h = a + (b - a) * k; out.salt = out.t ? out.t.salt * (1 - k) : 0; return out;
+  const a = out.t ? out.t.h - SALT.h + FLAT.y : 0, b = out.s ? out.s.h : 0; out.h = a + (b - a) * k; out.salt = out.t ? out.t.salt * (1 - k) : 0; const g = out.s ? out.s.lea * k : 0; out.tall = g ? out.s.wind * (1 - out.s.lawn) * g : 0; out.daisy = g ? Math.min(1, leaDaisy(x + MEADOW.x, z + MEADOW.z, out.s)) * g : 0; return out;
 }
+/** only how high it lies, the quick way where it is all meadow */
+export const quick = (x, z) => { if (meadowAt(x, z) >= 1) { const M = greatMeadowAt(x + MEADOW.x, z + MEADOW.z, 0, LM); if (M.k >= 1) return M.h; } return lie(x, z).h; };
 const A = [0, 0, 0], B = [0, 0, 0];
 /** the colour of what lies there (linear), of what lie() last said: into c */
 export function tint(x, z, c, step = 4) {

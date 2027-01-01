@@ -3,7 +3,7 @@
 // (i18n.js). A word is there only if one would not know what it says, or what to do, without it: no captions on what can be seen, no flavour.
 // (The title's menu, the board's name and the rounds' are English in both: they belong to the look of it, as the mark does.)
 //
-//   the title → TOURNAMENT (eight, then four, then two), VERSUS (friends, by a code), TIME ATTACK (alone, three laps; its board is a button away)
+//   the title → TOURNAMENT (eight, then four, then two), VERSUS (friends, by a code), TIME ATTACK (a map of one's choosing, alone, three laps; its board is a button away)
 //   each of them → the hangar, to choose one of twenty craft (ships.js) → the race → the result, one row landing on the next
 //
 // d: { w: the other world, renderer, camera, post, hero, sfx, buzz, draw(now), idle(dt), name(), racer: { get, set(v) }, gain(xp), local, radioOn(), leave() }
@@ -24,7 +24,10 @@ import { createSound } from './sound.js';
 import { LOUNGE, createShuffle } from './tracks.js';
 const shuffle = createShuffle(); // (goes on where it was, when one comes back to race)
 import { SHIPS, SHIP, STATS, CHIP, shipOf } from './ships.js';
-import { rivals, skills, PACE, SOFT, LAPS, ghost as ghosts, crew, cleanRacer } from './save.js';
+import { rivals, skills, PACE, SOFT, LAPS, ghost as ghosts, best as bests, crew, cleanRacer } from './save.js';
+import { HOME, mapOf } from './maps.js';
+import { createMapPick } from './mapPick.js';
+import { Q } from '../quality.js';
 import { submit, top, board } from './ranks.js';
 import { openRoom, newCode, isCode, SEATS, LETTERS } from './room.js';
 import { newPilot } from './pilot.js';
@@ -55,7 +58,7 @@ export function createGame(d) {
   const touch = matchMedia('(pointer: coarse)').matches, sound = createSound(d.sfx), $ = (s, o = root) => o.querySelector(s), $$ = (s, o = root) => [...o.querySelectorAll(s)], el = (cls, html, host = root, tag = 'section') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; host.append(e); return e; };
   const keep = () => cleanRacer(d.racer.get()), put = (o) => { d.racer.set(cleanRacer({ ...keep(), ...o })); };
   const riders = createRiders(d.hero, d.w.scene);
-  let state = '', mode = '', kit = null, hangar = null, race = null, view = null, pick = Math.max(0, SHIPS.findIndex((s) => s.id === keep().ship)), chips = 0, cup = null, asked = 0, room = null, halted = false, gone = false, menuAt = 0, job = null, after = null, told = false, endT = 0, rec = null, shade = null, sideways = true, wipeT = 0, fadeIn = null, gridW = 0;
+  let state = '', mode = '', kit = null, hangar = null, race = null, view = null, pick = Math.max(0, SHIPS.findIndex((s) => s.id === keep().ship)), chips = 0, cup = null, asked = 0, room = null, halted = false, gone = false, menuAt = 0, job = null, after = null, told = false, endT = 0, rec = null, shade = null, map = HOME, place = null, sideways = true, wipeT = 0, fadeIn = null, gridW = 0;
 
   root.innerHTML = `<video class="r-film" muted playsinline loop preload="auto" disablepictureinpicture poster="${A}film.jpg" style="background-image:url(${A}film.jpg)" hidden><source src="${A}film.mp4" type="video/mp4"></video>`;
   const film = $('.r-film'); film.muted = true; film.defaultMuted = true;
@@ -65,15 +68,15 @@ export function createGame(d) {
     <div class="r-stats r-p">${STATS.map((s) => `<div class="row"><span>${tt(s)}</span><div class="r-bar">${Array.from({ length: 10 }, (_, n) => `<u style="--n:${n}"></u>`).join('')}</div></div>`).join('')}</div>
     <div class="r-grid">${SHIPS.map((s, i) => `<button type="button" class="r-cell" data-i="${i}" aria-label="${s.name}"><i style="${thumb(s.id)}"></i></button>`).join('')}</div>
     <div class="r-bt">${BACK}<div class="r-chip"><span></span>${[0, 1, 2].map((i) => `<button type="button" class="r-slot" data-c="${i}" aria-label="${CHIP.name}">${MINI}</button>`).join('')}</div>${btn('r-look', 'Rankings', 'lang="en"')}${btn('gg', '')}</div>`);
-  const brief = el('r-s r-brief', ''), roomS = el('r-s r-room', ''), boardS = el('r-s r-board', `<div class="r-top">${BACK}<h1 class="r-w" lang="en">Rankings</h1><p></p></div><div class="r-all"></div>`), hud = createHud(root, { onPause: () => halt(true), touch }), end = el('r-s r-end', ''), won = el('r-won', ''), haltS = el('r-s r-halt', `<p>${tt('The race goes on without you')}</p>${btn('gg', tt('Resume'), 'data-h="on"')}${btn('', tt('Restart'), 'data-h="again"')}${btn('', '', 'data-h="quit"')}`);
+  const mapsS = el('r-s r-maps', `<div class="r-bt">${BACK}${btn('gg', tt('Select'))}</div>`), brief = el('r-s r-brief', ''), roomS = el('r-s r-room', ''), boardS = el('r-s r-board', `<div class="r-top">${BACK}<h1 class="r-w" lang="en">Rankings</h1><p></p></div><div class="r-all"></div>`), hud = createHud(root, { onPause: () => halt(true), touch }), end = el('r-s r-end', ''), won = el('r-won', ''), haltS = el('r-s r-halt', `<p>${tt('The race goes on without you')}</p>${btn('gg', tt('Resume'), 'data-h="on"')}${btn('', tt('Restart'), 'data-h="again"')}${btn('', '', 'data-h="quit"')}`);
   const load = el('r-s r-load', '<p></p><div class="lb"><u></u></div>'), wipe = el('r-wipe', '', root, 'div');
   const turn = el('r-s r-turn', `<svg viewBox="0 0 100 100" fill="none" stroke="#8ff7e6" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="ph"><rect x="32" y="16" width="36" height="68" rx="7" fill="#1d1450"/><path d="M45 23h10"/><path d="M44 52l6-9 6 9" stroke="#ffb35c"/></g><path d="M13 52a40 40 0 0 1 11-27M14.5 24.5l10-.5 1 10" stroke="#b08cff"/></svg><h2 class="r-w">${tt('Turn your phone sideways')}</h2><p>${tt('Not turning? Switch off the rotation lock')}</p>${btn('back', tt('Back'))}`);
-  for (const s of [title, pickS, brief, roomS, boardS, end, won, haltS, load, turn]) s.hidden = true;
+  for (const s of [title, pickS, mapsS, brief, roomS, boardS, end, won, haltS, load, turn]) s.hidden = true;
 
   const tap = (k = 'move') => { sound.play(k); d.buzz('light'); };
   const wiped = (fn) => { wipe.classList.remove('run'); void wipe.offsetWidth; wipe.classList.add('run'); sound.play('swap'); after = fn; wipeT = 0.34; };
   /** which screen */
-  function show(s) { if (state === 'pick' && s !== 'pick' && hangar) hangar.rest(); state = s; title.hidden = s !== 'title'; film.hidden = s !== 'title'; pickS.hidden = s !== 'pick'; brief.hidden = s !== 'brief'; roomS.hidden = s !== 'room'; boardS.hidden = s !== 'board'; end.hidden = s !== 'end'; load.hidden = s !== 'load'; won.hidden = true; if (s === 'title') { film.play?.().catch?.(() => {}); } else film.pause(); if (s !== 'race') hud.root.hidden = true; tune(); }
+  function show(s) { if (state === 'pick' && s !== 'pick' && hangar) hangar.rest(); state = s; title.hidden = s !== 'title'; film.hidden = s !== 'title'; pickS.hidden = s !== 'pick'; mapsS.hidden = s !== 'maps'; brief.hidden = s !== 'brief'; roomS.hidden = s !== 'room'; boardS.hidden = s !== 'board'; end.hidden = s !== 'end'; load.hidden = s !== 'load'; won.hidden = true; if (s === 'title') { film.play?.().catch?.(() => {}); } else film.pause(); if (s !== 'race') hud.root.hidden = true; tune(); }
   let song = null, songWas = null, nextSong = shuffle(); // (the race's piece; what was last asked for; the one after, on its way beforehand)
   const tune = () => { const radio = d.radioOn(); sound.loud = d.sfx.bgEnabled ? Math.min(1.1, 0.25 + 0.85 * d.sfx.bgVolume) : 0; const quiet = radio || !d.sfx.bgEnabled || !sideways && state !== 'race'; // the title and the board: the band; from the hangar to the grid the lounge; a race and its end: a piece for each
     const at = state === 'race' || state === 'end' ? 'race' : state === 'title' || state === 'board' ? 'title' : 'lounge'; sound.music(!quiet && at === 'title'); if (at === 'race') { if (!song) { song = nextSong; nextSong = shuffle(); } } else { song = null; d.sfx.cue(nextSong); if (at === 'title') d.sfx.cue(LOUNGE); }
@@ -82,19 +85,29 @@ export function createGame(d) {
   /* ---------- the title ---------- */
   const items = $$('.r-menu button'); const aim = (i, quiet) => { const n = (i + items.length) % items.length; if (n !== menuAt && !quiet) sound.play('move'); menuAt = n; items.forEach((b, k) => b.classList.toggle('on', k === n)); };
   items.forEach((b, i) => { b.addEventListener('pointerenter', () => aim(i)); b.addEventListener('click', () => { aim(i, true); choose(b.dataset.k); }); });
-  function home() { leaveRoom(); cup = null; drop(); show('title'); $('.r-wins').innerHTML = `${CUP}<span>${tt('Won {n} times', { n: keep().wins })}</span>`; aim(menuAt, true); }
-  function choose(k) { if (wipeT > 0) return; if (k === 'exit') { tap('back'); leave(); return; } tap('pick'); mode = k; wiped(() => toPick()); }
+  function home() { leaveRoom(); cup = null; map = HOME; drop(); show('title'); $('.r-wins').innerHTML = `${CUP}<span>${tt('Won {n} times', { n: keep().wins })}</span>`; aim(menuAt, true); }
+  function choose(k) { if (wipeT > 0) return; if (k === 'exit') { tap('back'); leave(); return; } tap('pick'); mode = k; wiped(() => (k === 'attack' ? toMaps() : toPick())); }
+
+  /* ---------- the maps ---------- */
+  /** one's best on a map: { best (ms, 0: none), with (the craft of it) } */
+  const bestOn = (id) => (id === HOME ? { best: keep().best, with: keep().with } : bests.get(id));
+  const maps = createMapPick(mapsS, { tt, best: (id) => bestOn(id).best, on() { sound.play('move'); d.buzz('light'); }, go: () => picked() }); let lastMap = null;
+  function toMaps() { drop(); show('maps'); maps.fresh(); maps.aim(lastMap || maps.at, true); }
+  function picked() { if (wipeT > 0) return; tap('pick'); map = lastMap = maps.at; wiped(toPick); ready(map); }
+  /** the place of a map, made ready beforehand, a little every frame (the first one's is the other world, which is there) */
+  function ready(id) { if (place && place.id !== id) { place.P?.dispose(); place = null; } if (id === HOME || place) return; const q = (place = { id, P: null, err: false }); PLACES[id]().then((make) => { if (place === q && !gone) q.P = make({ renderer: d.renderer, C: course(id), Q }); }).catch(() => { q.err = true; }); }
+  $('.back', mapsS).addEventListener('click', () => { tap('back'); wiped(home); }); $('.gg', mapsS).addEventListener('click', picked);
 
   /* ---------- the hangar ---------- */
   const cells = $$('.r-cell'), slots = $$('.r-slot');
   /** still: in a room already, and only after another craft */
-  function toPick(still = false) { if (still === true && (state === 'load' || state === 'race')) return; if (still !== true) leaveRoom(); drop(); if (!kit) kit = createKit(d.renderer); if (!hangar) { hangar = createHangar(kit, riders); } show('pick'); $('.gg span', pickS).textContent = tt(mode === 'attack' ? 'Race' : 'Select'); chips = 0; $('.r-chip').hidden = mode !== 'cup' || !keep().chips; $('.r-look').hidden = mode !== 'attack'; select(pick, 1, true); }
+  function toPick(still = false) { if (still === true && (state === 'load' || state === 'race')) return; if (still !== true) leaveRoom(); drop(); if (!kit) kit = createKit(d.renderer); if (!hangar) { hangar = createHangar(kit, riders); } show('pick'); $('.gg span', pickS).textContent = tt(mode === 'attack' ? 'Race' : 'Select'); chips = 0; $('.r-chip').hidden = mode !== 'cup' || !keep().chips; $('.r-look').hidden = mode !== 'attack' || !!mapOf(map).draft; select(pick, 1, true); }
   function select(i, dir = 1, quiet) { i = (i + SHIPS.length) % SHIPS.length; if (!quiet && i !== pick) sound.play('swap'); pick = i; const s = SHIPS[i]; root.style.setProperty('--hue', css(s.hue[0])); root.style.setProperty('--hue2', css(s.hue[1])); hangar.show(i, dir); $('.r-name h1').textContent = s.name; $('.r-name p').textContent = tt(s.trait[1]); $$('.r-stats .row').forEach((r, k) => $$('u', r).forEach((u, n) => u.classList.toggle('on', n < s.stats[k]))); cells.forEach((c, k) => c.classList.toggle('on', k === i)); chipRow(); }
   /** as many places for a chip as there are chips to put in, and what they come to */
   function chipRow() { const have = keep().chips; $('.r-chip span').textContent = chips ? tt('Top speed +{n}%', { n: chips * 10 }) : tt('Top speed +10% each · single use'); slots.forEach((s, i) => { s.hidden = i >= have; s.classList.toggle('in', i < chips); }); }
   cells.forEach((c, i) => c.addEventListener('click', () => { if (i !== pick) { d.buzz('light'); select(i, i > pick ? 1 : -1); } }));
   slots.forEach((s, i) => s.addEventListener('click', () => { const have = keep().chips; chips = i < chips ? i : Math.min(i + 1, have, CHIP.most); sound.play(i < chips ? 'chip' : 'back'); d.buzz('medium'); chipRow(); }));
-  $('.back', pickS).addEventListener('click', () => { tap('back'); wiped(room ? toRoom : home); }); $('.gg', pickS).addEventListener('click', off); $('.r-look').addEventListener('click', () => { if (wipeT > 0) return; tap(); wiped(toBoard); }); $('.back', boardS).addEventListener('click', () => { tap('back'); wiped(toPick); });
+  $('.back', pickS).addEventListener('click', () => { tap('back'); wiped(room ? toRoom : mode === 'attack' ? toMaps : home); }); $('.gg', pickS).addEventListener('click', off); $('.r-look').addEventListener('click', () => { if (wipeT > 0) return; tap(); wiped(toBoard); }); $('.back', boardS).addEventListener('click', () => { tap('back'); wiped(toPick); });
   { const g = $('.r-drag'); let x = null, x0 = 0, t0 = 0; g.addEventListener('pointerdown', (e) => { x = x0 = e.clientX; t0 = performance.now(); g.setPointerCapture?.(e.pointerId); }); g.addEventListener('pointermove', (e) => { if (x === null) return; hangar.push((e.clientX - x) * 0.012); x = e.clientX; }); const u = (e) => { if (x === null) return; const dx = e.clientX - x0; if (performance.now() - t0 < 260 && Math.abs(dx) > 46) select(pick + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1); x = null; }; g.addEventListener('pointerup', u); g.addEventListener('pointercancel', u); }
   /** chosen */
   function off() { if (wipeT > 0) return; tap('pick'); const id = SHIPS[pick].id; put({ ship: id }); if (mode === 'cup') { newCup(id, chips); wiped(toBrief); } else if (mode === 'attack') wiped(() => attack(id)); else { if (room) room.setShip(id); wiped(toRoom); } }
@@ -111,7 +124,7 @@ export function createGame(d) {
   function cupOver() { const n = cup.size, place = race.you.place, next = n / 2, list = race.order.map((c) => cup.left.find((q) => q.id === c.id)); put({ races: keep().races + 1 }); if (n === 2) { cup.over = true; return place === 1 ? 'won' : 'lost'; } cup.left = list.slice(0, next); cup.rounds.push(cup.left.slice()); cup.size = next; return place <= next ? 'through' : 'lost'; }
 
   /* ---------- against the clock ---------- */
-  function attack(ship) { const g = ghosts.get(); start({ field: [{ id: 'me', name: d.name(), ship, you: true }], laps: LAPS.attack, solo: true, ghost: g }); rec = { ship, t: 0, p: [] }; }
+  function attack(ship) { const g = ghosts.get(map); start({ map, field: [{ id: 'me', name: d.name(), ship, you: true }], laps: LAPS.attack, solo: true, ghost: g }); rec = { ship, t: 0, p: [] }; }
 
   /** what one cannot see from the board itself: that the others are not on it, or that one's own time will not go up */
   const said = (got) => (!got.online ? tt('Other players’ times couldn’t be loaded') : !got.signed ? tt('Sign in to put your time on the board') : '');
@@ -141,20 +154,21 @@ export function createGame(d) {
 
   /* ---------- a race ---------- */
   let last = null;
-  function drop() { if (view) { view.dispose(); view = null; } if (shade) { shade.dispose(); shade = null; } race = null; rec = null; hud.end(); sound.hush(); halted = false; haltS.hidden = true; told = false; }
+  function drop() { if (view) { view.dispose(); view = null; } if (shade) { shade.dispose(); shade = null; } if (place && place.P) place.P.leave(); race = null; rec = null; hud.end(); sound.hush(); halted = false; haltS.hidden = true; told = false; }
   /** the land there made ready and the craft brought out, a little every frame, behind a screen that says so */
   function start(o) { drop(); last = o; show('load'); $('p', load).textContent = tt(TIPS[Math.floor(Math.random() * TIPS.length)]); job = { o, at: 0, t: 0, made: false }; if (!kit) kit = createKit(d.renderer); }
   function loading() {
     if (!job) return;
-    const C = course(), q = C.place(-20, 0), bar = (k) => { $('.lb u', load).style.transform = `scaleX(${k})`; }; job.t++;
-    if (job.at === 0) { const ok = d.w.prepare(q.x, q.z, 26, 1); bar(Math.min(0.6, job.t / 60)); riders.prepare(); job.from = job.from || performance.now(); if ((ok || job.t > 420) && (job.o.solo || riders.ready(RIDERS) || performance.now() - job.from > 12000)) job.at = 1; return; } // (and everybody dressed)
-    if (job.at === 1) { const o = job.o; race = createRace({ field: o.field, laps: o.laps, solo: !!o.solo, pace: o.pace || 1, soft: o.soft ?? 0.05, linger: o.friends ? 40 : 6 }); view = createRaceView({ w: d.w, renderer: d.renderer, camera: d.camera, kit, hero: d.hero, riders }, race); if (o.ghost) shade = createGhost(o.ghost); view.update(0.001, performance.now()); job.at = 2; bar(0.75); const g = [d.w.scene]; job.ready = false; job.since = performance.now(); Promise.all(g.map((s) => compileFor(d.renderer, s, d.camera, d.w.scene, d.post.target))).catch(() => {}).then(() => { if (job) job.ready = true; }); return; }
+    const id = mapOf(job.o.map).id, C = course(id), q = C.place(-20, 0), bar = (k) => { $('.lb u', load).style.transform = `scaleX(${k})`; }; job.t++;
+    if (id !== HOME) { ready(id); if (place.err) { place = null; job = null; wiped(home); return; } } const w = id === HOME ? d.w : place.P; // (without the place, no race there)
+    if (job.at === 0) { const ok = !!w && w.prepare(q.x, q.z, 26, 1); bar(id === HOME ? Math.min(0.6, job.t / 60) : 0.7 * (w ? w.ready : 0)); riders.prepare(); job.from = job.from || performance.now(); if ((ok || id === HOME && job.t > 420) && (job.o.solo || riders.ready(RIDERS) || performance.now() - job.from > 12000)) job.at = 1; return; } // (and everybody dressed)
+    if (job.at === 1) { const o = job.o; race = createRace({ map: id, field: o.field, laps: o.laps, solo: !!o.solo, pace: o.pace || 1, soft: o.soft ?? 0.05, linger: o.friends ? 40 : 6 }); view = createRaceView({ w, renderer: d.renderer, camera: d.camera, kit, hero: d.hero, riders }, race); if (o.ghost) shade = createGhost(o.ghost, w.scene); if (w.race) w.race(race); view.update(0.001, performance.now()); job.at = 2; bar(0.75); const g = [w.scene]; job.ready = false; job.since = performance.now(); Promise.all(g.map((s) => compileFor(d.renderer, s, d.camera, w.scene, d.post.target))).catch(() => {}).then(() => { if (job) job.ready = true; }); return; }
     if (!job.ready && performance.now() - job.since < 9000) { bar(Math.min(0.97, 0.75 + (performance.now() - job.since) / 9000 * 0.22)); return; }
     bar(1); if (room) { if (!job.askAt || performance.now() - job.askAt > 500) { job.askAt = performance.now(); $('p', load).textContent = tt('Waiting for everyone…'); if (!room.ready()) return; } else return; }
-    const o = job.o; job = null; wiped(() => { show('race'); hud.begin(race, { best: keep().best, cut: o.cut || 0, fresh: !keep().races }); told = false; endT = 0; skipIt = false; if (o.solo) rec = { ship: o.field[0].ship, t: 0, p: [] }; });
+    const o = job.o; job = null; wiped(() => { show('race'); hud.begin(race, { best: bestOn(id).best, cut: o.cut || 0, fresh: !keep().races }); told = false; endT = 0; skipIt = false; if (o.solo) rec = { ship: o.field[0].ship, t: 0, p: [] }; });
   }
   /** the run to beat, drawn as a shape of light */
-  function createGhost(g) { const s = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.75, 0.95), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }), c = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.6, 7).rotateX(Math.PI / 2).scale(1.25, 0.5, 1), m), e = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.04, 6, 30).rotateX(Math.PI / 2), m); s.add(c, e); s.rotation.order = 'YXZ'; d.w.scene.add(s); const P = g.p; return { at(t) { const u = Math.max(0, t) * 10, i = Math.min(Math.floor(u), P.length / 4 - 2), f = clamp(u - i, 0, 1), a = i * 4, L = (k, q) => (P[a + k] + (P[a + 4 + k] - P[a + k]) * f) / q; s.position.set(L(0, 10), L(1, 10), L(2, 10)); const y0 = P[a + 3] / 100, y1 = P[a + 7] / 100; s.rotation.y = y0 + wrap(y1 - y0) * f; s.visible = t > 0 && i < P.length / 4 - 2; }, dispose() { d.w.scene.remove(s); c.geometry.dispose(); e.geometry.dispose(); m.dispose(); } }; }
+  function createGhost(g, scene) { const s = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.75, 0.95), transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }), c = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.6, 7).rotateX(Math.PI / 2).scale(1.25, 0.5, 1), m), e = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.04, 6, 30).rotateX(Math.PI / 2), m); s.add(c, e); s.rotation.order = 'YXZ'; scene.add(s); const P = g.p; return { at(t) { const u = Math.max(0, t) * 10, i = Math.min(Math.floor(u), P.length / 4 - 2), f = clamp(u - i, 0, 1), a = i * 4, L = (k, q) => (P[a + k] + (P[a + 4 + k] - P[a + k]) * f) / q; s.position.set(L(0, 10), L(1, 10), L(2, 10)); const y0 = P[a + 3] / 100, y1 = P[a + 7] / 100; s.rotation.y = y0 + wrap(y1 - y0) * f; s.visible = t > 0 && i < P.length / 4 - 2; }, dispose() { scene.remove(s); c.geometry.dispose(); e.geometry.dispose(); m.dispose(); } }; }
   /** said out loud only when the picture does not say it: why it will not boost, a good start or a bad one, the last lap */
   function hear(e) {
     const mine = e.c === race.you; if (e.what === 'finish') { if (mine) { const p = race.solo ? 0 : e.k; if (race.solo) hud.say(clock(e.c.time)); else hud.say(nth(p), clock(e.c.time)); sound.play(race.solo || p <= race.all.length / 2 ? 'win' : 'lose'); d.buzz('heavy'); } return; }
@@ -202,9 +216,10 @@ export function createGame(d) {
   }
   function prize() { won.hidden = false; end.append(won); won.innerHTML = `${CHIPSVG}<h1 class="r-w">${CHIP.name}</h1><p>${tt('Top speed +10% in your next tournament · single use')}</p>${btn('gg', tt('Claim'))}`; sound.play('win'); d.buzz('heavy'); $('button', won).addEventListener('click', () => { sound.play('chip'); d.buzz('medium'); wiped(home); }); }
   async function clocked(c) {
-    const ms = Math.round(c.time * 1000), k = keep(), better = !k.best || ms < k.best; d.gain(better ? 14 : 5); if (better) { put({ best: ms, with: c.ship.id, races: k.races + 1 }); if (rec) { ghosts.set({ ship: c.ship.id, ms, p: rec.p }); } d.save(); } else put({ races: k.races + 1 });
+    const m = mapOf(race.map), on = m.id, ms = Math.round(c.time * 1000), k = bestOn(on), better = !k.best || ms < k.best, races = keep().races + 1; d.gain(better ? 14 : 5); if (better) { if (on === HOME) put({ best: ms, with: c.ship.id, races }); else { bests.set(on, ms, c.ship.id); put({ races }); } if (rec) { ghosts.set({ ship: c.ship.id, ms, p: rec.p }, on); } d.save(); } else put({ races });
     const mine = { name: d.name(), ms: better ? ms : k.best, ship: better ? c.ship.id : k.with }; end.innerHTML = `<h1 class="r-n">${clock(c.time)}${better ? `<small>${tt('New record')}</small>` : ''}</h1><div class="r-rows"><i class="r-spin"></i></div>`;
-    const r = race; bottom([['m', 'Menu', '', () => wiped(home)], ['a', 'Try again', 'gg', () => wiped(() => attack(c.ship.id))]]); if (better) await submit(mine); const got = await top(100); if (gone || state !== 'end' || race !== r) return;
+    const r = race; bottom([['m', 'Menu', '', () => wiped(home)], ['a', 'Try again', 'gg', () => wiped(() => attack(c.ship.id))]]); if (m.draft) { $('.r-rows').innerHTML = lines(board([], mine, 7, on), 7); stack(); return; } // (still being laid out: nobody's times are kept for everyone)
+    if (better) await submit(mine); const got = await top(100); if (gone || state !== 'end' || race !== r) return;
     const note = said(got); $('.r-rows').innerHTML = lines(board(got.rows, mine, 7), 7) + (note ? `<p class="r-note">${note}</p>` : ''); stack();
   }
 
@@ -216,6 +231,7 @@ export function createGame(d) {
   const onKey = (e) => {
     if (e.metaKey || e.ctrlKey && e.code !== 'ControlLeft') return; stop(e); const down = e.type === 'keydown'; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); hud.key(e.code, down); if (!down || e.repeat || !sideways || wipeT > 0) return; const ok = e.code === 'Enter' || e.code === 'Space';
     if (state === 'title') { if (e.code === 'ArrowDown') aim(menuAt + 1); else if (e.code === 'ArrowUp') aim(menuAt - 1); else if (ok) { e.preventDefault(); choose(items[menuAt].dataset.k); } else if (e.code === 'Escape') choose('exit'); }
+    else if (state === 'maps') { if (e.code === 'ArrowRight') maps.step(1); else if (e.code === 'ArrowLeft') maps.step(-1); else if (ok) { e.preventDefault(); picked(); } else if (e.code === 'Escape') $('.back', mapsS).click(); }
     else if (state === 'pick') { if (e.code === 'ArrowRight') select(pick + 1, 1); else if (e.code === 'ArrowLeft') select(pick - 1, -1); else if (e.code === 'ArrowDown') select(pick + 5, 1); else if (e.code === 'ArrowUp') select(pick - 5, -1); else if (ok) { e.preventDefault(); off(); } else if (e.code === 'Escape') $('.back', pickS).click(); }
     else if (state === 'brief' || state === 'end' || state === 'room' || state === 'board') { if (state === 'room' && !room && /^Key[A-Z]$/.test(e.code) && LETTERS.includes(e.code[3])) { if (typed.length < 4) type(e.code[3]); } else if (state === 'room' && e.code === 'Backspace') type(''); else if (ok) { e.preventDefault(); const b = $$('.r-btn.gg', state === 'brief' ? brief : state === 'end' ? (won.hidden ? end : won) : state === 'board' ? boardS : roomS).pop(); if (b && !b.disabled) b.click(); } else if (e.code === 'Escape') { const b = $('.back, .r-end .r-btn:not(.gg)', state === 'brief' ? brief : state === 'end' ? end : state === 'board' ? boardS : roomS); if (b) b.click(); } }
     else if (state === 'race' && (e.code === 'Escape' || e.code === 'KeyP')) halt(!halted);
@@ -224,18 +240,20 @@ export function createGame(d) {
   const onHide = () => { if (document.hidden) { sound.hush(); hud.letGo(); if (state === 'race' && !room) halt(true); } else if (state === 'title') film.play?.().catch?.(() => {}); }; document.addEventListener('visibilitychange', onHide);
   film.addEventListener('error', () => { film.removeAttribute('src'); }, true);
 
-  function leave() { if (gone) return; gone = true; const fin = () => { leaveRoom(); drop(); sound.stop(); d.sfx.music(null, 0, 0.8); if (hangar) { hangar.dispose(); hangar = null; } riders.dispose(); removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onHide); film.pause(); film.removeAttribute('src'); film.load?.(); root.remove(); document.body.classList.remove('racing'); d.leave(); }; fadeIn = null; fin(); }
+  function leave() { if (gone) return; gone = true; const fin = () => { leaveRoom(); drop(); sound.stop(); d.sfx.music(null, 0, 0.8); if (hangar) { hangar.dispose(); hangar = null; } riders.dispose(); if (place && place.P) place.P.dispose(); place = null; removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onHide); film.pause(); film.removeAttribute('src'); film.load?.(); root.remove(); document.body.classList.remove('racing'); d.leave(); }; fadeIn = null; fin(); }
   const api = {
     get state() { return state; }, get race() { return race; }, get view() { return view; }, get hangar() { return hangar; }, get gone() { return gone; }, get room() { return room; }, hud, home, select, start, choose, off, leave, halt, toPick, toBoard, newCup, toBrief, finish, get cup() { return cup; }, draw: d.draw,
     step(dt, now) {
       if (gone) return; hold(); d.idle(dt); if (wipeT > 0 && (wipeT -= dt) <= 0 && after) { const f = after; after = null; f(); if (gone) return; } for (let i = fall.length - 1; i >= 0; i--) { const f = fall[i]; if ((f.t -= dt) <= 0) { fall.splice(i, 1); if (state === 'end') f.fn(); } }
       if (room && state !== 'race') room.tick(dt); if (room && !room.host && state === 'room' && room.live && !room.hosted && performance.now() - room.t > 9000) { joinMsg = tt('No room {code}', { code: room.code }); leaveRoom(); paintRoom(); }
       if (!sideways && !(room && state === 'race')) return; // (held upright: everything waits)
-      if (state === 'load') { loading(); return; }
+      if (state === 'load') { loading(); return; } if (place && place.P && !race) place.P.prepare(0, 0, 4); // (beforehand, while one chooses a craft)
       if (state === 'pick') { if (hangar) { hangar.update(dt, d.camera.aspect); const post = d.post; post.setSun(UP, NIGHT, 0, 1, 4000, 0); post.render(hangar.scene, hangar.cam, now / 1000, 0, 0.3, 0, null); } return; }
-      if (race && view) { if (!halted || room) racing(dt, now); d.draw(now); }
+      if (race && view) { if (!halted || room) racing(dt, now); if (race.map === HOME) d.draw(now); else place.P.draw(now, d.camera, d.post); }
     },
   };
   sideways = null; riders.prepare(); void gridW; void newPilot; const first = isUp(); sideways = !first; turn.hidden = !first; if (!first) home(); else tune(); return api;
 }
+/** the places of the maps that have one of their own: each is fetched when it is first chosen */
+const PLACES = { meadow: () => import('./meadowPlace.js').then((m) => m.createMeadowPlace) };
 const UP = new THREE.Vector3(0, 1, 0), NIGHT = new THREE.Color(0, 0, 0);

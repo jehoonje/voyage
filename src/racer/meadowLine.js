@@ -19,7 +19,10 @@ export const LIE = { smooth: 92, slope: 0.15, beside: 100 };
 export const JUMPS = [[-345, -888, 7, 70, 5], [-794, -849, 8, 70, 6], [-899, 63, 5, 60, 4]];
 /** what one could run into: x, z by the way, at which edge (1: the left), how big. Three, none of them anywhere near the quick line */
 export const ROCKS = [[-1229, 72, 1, 2.2], [-347, -148, 1, 2.4], [-503, 537, 1, 2.2]];
+/** how often the crew misjudges what stands on it (1: as on the other side) */
 export const SLIP = 0.25;
+/** arrow: what the arrows round a bend are made of; byDay: its walls stand before a bright land; dust: what flies up behind a craft */
+export const LOOK = { arrow: [1.6, 0.75, 0.12], byDay: true, dust: 0x9db36a };
 /** the stretches of it, by where they begin (m), and each one's light */
 export const SECTORS = [
   { at: 0, name: 'BROOK STRAIGHT', tint: 0x38f5d0 }, { at: 980, name: 'THE BIG SWEEP', tint: 0x38f5d0 }, { at: 1960, name: 'SKY ON THE GROUND', tint: 0x7ad8ff }, { at: 3340, name: 'SALT GATE', tint: 0xffe27a }, { at: 4000, name: 'THREE LEAPS', tint: 0xffe27a },

@@ -5,8 +5,10 @@ import { SHIP } from './ships.js';
 import { shown } from '../clean.js';
 
 export const COURSE = 1, LEAST = 105e3; // (nobody is that quick: three laps of it at the top speed of the quickest craft, all the way)
-/** three of the crew's times, so that there is always somebody to beat: a hard one, a fair one, a gentle one. Marked as theirs (AI) on the board */
-export const CREW_TIMES = [['NOVA', 'echo1', 145230], ['Bolt', 'triplex', 155480], ['Ada', 'gemini', 169320]].map(([name, ship, ms]) => ({ name, ship, ms, crew: true }));
+/** a map still being laid out (maps.js draft) has no board of everyone's: a time flown on it might not stand */
+/** three of the crew's times on a map, so that there is always somebody to beat: a hard one, a fair one, a gentle one. Marked as theirs (AI) on the board */
+const CREW = { other: [145230, 155480, 169320], meadow: [141400, 150900, 163700] }, crewOn = (map) => [['NOVA', 'echo1'], ['Bolt', 'triplex'], ['Ada', 'gemini']].map(([name, ship], i) => ({ name, ship, ms: (CREW[map] || CREW.other)[i], crew: true }));
+export const CREW_TIMES = crewOn('other');
 const wait = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('late')), ms))]);
 /** one's best sent up; true if it is there (or a better one was) */
 export async function submit({ name, ms, ship }) {
@@ -18,7 +20,7 @@ export async function top(n = 50) {
     return { rows: (data || []).filter((r) => Number.isFinite(r.ms) && r.ms >= LEAST && Object.hasOwn(SHIP, r.ship)).map((r) => ({ name: shown(String(r.name).slice(0, 16), '···'), ms: r.ms, ship: r.ship, me: !!uid && r.user_id === uid })), online: true, signed: !!uid }; } catch { return { rows: [], online: false }; }
 }
 /** the board as it is shown: everyone's, the crew's in among them, and mine ({ name, ms, ship } or null), which is never on it twice */
-export function board(rows, mine, n = 10) {
-  const l = rows.filter((r) => !r.me).concat(CREW_TIMES); const was = rows.find((r) => r.me), me = mine && (!was || mine.ms <= was.ms) ? mine : was; if (me && me.ms) l.push({ ...me, me: true }); l.sort((a, b) => a.ms - b.ms); l.forEach((r, i) => { r.rank = i + 1; });
+export function board(rows, mine, n = 10, map = 'other') {
+  const l = rows.filter((r) => !r.me).concat(crewOn(map)); const was = rows.find((r) => r.me), me = mine && (!was || mine.ms <= was.ms) ? mine : was; if (me && me.ms) l.push({ ...me, me: true }); l.sort((a, b) => a.ms - b.ms); l.forEach((r, i) => { r.rank = i + 1; });
   const out = l.slice(0, n), at = l.find((r) => r.me); if (at && at.rank > n) out.push(at); return out;
 }

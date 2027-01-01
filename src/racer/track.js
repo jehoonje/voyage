@@ -8,20 +8,26 @@ const NAMED = { mint: MINT, violet: VIOLET, rose: ROSE, amber: AMBER };
 
 export function createTrack(scene, C) {
   const root = new THREE.Group(); root.name = 'racer-track'; const U = { uT: { value: 0 }, uMe: { value: new THREE.Vector3() }, uHit: { value: new THREE.Vector4(0, 0, 0, 0) } }, trash = [], keep = (o) => { trash.push(o); return o; };
-  const g3 = (s, w) => C.groundAt(s, w), q = {}, n = C.n, TINT = C.sectors.map((t) => NAMED[t.tint] || new THREE.Color(t.tint));
+  const look = C.look, ARROW = look.arrow || [1.5, 0.62, 0.25], g3 = (s, w) => C.groundAt(s, w), q = {}, n = C.n, TINT = C.sectors.map((t) => NAMED[t.tint] || new THREE.Color(t.tint));
 
   /* ---------- the walls of light ---------- */
   for (const side of [1, -1]) {
     const pos = [], at = [], col = [], idx = [], ks = (i) => { let m = 0; for (let e = -2; e <= 5; e++) { const k = C.k[C.at(i + e)]; if (Math.abs(k) > Math.abs(m)) m = k; } return m; };
-    for (let i = 0; i <= n; i++) { const j = i % n, w = side > 0 ? C.L[j] : -C.R[j], x = C.x[j] + C.nx[j] * w, z = C.z[j] + C.nz[j] * w, h = g3(j * C.step, w), s = i * C.step, c = TINT[C.sectorAt(j * C.step)], out = Math.max(0, Math.min(1, (-ks(j) * side - 0.004) / 0.008)); for (const v of [0, 1]) { pos.push(x, h - 0.5 + v * 3.6, z); at.push(s, v, out, side); col.push(c.r, c.g, c.b); } if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+    for (let i = 0; i <= n; i++) { const j = i % n, w = side > 0 ? C.L[j] : -C.R[j], x = C.x[j] + C.nx[j] * w, z = C.z[j] + C.nz[j] * w, h = g3(j * C.step, w) + (look.byDay && C.wetAt(j * C.step, w) ? 0.3 : 0), s = i * C.step, c = TINT[C.sectorAt(j * C.step)], out = Math.max(0, Math.min(1, (-ks(j) * side - 0.004) / 0.008)); for (const v of [0, 1]) { pos.push(x, h - 0.5 + v * 3.6, z); at.push(s, v, out, side); col.push(c.r, c.g, c.b); } if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     const g = keep(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(at, 4)); g.setAttribute('aC', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
     const m = keep(new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec4 aS; attribute vec3 aC; varying vec4 vS; varying vec3 vC; varying float vD; void main(){ vS = aS; vC = aC; vec4 mv = modelViewMatrix * vec4(position, 1.); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
       fragmentShader: `varying vec4 vS; varying vec3 vC; varying float vD; uniform float uT; uniform vec4 uHit;
 void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .15, v) * smoothstep(.1 - fw, .13, v) * 1.5 + exp(-max(0., v - .15) * 5.) * .26;
   float u = vS.x / 7., a = fract(u - uT * 2.2 + abs(v - .55) * .9), w = fwidth(u) * 1.5; float chev = smoothstep(0., .04 + w, a) * smoothstep(.42 + w, .36, a) * smoothstep(.2, .26, v) * smoothstep(.95, .88, v) * (1. - smoothstep(.25, 1., w));
-  float pole = smoothstep(.985 - w * .15, 1., abs(fract(vS.x / 24.) * 2. - 1.)) * (1. - v) * 1.4; vec3 c = vC * (foot * 1.15 + pole); c = mix(c, vec3(1.5, .62, .25) * (foot + chev * 1.9 + .1), vS.z);
+  float pole = smoothstep(.985 - w * .15, 1., abs(fract(vS.x / 24.) * 2. - 1.)) * (1. - v) * 1.4; vec3 c = vC * (foot * 1.15 + pole); c = mix(c, vec3(${ARROW.map((v) => v.toFixed(3)).join(', ')}) * (foot + chev * 1.9 + .1), vS.z);
   float hit = vS.w == uHit.y ? uHit.z * exp(-pow((vS.x - uHit.x) / 9., 2.)) : 0.; c += (vC * .5 + .5) * hit * (.5 + .5 * sin(v * 40. - uT * 30.)) * 1.6;
-  gl_FragColor = vec4(c * smoothstep(900., 250., vD), 1.); }` }));
+  float far = smoothstep(900., 250., vD);
+#ifdef BY_DAY
+  gl_FragColor = vec4(c * 1.25 * far, clamp(max(c.r, max(c.g, c.b)) * 1.15, 0., 1.) * far); // (light alone hardly shows before a bright land: it stands before it a little)
+#else
+  gl_FragColor = vec4(c * far, 1.);
+#endif
+}` })); if (look.byDay) { m.defines = { BY_DAY: '' }; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; }
     const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; root.add(o);
   }
 

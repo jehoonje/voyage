@@ -1,6 +1,7 @@
 // What ECHO RACER keeps (저장): with the save, under craft.racer — every app before this one hands it on as it finds it — and, on this device
 // alone, the best run's ghost and who raced lately. No DOM, no three.js.
 import { SHIP, CHIP } from './ships.js';
+import { HOME, isMap } from './maps.js';
 
 export const LAPS = { 8: 2, 4: 2, 2: 3, attack: 3, versus: 3 };
 const int = (v, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, Math.round(v))) : a);
@@ -30,9 +31,11 @@ export const skills = (n, size, rnd = Math.random) => Array.from({ length: n }, 
 export const PACE = { 8: 0.915, 4: 0.95, 2: 0.968 }, SOFT = { 8: 0.125, 4: 0.09, 2: 0.06 };
 
 /* ---------- on this device ---------- */
-const G = 'voyage.racer.ghost', W = 'voyage.racer.crew';
+const G = 'voyage.racer.ghost', W = 'voyage.racer.crew', B = 'voyage.racer.best', own = (k, map) => (map === HOME ? k : `${k}.${map}`); // (the first map's are where they have always been)
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* not kept */ } };
 /** a run, as it was flown: { ship, ms, p: [x, y, z, yaw, …] ten times a second, in tenths (yaw in hundredths) } */
-export const ghost = { get() { const g = read(G); return g && Array.isArray(g.p) && g.p.length > 40 && g.p.length < 24000 && g.p.every(Number.isFinite) && Object.hasOwn(SHIP, g.ship) ? g : null; }, set(g) { write(G, g); } };
+export const ghost = { get(map = HOME) { const g = read(own(G, map)); return g && Array.isArray(g.p) && g.p.length > 40 && g.p.length < 24000 && g.p.every(Number.isFinite) && Object.hasOwn(SHIP, g.ship) ? g : null; }, set(g, map = HOME) { write(own(G, map), g); } };
+/** one's best on a map other than the first: { best (ms, 0: none), with }. The first one's is in the save (cleanRacer) */
+export const best = { get(map) { const v = isMap(map) && map !== HOME ? cleanRacer(read(own(B, map))) : cleanRacer(null); return { best: v.best, with: v.with }; }, set(map, ms, ship) { if (isMap(map) && map !== HOME) write(own(B, map), { best: ms, with: ship }); } };
 export const crew = { get() { const c = read(W); return { last: Array.isArray(c?.last) ? c.last.filter((q) => q && typeof q.name === 'string' && Object.hasOwn(SHIP, q.ship)).slice(0, 7) : [], recent: Array.isArray(c?.recent) ? c.recent.filter((q) => typeof q === 'string').slice(0, 80) : [] }; }, set(list) { const was = crew.get(); write(W, { last: list.map(({ name, ship }) => ({ name, ship })), recent: [...new Set([...list.map((q) => q.name), ...was.recent])].slice(0, 80) }); } };
 export const chipsIn = (have, want) => Math.max(0, Math.min(CHIP.most, have, want));

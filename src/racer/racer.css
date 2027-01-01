@@ -78,6 +78,22 @@ body.racing{overflow:hidden;overscroll-behavior:none}
 .r-slot svg{width:1.7em;height:1.7em;transform:skewX(12deg)}
 .r-drag{position:absolute;left:30%;right:36%;top:16%;bottom:16%;cursor:grab}
 
+/* choosing a map */
+.r-maps{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:.6em;padding:var(--t) var(--r) var(--b) var(--l);background:radial-gradient(90% 80% at 50% 34%,rgba(66,38,140,.9),rgba(14,9,42,.97) 75%)}
+.r-mlist{display:grid;grid-template-columns:repeat(var(--n),minmax(0,17.5em));justify-content:center;align-content:center;gap:.9em 1.3em}
+#racer .r-map{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr auto;align-items:center;gap:.35em .6em;padding:.9em 1.1em .85em;text-align:left;--c:1em;background:linear-gradient(135deg,rgba(150,170,255,.4),rgba(150,170,255,.16) 45%,rgba(150,170,255,.34));clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c));transition:transform .16s}
+.r-map::before{content:"";position:absolute;inset:1.5px;z-index:-1;background:linear-gradient(165deg,rgba(30,23,84,.96),rgba(12,9,40,.96));clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+#racer .r-map.on{background:linear-gradient(135deg,#fff,var(--k) 30%,var(--k) 75%,#fff);transform:scale(1.04)}
+.r-map.on::before{inset:2.5px;background:radial-gradient(90% 90% at 50% 38%,color-mix(in srgb,var(--k) 30%,#171046),#0f0a33)}
+#racer .r-map:active{transform:scale(.98)}
+.r-map .sh{grid-column:1/-1;width:100%;height:9.6em;overflow:visible}.r-map path{fill:none;stroke-linejoin:round}
+.r-map .u{stroke:rgba(8,4,30,.65);stroke-width:15}.r-map .o{stroke:rgba(190,200,255,.72);stroke-width:7.5}.r-map .i{stroke:rgba(20,14,60,.9);stroke-width:2.5}.r-map rect{fill:#fff}
+.r-map.on .o{stroke:var(--k);filter:drop-shadow(0 0 5px var(--k))}
+.r-map b{grid-column:1/-1;font-size:1.02em;white-space:nowrap;color:#fff}
+.r-map .st{display:flex;gap:.1em}.r-map .st svg{width:1.05em;height:1.05em}.r-map .st path{fill:rgba(140,150,230,.28)}.r-map .st .on path{fill:#ffd35c}
+.r-map em{font-style:normal;font-weight:700;font-size:.9em;color:#fff}.r-map em i{font-style:normal;font-weight:500;font-size:.82em;color:#aab4ff;margin-right:.25em}
+.r-mlist.many .sh{height:5.6em}.r-mlist.many .r-map{padding:.6em .9em .55em}
+
 /* the draw */
 .r-brief{display:grid;grid-template-rows:auto 1fr auto;gap:.5em;padding:var(--t) var(--r) var(--b) var(--l);background:radial-gradient(90% 80% at 60% 30%,rgba(66,38,140,.9),rgba(14,9,42,.97) 75%)}
 .r-top{display:flex;justify-content:space-between;align-items:center;gap:1em}.r-top h1{margin:0;font-size:1.5em}

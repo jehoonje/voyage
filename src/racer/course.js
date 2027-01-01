@@ -19,6 +19,9 @@ const KINDS = {
   meadow: { d: MEADOW, line: MEADOW_LINE, cols: 11, col: 8, rise: (i, w) => MEADOW.Y[i] - w * MEADOW.BANK[i], wet: (i) => MEADOW.WET[i] === 1, slip: MEADOW_LINE.SLIP },
 };
 
+/** only its shape, for a small picture of it: { n, x, z } */
+export const outline = (id) => { const { N, X, Z } = KINDS[mapOf(id).id].d; return { n: N, x: X, z: Z }; };
+
 const made = new Map();
 /** the course of a map (maps.js), made the first time it is asked for (some tens of ms) */
 export function course(id = HOME) { const k = mapOf(id).id; if (!made.has(k)) made.set(k, make(k, KINDS[k])); return made.get(k); }
@@ -36,7 +39,7 @@ function make(id, K) {
   for (const p of posts) { let b = 1e18, j = 0; for (let i = 0; i < n; i++) { const d = (X[i] - p.x) ** 2 + (Z[i] - p.z) ** 2; if (d < b) { b = d; j = i; } } p.i = j; p.w = (p.x - X[j]) * nx[j] + (p.z - Z[j]) * nz[j]; const reach = Math.ceil((p.r + 12) / STEP) + 1; for (let e = -reach; e <= reach; e++) near[at(j + e)].push(p); }
 
   const C = {
-    id, n, step: STEP, len: LEN, slip: K.slip, sectors, x: X, z: Z, nx, nz, yaw, k, L: LEFT, R: RIGHT, posts, near, ground, at,
+    id, n, step: STEP, len: LEN, slip: K.slip, look: K.line.LOOK || {}, sectors, x: X, z: Z, nx, nz, yaw, k, L: LEFT, R: RIGHT, posts, near, ground, at,
     /** where (x, z) is, looked for from sample i on: into out { i, f, s, w, yaw } */
     locate(x, z, i, out) {
       let best = Infinity, j = i;

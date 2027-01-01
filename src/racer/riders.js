@@ -21,7 +21,7 @@ export function createRiders(hero, scene) {
       if (root.parent !== into) into.add(root); chair.getWorldPosition(p); chair.getWorldQuaternion(q); e.setFromQuaternion(q, 'YXZ'); P.x = p.x; P.y = p.y - 0.6; P.z = p.z; P.face = e.y; P.tiltX = e.x; P.tiltZ = e.z; root.visible = true; char.animate(dt, P, 0, ridePose(steer, 0, now)); return true;
     },
     /** out of their seats, and oneself back in the world */
-    up() { for (const r of all) if (r) r.char.root.visible = false; if (hero.root.parent !== scene) scene.add(hero.root); },
+    up() { for (const r of all) if (r) { r.char.root.visible = false; if (r.char.root.parent !== scene) scene.add(r.char.root); } if (hero.root.parent !== scene) scene.add(hero.root); },
     dispose() { this.up(); for (const r of all) if (r) { scene.add(r.char.root); r.char.dispose(); } all.length = 0; },
   };
 }

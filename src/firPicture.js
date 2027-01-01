@@ -25,9 +25,9 @@ void main(){
 }`;
 export const PICTURE_SHADERS = { 'lea-fir-picture': [V, F] };
 
-/** parts: [[geometry, its picture (map), are they leaves], …] */
-export function createFirPicture(renderer, parts) {
-  const make = () => new THREE.WebGLRenderTarget(FW * SIDES, FH * 2, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
+/** parts: [[geometry, its picture (map), are they leaves], …]; k: how fine (1: as above; .5: for who only ever goes by them fast, racer/meadowPlace.js) */
+export function createFirPicture(renderer, parts, k = 1) {
+  const make = () => new THREE.WebGLRenderTarget(FW * SIDES * k, FH * 2 * k, { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
   const look = make(), face = make(); let done = false;
   renderer.domElement.addEventListener('webglcontextrestored', () => { done = false; }); // (the pictures went with it)
   return {
@@ -45,5 +45,6 @@ export function createFirPicture(renderer, parts) {
       [look, face].forEach((t, k) => { for (const m of mats) m.uniforms.uWhat.value = k; renderer.setRenderTarget(t); renderer.render(sc, cam); });
       renderer.setRenderTarget(was); renderer.setClearColor(col, al); renderer.autoClear = auto; for (const m of mats) m.dispose();
     },
+    dispose() { look.dispose(); face.dispose(); },
   };
 }
