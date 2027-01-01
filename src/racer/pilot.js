@@ -4,7 +4,7 @@ import { ahead } from './course.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), T = {};
 /** skill 0 … 1; rnd: 0 … 1 numbers of its own */
-export function newPilot(skill, rnd = Math.random) { return { skill, off: 0, want: 0, wobble: rnd() * 9, pace: 0.3 + rnd() * 0.5, keen: 0.35 + 0.5 * rnd(), side: rnd() < 0.5 ? 1 : -1, burn: false, rest: 1 + 3 * rnd(), drift: false, inp: { steer: 0, boost: false, brake: false, go: 1 }, rnd }; }
+export function newPilot(skill, rnd = Math.random) { return { skill, off: 0, want: 0, wobble: rnd() * 9, pace: 0.3 + rnd() * 0.5, keen: 0.35 + 0.5 * rnd(), side: rnd() < 0.5 ? 1 : -1, burn: false, rest: 1 + 3 * rnd(), err: 9 + 26 * rnd(), slip: 0, aim: null, drift: false, inp: { steer: 0, boost: false, brake: false, go: 1 }, rnd }; }
 
 /** the stick and the buttons now. all: everyone on the course */
 export function fly(C, c, p, all, dt) {
@@ -16,7 +16,10 @@ export function fly(C, c, p, all, dt) {
   if (block && (c.v > block.v - 4 || gap < 8)) { const room = C.L[j] - block.w, other = block.w + C.R[j]; if (Math.abs(c.w - block.w) > 1.2) p.side = Math.sign(c.w - block.w); if (p.side > 0 ? room < 9 : other < 9) p.side = -p.side; want = clamp(block.w + p.side * 6.5 - line.w[j], -16, 16); }
   p.off += (want - p.off) * (1 - Math.exp(-dt * (block ? 3.4 : 1.2)));
   let w = clamp(line.w[j] + p.off, -C.R[j] + 4, C.L[j] - 4);
-  for (const q of C.near[j]) { const along = Math.abs((q.x - C.x[j]) * -C.nz[j] + (q.z - C.z[j]) * C.nx[j]), m = q.r + 4; if (along < m + 9 && Math.abs(w - q.w) < m) w = q.w + (Math.sign(line.w[j] - q.w) || 1) * m; }
+  /* now and then one of them misjudges it, and has flown into a stem or a rock before they know: oftener where you can see it, and the less they can, the oftener */
+  const you = c.seen; p.err -= dt * (you > -15 && you < 150 ? 1 : 0.2); if (p.slip > 0 && ((p.slip -= dt) <= 0 || ahead(p.aim.i * step, c.s) < -4)) p.slip = 0;
+  if (p.err <= 0 && p.slip <= 0 && !c.air && c.safe <= 0 && c.v > 90) for (const q of C.near[j]) { const d = ahead(q.i * step, c.s); if (d > 18 && d < 90 && q.w < C.L[j] - 1 && q.w > -C.R[j] + 1) { p.aim = q; p.slip = 1.6; p.err = (22 + 46 * p.rnd()) * (0.7 + 0.8 * sk); break; } }
+  c.frail = p.slip > 0 ? 3.2 : 1.35; if (p.slip > 0) w = p.aim.w; else for (const q of C.near[j]) { const along = Math.abs((q.x - C.x[j]) * -C.nz[j] + (q.z - C.z[j]) * C.nx[j]), m = q.r + 4; if (along < m + 9 && Math.abs(w - q.w) < m) w = q.w + (Math.sign(line.w[j] - q.w) || 1) * m; }
   C.place(at(c.i + n) * step + c.f * step, w, T); const go = c.v > 20 ? Math.atan2(c.vx, c.vz) : c.yaw, e = wrap(Math.atan2(T.x - c.x, T.z - c.z) - wrap(c.yaw + wrap(go - c.yaw) * 0.45));
   /* how hard it bends ahead, and how fast one can take that */
   let most = 400, bend = 0; const far = Math.ceil((60 + v * 1.25) / step); for (let q = 1; q < far; q += 2) { const k = Math.abs(line.k[at(c.i + q)]), d = Math.max(0, q * step - 8); if (q * step < v * 0.9) bend = Math.max(bend, k); if (k < 0.0016) continue; const can = ((c.g.turn * 0.97 * c.g.slide * (0.84 + 0.16 * sk)) / k) * 0.64, s = Math.sqrt(can * can + 2 * 74 * c.g.air * d); if (s < most) most = s; }

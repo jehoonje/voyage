@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { buildCraft } from './craft.js';
 import { createSparks, createRibbon } from './fx.js';
 import { createTrack } from './track.js';
-import { ridePose } from '../other/ufo.js';
 import { LEN } from './course.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), mix = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -14,23 +13,24 @@ const GLOW_F = 'varying vec2 vU; uniform vec3 uC; uniform float uK; void main(){
 
 /** d: { w: the other world, renderer, camera, kit, hero (or null) }; race; quiet: no eye of its own (a film) */
 export function createRaceView(d, race) {
-  const { w, renderer, camera, kit, hero } = d, scene = w.scene, C = race.C, sparks = createSparks(scene), track = createTrack(scene, C), trash = [], keep = (o) => { trash.push(o); return o; };
+  const { w, renderer, camera, kit, hero, riders = null } = d, scene = w.scene, C = race.C, sparks = createSparks(scene), track = createTrack(scene, C), trash = [], keep = (o) => { trash.push(o); return o; };
   const cone = keep(new THREE.CylinderGeometry(0.06, 1, 3.2, 20, 8, true).rotateX(-Math.PI / 2).translate(0, 0, -1.6)); { const u = cone.attributes.uv, p = cone.attributes.position; for (let i = 0; i < u.count; i++) u.setY(i, clamp(-p.getZ(i) / 3.2, 0, 1)); }
   const disc = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), quat = new THREE.Quaternion();
+  let seats = 0;
   const all = race.all.map((c) => {
     const mine = c.you && hero, ship = c.ship, k = buildCraft(ship, kit, { doll: mine ? null : ship.hue[0] }), FU = { uT: kit.T, uK: { value: 0 }, uC: { value: new THREE.Color(ship.hue[0]) } }, fm = keep(new THREE.ShaderMaterial({ uniforms: FU, vertexShader: FLAME_V, fragmentShader: FLAME_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     const flames = k.tails.map(({ p, r }) => { const m = new THREE.Mesh(cone, fm); m.position.copy(p); m.scale.set(r, r, 1); m.renderOrder = 4; k.body.add(m); return m; });
     const GU = { uC: { value: new THREE.Color(ship.hue[0]) }, uK: { value: 0.3 } }, glow = new THREE.Mesh(disc, keep(new THREE.ShaderMaterial({ uniforms: GU, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: GLOW_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))); glow.renderOrder = 2; scene.add(glow); scene.add(k.g); k.g.rotation.order = 'YXZ';
-    return { c, k, mine, FU, GU, flames, glow, tail: createRibbon(scene, ship.hue[0]), roll: 0, pitch: 0, slip: 0, boost: 0, dust: Math.random(), st: { t: 0, v: 0, boost: 0, steer: 0, drift: 0, trick: 0 }, gone: false };
+    return { c, k, mine, who: riders ? (mine ? riders.me : c.you ? null : riders.get(seats++)) : null, close: false, FU, GU, flames, glow, tail: createRibbon(scene, ship.hue[0]), roll: 0, pitch: 0, slip: 0, boost: 0, dust: Math.random(), st: { t: 0, v: 0, boost: 0, steer: 0, drift: 0, trick: 0 }, gone: false };
   });
-  const me = all.find((a) => a.c === race.you) || all[0], RP = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, face: 0, grounded: true, swim: false, land: 0, pace: 1, tiltX: 0, tiltZ: 0, tiltPivot: 0.6 };
+  const me = all.find((a) => a.c === race.you) || all[0];
   const cam = { yaw: me.c.yaw, x: 0, y: 0, z: 0, roll: 0, shake: 0, fov: 62, kick: 0, set: false, i: me.c.i }, old = { fov: camera.fov, zoom: camera.zoom, near: camera.near, far: camera.far }; let t = 0, film = null, done = 0, mode = 'auto'; const AT = {};
 
   // lines of air going by, when it is fast
   const LN = 70, la = new Float32Array(LN * 6), lg = keep(new THREE.BufferGeometry()), lm = keep(new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 } }, vertexShader: 'attribute float aE; varying float vE; void main(){ vE = aE; gl_Position = projectionMatrix * vec4(position, 1.); }', fragmentShader: 'varying float vE; uniform float uK; void main(){ gl_FragColor = vec4(vec3(.85, .9, 1.25) * uK * vE, 1.); }', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending })); { const e = new Float32Array(LN * 2); for (let i = 0; i < LN; i++) e[i * 2 + 1] = 1; lg.setAttribute('position', new THREE.BufferAttribute(la, 3).setUsage(THREE.DynamicDrawUsage)); lg.setAttribute('aE', new THREE.BufferAttribute(e, 1)); } const lines = new THREE.LineSegments(lg, lm), L0 = Array.from({ length: LN }, () => [Math.random() * 6.283, 2.2 + Math.random() * 6, -Math.random() * 60]); lines.frustumCulled = false; lines.renderOrder = 9; scene.add(lines);
 
   function craft(a, dt, now) {
-    const { c, k, st } = a, out = c.wreck > 0; if (out !== a.gone) { a.gone = out; if (out) a.tail.clear(); } const blink = c.safe > 0 && Math.floor(t * 14) % 2 === 0; k.g.visible = !out; a.glow.visible = !out; if (out) return;
+    const { c, k, st } = a, out = c.wreck > 0; if (out !== a.gone) { a.gone = out; if (out) a.tail.clear(); } const blink = c.safe > 0 && Math.floor(t * 14) % 2 === 0; k.g.visible = !out; a.glow.visible = !out; if (out) { if (a.who && !a.mine) a.who.char.root.visible = false; return; }
     const vf = Math.min(1.3, c.v / 200), b = (c.boosting ? 1 : 0) + (c.pad > 0 || c.kick > 0 ? 0.7 : 0); a.boost += (Math.min(1.3, b) - a.boost) * Math.min(1, dt * 7); const dr = clamp(c.drift, 0, 1);
     a.roll += ((-c.steer * (0.42 + 0.3 * dr) * (0.35 + 0.65 * vf)) - a.roll) * Math.min(1, dt * 7); a.pitch += (clamp(-Math.atan2(c.vy, Math.max(40, c.v)) * 0.85, -0.6, 0.6) - 0.05 * a.boost - a.pitch) * Math.min(1, dt * 8); a.slip += ((c.rate || 0) * 0.13 * (1 + dr) - a.slip) * Math.min(1, dt * 6);
     st.v = vf; st.boost = Math.min(1, a.boost); st.steer = c.steer; st.drift = dr; const near = v1.set(c.x, c.y, c.z).distanceToSquared(camera.position) < 420 * 420; k.g.position.set(c.x, c.y + Math.sin(t * 2.3 + c.k) * 0.06, c.z); k.g.rotation.set(a.pitch, c.yaw + a.slip, a.roll); if (near) k.update(dt, st); k.g.scale.setScalar(blink ? 0.001 : 1);
@@ -41,7 +41,7 @@ export function createRaceView(d, race) {
     if (near && c.up < 2.5 && c.v > 40) { a.dust += dt * c.v * 0.16; const n = Math.min(4, Math.floor(a.dust)); a.dust -= n; if (n) { if (h < 0.25) sparks.spray(c.x - Math.sin(c.yaw) * 2, 0.3, c.z - Math.cos(c.yaw) * 2, c.vx, c.vz, n * 2); else sparks.dust(c.x - Math.sin(c.yaw) * 2.5, h + 0.2, c.z - Math.cos(c.yaw) * 2.5, c.vx, c.vz, n, 0x8479d8, 1.7); } }
     if (near && dr > 0.25 && !c.air) { const hue = c.drift > 2 ? 0xff7ad0 : c.drift > 1.2 ? 0xffc46b : 0x8ff7e6, s = Math.sign(c.steer); if (Math.random() < dt * 55) sparks.sparks(c.x + Math.cos(c.yaw) * 1.3 * s, h + 0.7, c.z - Math.sin(c.yaw) * 1.3 * s, { x: c.vx, y: 2, z: c.vz }, 2, hue, 0.35); }
     if (c.hot > 0 && Math.random() < dt * 26) sparks.dust(c.x, c.y + 0.6, c.z, c.vx, c.vz, 1, 0x3a3048, 1.6, 9); if (c.hull < c.g.hull * 0.3 && Math.random() < dt * 12) sparks.sparks(c.x, c.y + 0.4, c.z, { x: c.vx, y: 3, z: c.vz }, 2, 0xff8a5c, 0.4);
-    if (a.mine) { k.chair.getWorldPosition(v2); k.chair.getWorldQuaternion(quat); eul.setFromQuaternion(quat, 'YXZ'); RP.x = v2.x; RP.y = v2.y - 0.6; RP.z = v2.z; RP.face = eul.y; RP.tiltX = eul.x; RP.tiltZ = eul.z; RP.tiltPivot = 0.6; hero.root.visible = !blink; hero.animate(dt, RP, 0, ridePose(c.steer, 0, now)); }
+    if (a.who) { const d2 = v1.set(c.x, c.y, c.z).distanceToSquared(camera.position); a.close = a.mine || d2 < (a.close ? 62 * 62 : 52 * 52); const seen = riders.sit(a.who, k.chair, scene, dt, now, c.steer, a.close && !blink); if (k.rider) k.rider.visible = !seen; }
   }
   /** the eye */
   function eye(dt, now) {
@@ -85,6 +85,6 @@ export function createRaceView(d, race) {
     set film(fn) { film = fn; if (fn) hero && (hero.root.visible = false); }, set mode(m) { mode = m; },
     /** how high over the head of craft c is on the screen: into out {x, y (px), show, d} */
     tag(c, out, W, H) { v3.set(c.x, c.y + 2.6, c.z); out.d = v3.distanceTo(camera.position); v3.project(camera); out.show = v3.z < 1 && Math.abs(v3.x) < 1.05 && Math.abs(v3.y) < 1.1 && c.wreck <= 0; out.x = ((v3.x + 1) / 2) * W; out.y = ((1 - v3.y) / 2) * H; return out; },
-    dispose() { void mode; for (const a of all) { scene.remove(a.k.g, a.glow); a.tail.dispose(); a.k.dispose(); } scene.remove(lines); sparks.dispose(); track.dispose(); for (const o of trash) o.dispose(); if (hero) hero.root.visible = true; camera.fov = old.fov; camera.zoom = old.zoom; camera.near = old.near; camera.far = old.far; camera.up.set(0, 1, 0); camera.updateProjectionMatrix(); },
+    dispose() { void mode; for (const a of all) { scene.remove(a.k.g, a.glow); a.tail.dispose(); a.k.dispose(); } scene.remove(lines); sparks.dispose(); track.dispose(); if (riders) riders.up(); for (const o of trash) o.dispose(); if (hero) hero.root.visible = true; camera.fov = old.fov; camera.zoom = old.zoom; camera.near = old.near; camera.far = old.far; camera.up.set(0, 1, 0); camera.updateProjectionMatrix(); },
   };
 }

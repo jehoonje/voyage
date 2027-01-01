@@ -80,7 +80,7 @@ function walls(C, c) {
   if (out > 0) {
     const soft = c.g.t === 'heavy' ? 0.4 : 1; c.vx -= c.nx * s * out * 1.18; c.vz -= c.nz * s * out * 1.18; const k = 1 - Math.min(0.3, (out / 150) * soft); c.vx *= k; c.vz *= k;
     const off = wrap(c.yaw - c.way); if (off * s > 0) c.yaw = wrap(c.yaw - off * 0.5); // (and its nose comes round along it)
-    c.scrape = out; if (out > 9) { if (c.safe <= 0) c.hull -= Math.min(30, (out - 7) * 0.24) * soft * (c.g.t === 'anyway' ? 0.5 : 1); say(c, 'wall', out); }
+    c.scrape = out; if (out > 9) { if (c.safe <= 0) c.hull -= Math.min(30, (out - 7) * 0.24) * soft * (c.frail || 1) * (c.g.t === 'anyway' ? 0.5 : 1); say(c, 'wall', out); }
   }
   void C;
 }
@@ -91,7 +91,7 @@ function posts(C, c) {
     const spring = p.what === 0, cap = spring && c.g.t === 'cap', b = spring ? 1.45 : 1.15; c.vx += ux * into * b; c.vz += uz * into * b; const v = Math.hypot(c.vx, c.vz);
     // (glanced off: its nose goes the way it was thrown, as far as that is still forward)
     if (v > 5) { const a = Math.atan2(c.vx, c.vz), q = wrap(a - c.way); c.yaw = wrap(c.yaw + wrap(c.way + clamp(q, -0.9, 0.9) - c.yaw) * 0.6); }
-    if (cap) { kick(c, 1.1, 0.24); say(c, 'spring', into); } else { const k = 1 - Math.min(0.62, into / 210); c.vx *= k; c.vz *= k; if (c.safe <= 0) c.hull -= Math.max(0, into - 10) * (spring ? 0.42 : 0.62) * (c.g.t === 'anyway' ? 0.5 : 1); say(c, spring ? 'stem' : 'rock', into); }
+    if (cap) { kick(c, 1.1, 0.24); say(c, 'spring', into); } else { const k = 1 - Math.min(0.62, into / 210); c.vx *= k; c.vz *= k; if (c.safe <= 0) c.hull -= Math.max(0, into - 10) * (spring ? 0.42 : 0.62) * (c.frail || 1) * (c.g.t === 'anyway' ? 0.5 : 1); say(c, spring ? 'stem' : 'rock', into); }
     // (and never left pushing at it: along it, to the side that is open)
     if (c.v < 40 || into > 60) { const s = Math.sign(C.line.w[c.i] - p.w) || 1, ex = c.nx * s, ez = c.nz * s; c.vx += ex * 14 + Math.sin(c.way) * 6; c.vz += ez * 14 + Math.cos(c.way) * 6; }
     C.locate(c.x, c.z, c.i, L_); c.w = L_.w; return;
@@ -117,7 +117,7 @@ export function knock(a, b) {
   if (a.wreck > 0 || b.wreck > 0) return 0; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), r = BODY * 1.5; if (d >= r || d < 1e-3 || Math.abs(a.y - b.y) > 2.6) return 0;
   const ux = dx / d, uz = dz / d, m = a.g.mass + b.g.mass, pen = r - d, ka = b.g.mass / m, kb = a.g.mass / m; a.x -= ux * pen * ka; a.z -= uz * pen * ka; b.x += ux * pen * kb; b.z += uz * pen * kb;
   const into = (a.vx - b.vx) * ux + (a.vz - b.vz) * uz; if (into <= 0) return 0; const j = into * 1.5; a.vx -= ux * j * ka; a.vz -= uz * j * ka; b.vx += ux * j * kb; b.vz += uz * j * kb;
-  const hurt = Math.max(0, into - 8) * 0.25; if (a.safe <= 0) a.hull -= hurt * ka * 2; if (b.safe <= 0) b.hull -= hurt * kb * 2; return into;
+  const hurt = Math.max(0, into - 8) * 0.25; if (a.safe <= 0) a.hull -= hurt * ka * 2 * (a.frail || 1); if (b.safe <= 0) b.hull -= hurt * kb * 2 * (b.frail || 1); return into;
 }
 /** how much of another's slipstream it is in: 0 … 1 */
 export function wakeOf(C, c, all) { let k = 0; for (const o of all) { if (o === c || o.wreck > 0) continue; const d = ahead(o.s, c.s); if (d > 5 && d < 55 && Math.abs(o.w - c.w) < 5.5) k = Math.max(k, (1 - (d - 5) / 50) ** 0.5); } return k; }

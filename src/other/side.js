@@ -207,7 +207,7 @@ export function createOtherSide(d) {
   /** what goes on while a race has the screen: the clock, the sounds, and oneself, for the others, where one stood when it began */
   function idle(dt) {
     d.clock(dt); sfx.listen(P.x, P.z); sfx.update(); d.radio(); d.autoRes(performance.now());
-    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: 0, swim: false, grounded: true, sitting: false, fishing: false, md: '', bt: 0, wx: base.x, wz: base.z }));
+    d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: 0, swim: false, grounded: true, sitting: false, fishing: false, md: '', bt: 0, rc: 1, wx: base.x, wz: base.z }));
   }
   /* ---------- a frame of it ---------- */
   function step(dt, now) {

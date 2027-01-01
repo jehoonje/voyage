@@ -2361,11 +2361,16 @@ body:has(#toast.on) #goal{opacity:0;pointer-events:none}
 .ti-friend{margin:0 0 14px;padding:10px 12px;border:2px solid var(--amber);color:#fff;font-size:13px;line-height:1.5;word-break:keep-all}
 .ti-friend[hidden]{display:none}
 
-/* ---------- ECHO RACER: the word with Nova, who runs it, and her name over her head (racer/door.js); the race's own sheet is racer/racer.css ---------- */
-#racerTalk{position:fixed;left:50%;bottom:calc(5.2em + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(26em,calc(100vw - 2em));z-index:60;padding:1em 1.1em 1em;color:#eef0ff;font-size:16px;background:linear-gradient(160deg,rgba(30,24,84,.95),rgba(14,10,46,.95));border:1.5px solid rgba(143,247,230,.5);border-radius:1.1em .3em 1.1em .3em;box-shadow:0 .6em 2.4em rgba(10,4,40,.5)}
-#racerTalk b{display:block;color:#8ff7e6;font-size:.82em;letter-spacing:.1em;margin-bottom:.35em}#racerTalk p{margin:0;min-height:2.7em;line-height:1.4}
-#racerTalk div{display:flex;gap:.6em;margin-top:.9em}#racerTalk button{flex:1;min-height:44px;border-radius:.8em .25em;border:1.5px solid rgba(160,180,255,.45);background:rgba(80,80,180,.3);color:#fff;font:600 1em/1 inherit}#racerTalk button.gg{background:linear-gradient(180deg,#d6fff6,#7df0dc);color:#0a1420;border-color:#e6fffb}
-#racerTag{position:fixed;left:0;top:0;z-index:5;pointer-events:none;color:#fff;font:700 13px/1.2 system-ui,sans-serif;text-align:center;text-shadow:0 1px 4px rgba(10,4,40,.9);white-space:nowrap}#racerTag small{display:block;color:#8ff7e6;font-size:10px;letter-spacing:.12em}
+/* ---------- ECHO RACER: the word with Nova, who runs it (as with the folk, in the race's colours), and what she is there for over her head (racer/door.js); the race's own sheet is racer/racer.css ---------- */
+#racerTalk{position:fixed;inset:0;z-index:6;pointer-events:none;font-family:var(--ui)}
+#racerTalk .fk-who{color:#8ff7e6}
+#racerTalk .fk-pile p{background:linear-gradient(160deg,rgba(38,30,104,.95),rgba(16,11,52,.95));box-shadow:inset 0 0 0 1.5px rgba(143,247,230,.5)}
+#racerTalk .fk-picks button{background:rgba(34,27,94,.94);box-shadow:inset 0 0 0 1.5px rgba(160,180,255,.45)}
+#racerTalk .fk-picks .yes{background:linear-gradient(180deg,#d6fff6,#7df0dc);color:#0a1420;box-shadow:none}
+#racerTag{position:fixed;left:0;top:0;z-index:5;pointer-events:none;color:#8ff7e6;font:700 13px/1.2 var(--ui),sans-serif;text-align:center;text-shadow:0 1px 4px rgba(10,4,40,.9);white-space:nowrap}
+/* somebody at the races, standing before her meanwhile (net.js) */
+.busy-pop{position:absolute;left:0;top:0;padding:5px 11px 6px;background:#fff;color:#0a0a0a;font:400 14px/1.2 var(--display);white-space:nowrap;will-change:transform}
+.busy-pop::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
 body.racing #racerTalk,body.racing #racerTag{display:none}
 
 /* ============================================================================================

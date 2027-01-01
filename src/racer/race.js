@@ -27,7 +27,7 @@ export function createRace({ field, laps, solo = false, rnd = Math.random, pace 
       const inp = c.pilot ? fly(C, c, c.pilot, R.all, dt) : c.auto ? fly(C, c, c.auto, R.all, dt) : c.inp;
       env.hold = hold || (c.pilot && R.t < c.react); env.last = c.laps >= laps - 1; env.back = lead - c.far; env.done = c.done; env.ease = 1;
       if (c.pilot && !c.done && R.you && R.you !== c) { const d = R.you.far - c.far; env.ease = pace * (1 + clamp(d / (d > 0 ? 1400 : 1000), -soft, 0.045)); } // (the crew keeps to your company: a little quicker behind you, a little easier ahead)
-      const was = c.laps; drive(C, c, inp, env, dt);
+      c.seen = R.you && R.you !== c ? c.far - R.you.far : 999; const was = c.laps; drive(C, c, inp, env, dt);
       for (const [what, k] of c.said) { if (c.you || what === 'wreck' || what === 'spring') R.events.push({ what, k, c }); }
       if (c.laps > was && c.laps > 0 && !c.done) { const at = R.t - Math.min(dt, (c.far - c.laps * LEN) / Math.max(30, c.v)), lap = at - c.lapAt; c.lapT.push(lap); c.lapAt = at; if (!R.fast || lap < R.fast.lap) R.fast = { c, lap }; if (c.laps >= laps) { c.done = true; c.time = at; R.order.push(c); R.events.push({ what: 'finish', c, k: R.order.length }); if (c.you && !c.auto) c.auto = newPilot(0.8, rnd); } }
     }
