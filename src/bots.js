@@ -66,7 +66,7 @@ const MAP_POSE = { ...STAND, lean: 0.12, armLX: -1.05, armRX: -1.1, armLZ: 0.16,
 const FISH_POSE = { ...STAND, lean: 0.06, armRX: -1.15, armLX: -1.0, armLZ: 0.2, armRZ: -0.1, elbowL: -0.45, elbowR: -0.35, headX: 0.12 };
 
 /** a random, coherent outfit, on either body (and only what that body is offered) */
-function randomLook() {
+export function randomLook() {
   const body = pick(BODY_KEYS), keys = (o) => forBody(o, body);
   const top = pick(keys(TOPS)), bottom = pick(keys(BOTTOMS)), shoes = pick(keys(SHOES)), hat = pick(keys(HATS));
   const acc = {};

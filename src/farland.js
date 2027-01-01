@@ -188,6 +188,7 @@ void main(){
   g = mix(g, g * vec3(.52, .5, .44), mapped * (1. - smoothstep(.2, 1.6, hM.x)) * .7); // (wet and darker along the water, as the near bank: terrainMaterial.js)
   float shade = vSh, nl = max(dot(n, uLDir), 0.);
   if (lea > .01) nl = max(dot(normalize(n + uLDir * .32 * lea), uLDir), 0.);
+  if (lea > .01) g *= mix(1., heaveLight(vW.xz, uLDir), lea); // (its waves: leaHeave.js)
   if (lea > .01) { // the nap of the sward, the waves in its tall grass, and the hills' long shadows, as the near ground has them (leaGround.js, leaLight.js)
     g *= 1. + lea * ((leaN(vW.xz * .5) - .5) * .2 * (1. - smoothstep(150., 420., d)) + (leaN(vW.xz * .19) - .5) * .14 * fine);
     if (vHot > .01) { // (combed by the wind as the near ground's is: leaGround.js)
@@ -196,7 +197,7 @@ void main(){
       s0 *= 1. - smoothstep(.4, 1.1, max(fy * .3, fx * .026)); s1 *= 1. - smoothstep(.4, 1.1, max(fy * 1.1, fx * .09));
       float s2 = (leaN(vec2(f.x * .32 + s1 * .5, f.y * 3.9)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 3.9, fx * .32))), tuft = (leaN(vec2(f.x * .3 + s2, f.y * 2.2)) - .5) * (1. - smoothstep(.4, 1.1, max(fy * 2.2, fx * .3)));
       vec3 T = normalize(vec3(D.x, .28 - dot(n.xz, D) / max(n.y, .3) + s0 * .8 + s1 * 1.1 + s2 * .7 - .3 * w, D.y));
-      g *= mix(vec3(1.), LEA_FAR * (.62 + .5 * w) * (.8 + .5 * leaSheen(T, uLDir, -v)) * (1. + s0 * .3 + s1 * .36 + s2 * .5 + tuft * .5), lea * vHot);
+      g *= mix(vec3(1.), LEA_FAR * (.6 + .62 * w) * (.76 + .36 * leaMound(f)) * (.8 + .5 * leaSheen(T, uLDir, -v)) * (1. + s0 * .3 + s1 * .36 + s2 * .5 + tuft * .5), lea * vHot);
       g = mix(g, vL.rgb * LEA_FOOT * (.8 + .3 * w), uLeaB * lea * vHot * (1. - smoothstep(300., 460., d))); // (what shows between the far blades: leaGround.js)
     }
     if (vHot < -.01) { float q = leaN(vW.xz * 2.7) * .66 + leaN(vW.xz * 1.1 + 9.) * .34, w = smoothstep(.12, .5, max(length(fwidth(vW.xz)), d * .0015)); g = mix(g, vec3(.86, .87, .82), lea * min(-vHot, 1.) * mix(smoothstep(.56, .74, q), .2 + .1 * leaN(vW.xz * .06), w) * (.75 - .35 * smoothstep(200., 700., d))); } // (daisies: white flecks, a whole hillside of them)

@@ -103,7 +103,7 @@ export function createWeather(scene, { force = null } = {}) {
   if (force === 'rainbow') timer = 1e9; // testing: a fair sky with a rainbow
   const cur = { ...STATES[state] };
   const out = { name: state, cover: cur.cover, rain: 0, snow: 0, dust: 0, fog: 0, storm: 0, flash: 0, rainbow: 0, wet: 0, snowCover: 0, strike: 0, strikeAz: 0, strikeDist: 3000 };
-  let cloudyK = 0, flashT = 0, boltT = 4, rainbowT = force === 'rainbow' ? 1e9 : 0, wasRaining = false, t = 0;
+  let over = null, cloudyK = 0, flashT = 0, boltT = 4, rainbowT = force === 'rainbow' ? 1e9 : 0, wasRaining = false, t = 0;
   const listeners = [], blown = { k: 0, x: 0.943, z: 0.333 };
 
   function pick() {
@@ -121,7 +121,9 @@ export function createWeather(scene, { force = null } = {}) {
     release() { if (!force) timer = 60 + Math.random() * 90; },
     /** a place that keeps its own weather (the salt flat's evening shower and clear nights, wondersView.js): turn
      *  to it (gently, as weather turns) and keep it; null lets the sky go its own way again. Call when it changes. */
-    steer(s) {
+    /** much: other targets than the state's own (cover), or none; at once: it has long been so (one is only just set down there) */
+    steer(s, much = null, atOnce = false) {
+      over = s ? much : null; if (atOnce && STATES[s]) Object.assign(cur, STATES[s], over);
       if (s && STATES[s]) {
         timer = 1e9;
         if (state !== s) { state = s; for (const f of listeners) f(state); }
@@ -139,7 +141,7 @@ export function createWeather(scene, { force = null } = {}) {
         timer = 150 + Math.random() * 210;
         if (next !== state) { state = next; for (const f of listeners) f(state); }
       }
-      const tg = STATES[state], k = Math.min(1, dt / 18); // ~20 s to change over
+      const tg = over ? { ...STATES[state], ...over } : STATES[state], k = Math.min(1, dt / 18); // ~20 s to change over
       for (const key in tg) cur[key] += (tg[key] - cur[key]) * k;
       cloudyK += ((state === 'cloudy' ? 1 : 0) - cloudyK) * k; // (a grey day's few flakes in the cold come and go with it)
 

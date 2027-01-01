@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-// The page is to be dark, with its rings, from the first paint (index.html #boot): so the built stylesheet stays where the page
+// The page is to be dark, with its mark, from the first paint (index.html #boot): so the built stylesheet stays where the page
 // has it, after them in the body, and not in the head where a browser waits for it with nothing drawn (in some apps' own
 // browsers that is a white page); and fonts stay files of their own, each fetched only once a letter of it is wanted.
 const sheetAfterBoot = {

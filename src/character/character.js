@@ -2,7 +2,7 @@
 // and posed through the same pose numbers the old hero used (walk / run / jump / actions).
 import * as THREE from 'three';
 import { holdBar, closedHands } from './grip.js';
-import { EYES, HAIR, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT, BODIES, kit } from './parts.js';
+import { EYES, HAIR, HAIR_OWN, HATS, TOPS, BOTTOMS, SHOES, ACCESSORIES, DEFAULT_SPEC, HEAD_PIVOT, BODIES, kit } from './parts.js';
 import { BONES, BONE, bonesFor } from './rig.js';
 import MOCAP from './mocap.js';
 import CLIPS from './clips.js';
@@ -42,7 +42,7 @@ export function sanitize(s) {
   if (!has(BODIES, o.body)) o.body = d.body;
   for (const k of ['skin', 'iris', 'hairColor', 'hatColor', 'topColor', 'topAccent', 'bottomColor', 'shoesColor', 'soleColor']) if (!isCol(o[k])) o[k] = d[k];
   if (!has(EYES, o.eyes)) o.eyes = d.eyes;
-  if (!has(HAIR, o.hair)) o.hair = d.hair;
+  if (!has(HAIR, o.hair) && !has(HAIR_OWN, o.hair)) o.hair = d.hair;
   if (!has(HATS, o.hat)) o.hat = d.hat;
   if (!has(TOPS, o.top)) o.top = d.top;
   if (!has(BOTTOMS, o.bottom)) o.bottom = d.bottom;
@@ -458,7 +458,7 @@ function buildFace(face, s) {
     const lens = toon({ color: s.acc.goggles.c });
     for (const sd of [-1, 1]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.034, 20, 12).scale(1.5, 0.75, 0.6), lens); l.position.set(sd * 0.055, 1.2, 0.186); face.add(l); }
   }
-  const H = HAIR[s.hair];
+  const H = HAIR[s.hair] || HAIR_OWN[s.hair];
   if (H.tie) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 8, 16), cloth(0xc84a4a)); t.position.set(...H.tie); t.rotation.x = 0.9; face.add(t); }
   face.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return lids;

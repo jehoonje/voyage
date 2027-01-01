@@ -248,7 +248,8 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         else if (now - f.at > PRESENCE_STALE) continue;
       }
       const id = typeof last.id === 'string' && ID_RE.test(last.id) ? last.id : key;
-      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z) });
+      const o = Array.isArray(last.o) && last.o.length === 2 && last.o.every((v) => Number.isFinite(v) && Math.abs(v) < 2e4) ? { x: last.o[0], z: last.o[1] } : null; // (on the other side of a sky lens: where there)
+      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z), o });
       seen.add(key);
     }
     for (const key of [...online.keys()]) if (!seen.has(key)) online.delete(key);
@@ -304,7 +305,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
     if (p.ghost) { p.ghost.dispose(); p.ghost = null; }
     if (beastOf && p.beast) beastOf(p, 0, 0);
     onEvent && onEvent({ type: 'gone', from: p.id });
-    p.label.remove(); pops.drop(p.id);
+    p.label.remove(); if (p.busy) { p.busy.remove(); p.busy = null; } pops.drop(p.id);
     peers.delete(p.id);
   }
 
@@ -333,7 +334,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       const md = typeof m.md === 'string' && MD_RE.test(m.md) ? (m.md === 'g' && m.ws ? 'w' : m.md) : ''; // (a wingsuit goes out as a paraglider with a mark on it: what the apps before it can draw)
       // (a diver below the old sea floor sends its true depth as dy: the 1.1.1 apps and before keep to y)
-      const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md, bt: Number.isInteger(m.bt) ? m.bt : 0 };
+      const s = { at, x: num(m.x) - OX, y: Number.isFinite(m.dy) && Math.abs(m.dy) < 2000 ? m.dy : num(m.y, 2000), z: num(m.z), f: num(m.f, 10), v: Math.min(40, Math.abs(num(m.v))), sw: !!m.sw, si: !!m.si, fi: !!m.fi, g: m.g !== false, md, bt: Number.isInteger(m.bt) ? m.bt : 0, rc: m.rc === 1 };
       // in a house's room: where in it (its own frame, metres)
       if (Array.isArray(m.rm) && m.rm.length === 2 && m.rm.every((v) => Number.isFinite(v) && Math.abs(v) < 20)) { s.rl = m.rm[0]; s.rz = m.rm[1]; if (Number.isInteger(m.st) && m.st > 0 && m.st < 200) s.seat = m.st; } // (st: the kind of piece they sit on there)
       // a jump across the map (travel): start again from there, rather than sliding all the way
@@ -501,10 +502,10 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       updateCells(s.x + OX, s.z, ring && !OX ? ring.across(s.x, s.z) : null);
       // send my state: often while it changes, now and then while still
-      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''}${s.bt || ''},${s.rm ? s.rm.join(',') + ',' + (s.seat || 0) : ''}`;
+      const sig = `${s.x.toFixed(1)},${s.y.toFixed(1)},${s.dy === undefined ? '' : s.dy.toFixed(1)},${s.z.toFixed(1)},${s.face.toFixed(2)},${s.swim},${s.sitting},${s.fishing},${s.md || ''}${s.bt || ''}${s.rc ? 'r' : ''},${s.rm ? s.rm.join(',') + ',' + (s.seat || 0) : ''}`;
       if ((sig !== lastSig && wall >= sendAt) || wall >= sendAt + SEND_IDLE) {
         lastSig = sig; sendAt = wall + SEND_MOVING;
-        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.bt ? { bt: s.bt } : {}), ...(s.rm ? { rm: s.rm, ...(s.seat ? { st: s.seat } : {}) } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
+        send({ t: 'st', ts: Math.round(performance.now()), x: +(s.x + OX).toFixed(2), y: +s.y.toFixed(2), z: +s.z.toFixed(2), f: +s.face.toFixed(3), v: +s.speed.toFixed(2), sw: s.swim, si: s.sitting, fi: s.fishing, g: s.grounded, md: s.md === 'w' ? 'g' : s.md || '', ...(s.md === 'w' ? { ws: 1 } : {}), ...(s.bt ? { bt: s.bt } : {}), ...(s.rc ? { rc: 1 } : {}), ...(s.rm ? { rm: s.rm, ...(s.seat ? { st: s.seat } : {}) } : {}), ...(s.dy !== undefined ? { dy: +s.dy.toFixed(2) } : {}) });
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
@@ -514,12 +515,13 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         // which 25 m square you are in, never the spot; those near you get the exact one over the cells above
         // (over on the other side: at the lens you went in by, as far as the world at home can tell)
         const gx = Math.round((s.wx ?? s.x) / WORLD_GRID) * WORLD_GRID, gz = Math.round((s.wz ?? s.z) / WORLD_GRID) * WORLD_GRID;
-        const sig = `${gx},${gz},${me.name}`;
+        const over = s.ov ? [Math.round(s.x / WORLD_GRID) * WORLD_GRID, Math.round(s.z / WORLD_GRID) * WORLD_GRID] : null; // (and, for the apps that know of it, where over there)
+        const sig = `${gx},${gz},${me.name},${over || ''}`;
         if (sig !== presenceSig || wall >= presenceBeat) {
           presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;
           beatN = (beatN + 1) % 1e6;
           if (echoSeen && echoWant < 0 && presenceCh.live()) { echoWant = beatN; echoSince = wall; } // (before: it can come back at once)
-          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, b: beatN });
+          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, ...(over ? { o: over } : {}), b: beatN });
         }
       }
       if (presenceCh) {
@@ -569,7 +571,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         const vis = shown.has(p) && !!p.char && p.char.ready && (!warm || p.warm === 'done' || (p.warm === 'pending' && now - p.warmAt > 1.5)); // (never held back long)
         if (p.char) p.char.root.visible = vis;
         if (p.ghost) p.ghost.show(vis);
-        if (!vis) { if (beastOf && p.beast) { beastOf(p, 0, dt); p.beast = 0; } setHidden(p.label, true); pops.place(p.id, dt); continue; }
+        if (!vis) { if (beastOf && p.beast) { beastOf(p, 0, dt); p.beast = 0; } setHidden(p.label, true); if (p.busy) p.busy.hidden = true; pops.place(p.id, dt); continue; }
         const want = Math.min(DELAY_MAX, Math.max(DELAY_MIN, Math.min(0.25, p.gap || 0.2) + (p.late || 0) + 0.03));
         p.delay = p.delay === undefined ? want : p.delay + (want - p.delay) * Math.min(1, dt * 1.5); // (eased: no lurch)
         let q = sampleAt(p, now - p.delay), seat = 0; if (ring) { const r = ring.beside(q); if (r) q = { ...q, ...r }; }
@@ -608,14 +610,16 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         // name tag (and what they just caught) above the head
         tmpV.set(p.P.x, p.P.y + (p.beast || 2.05), p.P.z).project(camera);
         const dist = Math.sqrt((p.P.x - s.x) ** 2 + (p.P.z - s.z) ** 2);
-        if (tmpV.z > 1 || dist > 70) { setHidden(p.label, true); pops.place(p.id, dt); }
+        if (tmpV.z > 1 || dist > 70) { setHidden(p.label, true); if (p.busy) p.busy.hidden = true; pops.place(p.id, dt); }
         else {
           setHidden(p.label, false);
           if (p.sayT > 0) { p.sayT -= dt; p.label.textContent = `${p.name} · ${p.say}`; p.label.classList.add('say'); }
           else if (p.label.classList.contains('say')) { p.label.textContent = p.name; p.label.classList.remove('say'); }
           const lx = Math.round(((tmpV.x + 1) / 2) * w), ly = Math.round(((1 - tmpV.y) / 2) * h);
           if (lx !== p.lx || ly !== p.ly) { p.lx = lx; p.ly = ly; p.label.style.transform = `translate(${lx}px, ${ly}px) translate(-50%, -100%)`; } // (whole pixels: no restyle for a sliver)
-          pops.place(p.id, dt, lx, ly - 26); // an emoji: just above the name
+          if (q.rc !== !!p.busy) { if (p.busy) { p.busy.remove(); p.busy = null; } else { p.busy = document.createElement('div'); p.busy.className = 'busy-pop'; p.busy.textContent = tt('In a race'); p.label.parentNode.append(p.busy); } }
+          if (p.busy) { p.busy.hidden = false; p.busy.style.transform = `translate(${lx}px, ${ly - 34}px) translate(-50%, -100%)`; } // (away at ECHO RACER, standing before who runs it: racer/door.js)
+          pops.place(p.id, dt, lx, ly - (p.busy ? 66 : 26)); // an emoji: just above the name
           const op = Math.round(Math.max(0.35, 1 - dist / 70) * 50) / 50;
           if (op !== p.op) { p.op = op; p.label.style.opacity = String(op); }
         }

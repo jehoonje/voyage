@@ -212,14 +212,14 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
 - `sfx/23_underwater_stroke.mp3`, `sfx/24_plunge_under.mp3`, `sfx/25_break_surface.mp3` and `sfx/amb/underwater.mp3` — made for
   this game by its author with ElevenLabs' sound-effects generator (trimmed, and the bed looped, here).
-- `models/wonder-flora.glb`, `models/swamp-flora.glb`, `models/blossom-flora.glb`, `models/desert-flora.glb`, `models/cacti.glb`, `models/fruit-cactus.glb`, `models/fall-trees.glb` and `models/meadow-flora.glb` — plants (and a few rocks) generated with TreeGen Studio
+- `models/wonder-flora.glb`, `models/swamp-flora.glb`, `models/blossom-flora.glb`, `models/desert-flora.glb`, `models/cacti.glb`, `models/fruit-cactus.glb` and `models/fall-trees.glb` — plants (and a few rocks) generated with TreeGen Studio
   (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its
   presets Black Alder, River Birch, Red Osier Dogwood, Salmonberry, Western Sword Fern, Ostrich Fern, Lady Fern,
   Old Man Saltbush, Big Sagebrush, Seashore Dropseed, Bald Cypress, Black Tupelo, Buttonbush, Broadleaf Cattail,
   Common Reed, White Water Lily, and for the blossom hills Cherry Bloom (in three shades of pink, and its old variant), Tibetan Cherry, Peach Tree, Almond Tree, Eastern Redbud,
   Satsuki Azalea, Japanese Spirea, Garden Cosmos, Common Poppy, Cornflower, Oxeye Daisy, Large-leaved Lupine,
   California Poppy, Pink Muhly, Purple Coneflower, Common Yarrow, Royal Bluebell, Black-eyed Susan, Treasure Flower,
-  Yellow Flag Iris, Marsh Marigold, White Water Lily and the rocks Glacial Erratic and Limestone Outcrop, for the deserts Joshua Tree, Golden Barrel Cactus, Blue Agave, Creosote Bush, Brittlebush and Madagascar Ocotillo (desert-flora.glb, baked in node by `tools/flora-bake/bake-node.mjs`), for the autumn woods Japanese Maple, Sugar Maple and Tamarack, for the deserts Saguaro, Organ Pipe Cactus, Mandacaru and Blue Column Cactus, and all about the meadows Oxeye Daisy, Black-eyed Susan and Garden Cosmos (these with their own full-size pictures and relief), baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
+  Yellow Flag Iris, Marsh Marigold, White Water Lily and the rocks Glacial Erratic and Limestone Outcrop, for the deserts Joshua Tree, Golden Barrel Cactus, Blue Agave, Creosote Bush, Brittlebush and Madagascar Ocotillo (desert-flora.glb, baked in node by `tools/flora-bake/bake-node.mjs`), for the autumn woods Japanese Maple, Sugar Maple and Tamarack and for the deserts Saguaro, Organ Pipe Cactus, Mandacaru and Blue Column Cactus (these with their own full-size pictures and relief), baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
   notice: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
   associated documentation files (the "Software"), to deal in the Software without restriction, including without
   limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
@@ -254,6 +254,11 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   for this game, sculpted by script (`tools/pets.blend.py`), moved by our own code (`src/pets/`), no outside source.
 - The type of the book's pages — **Gowun Batang** by Yang Heeryu (https://github.com/yangheeryu/Gowun-Batang),
   SIL Open Font License 1.1, unmodified, through `@fontsource/gowun-batang`.
+- `racer/film.mp4`, `racer/film.jpg`, `racer/crafts.webp` — ECHO RACER (`src/racer/`): the film behind its title (six moments of a race between
+  eight of the crew, drawn by the game itself and kept frame by frame), a still of it, and its twenty craft in small. The craft, the course, the
+  mark, the sounds and the two pieces of music (`src/racer/sound.js`) are all made for this game, in code: no outside source.
+- The type of ECHO RACER — **Michroma** by The Michroma Project Authors, **Oxanium** by Severin Meyer, **Press Start 2P** by CodeMan38,
+  SIL Open Font License 1.1, unmodified, through `@fontsource/michroma`, `@fontsource/oxanium`, `@fontsource/press-start-2p`.
 - Techniques, no code or files taken: the ring, the clouds, the air and the far land (`src/heavens.js`, `src/cloudSea.js`,
   `src/airlight.js`, `src/farland.js`) are our own; the clouds' noise packs two heights of a volume into one texture as
   Inigo Quilez describes (https://iquilezles.org/articles/).
@@ -358,4 +363,7 @@ Full licence texts: `public/credits/licenses/`. The page players see: `public/cr
 | Anton <https://github.com/googlefonts/AntonFont> | OFL-1.1 |
 | Black Han Sans <https://github.com/zesstype/Black-Han-Sans> | OFL-1.1 |
 | Gowun Batang <https://github.com/yangheeryu/Gowun-Batang> | OFL-1.1 |
+| Michroma <https://github.com/googlefonts/Michroma-font> | OFL-1.1 |
+| Oxanium <https://github.com/sevmeyer/oxanium> | OFL-1.1 |
+| Press Start 2P <https://fonts.google.com/specimen/Press+Start+2P> | OFL-1.1 |
 | Noto Sans KR (served by Google Fonts, not in the build) | OFL-1.1 |

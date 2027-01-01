@@ -222,6 +222,7 @@ function createSfx() {
       for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
     }
     if (ctx.state === 'suspended') ctx.resume().then(applyMusic).catch(() => {});
+    for (const [name, t] of tracks) if (t.prime) { t.prime = false; t.el.play().then(() => { if (name !== wantTrack || !wantLevel) t.el.pause(); }).catch(() => {}); } // (soon to be wanted: started once by a tap, an iPhone lets it play later without one; not heard till then)
     // the music wanted before the first tap starts now (an <audio> has to be started from a tap on iPhones)
     if (wantTrack && wantLevel > 0) { const t = track(wantTrack); if (t.el.paused) t.el.play().catch(() => {}); applyMusic(); }
     if (plazaWant > 0) plazaApply(); // (the plaza's music too: an <audio> has to be started from a tap on iPhones)
@@ -283,6 +284,8 @@ function createSfx() {
       if (name) track(name);
       applyMusic();
     },
+    /** a piece that will be wanted soon: on its way already, and from its beginning */
+    cue(name) { if (!AC || (name === wantTrack && wantLevel)) return; const t = track(name); if (t.el.currentTime > 0) t.el.currentTime = 0; t.prime = true; },
     get playing() { return wantTrack && wantLevel ? { name: wantTrack, level: wantLevel } : null; },
     /** the plazas' music at this level 0..1 (0 = fade out); call often (main.js: a few times a second) */
     plaza(level) {

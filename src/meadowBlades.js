@@ -16,6 +16,7 @@ import { windTime } from './wind.js';
 import { groundVersion, changedSince } from './homeGround.js';
 import { LOOP, stale } from './curl/loop.js';
 import { LEA_FIELDS } from './greatMeadows.js';
+import { HEAVE, HEAVE_LIGHT } from './leaHeave.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
 /** the little one that goes along (pets/): where it stands (x, z), and how far the grass gives way to it (0: there is none) */
@@ -53,12 +54,16 @@ vec2 leaLay(vec2 p, out vec2 D){
 }
 /** the waves the wind drives over it, 0 in a trough .. 1 on a crest, f: leaLay's: the blades bow by it, and the ground far beyond them,
  *  where no blade is drawn, is light and dark by it (leaGround.js, farland.js) */
-float leaWave(vec2 f, float t){
-  float w = gustN(vec2((f.x - t * 7.5) * .05, f.y * .016)) * .6 + gustN(vec2((f.x - t * 9.) * .13 + 31., f.y * .038)) * .32 + gustN(vec2((f.x - t * 10.) * .34 + 7., f.y * .1)) * .14;
-  return smoothstep(.3, .78, w);
-}
+vec3 leaGusts(vec2 f, float t){ return vec3(gustN(vec2((f.x - t * 6.5) * .05, f.y * .019)), gustN(vec2((f.x - t * 7.5) * .14 + 31., f.y * .06)), gustN(vec2((f.x - t * 8.5) * .37 + 7., f.y * .17))); }
+float leaCrest(vec3 g){ return smoothstep(.3, .76, dot(g, vec3(.42, .4, .25))); }
+/** how far (radians) the wind swings round from its way there: it is never one wind, whole patches of the grass turn with it, now this way, now that */
+float leaSwirl(vec3 g){ return g.x * 1.1 + g.z * .3 - g.y * 1.4; }
+float leaWave(vec2 f, float t){ return leaCrest(leaGusts(f, t)); }
+/** how high the sward stands at f, 0..1: it grows in long soft mounds with hollows between them, drawn out along the wind (jehoon's picture of Jan 1) */
+float leaMound(vec2 f){ return smoothstep(.16, .84, gustN(f * vec2(.082, .165) + 19.)); }
 /** the light running along grass that lies over T, as along combed hair: 0..1 */
 float leaSheen(vec3 T, vec3 L, vec3 V){ float t = dot(T, normalize(L + V)); return pow(max(0., 1. - t * t), 14.); }
+${HEAVE_LIGHT}
 ${PET_GLSL}
 `;
 
@@ -112,22 +117,25 @@ void main(){
 #endif
   // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
   // old leaves under them spread
-  float steep = smoothstep(.4, .92, eye.y / d);
-  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old)) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
+  float steep = smoothstep(.4, .92, eye.y / d), hvL = 1., up2 = 0.;
+  if (fine > .5 && uHvA.w > 0.) { vec2 hg; float hh = heaveSum(root.xz - cameraPosition.xz, uHvA, uHvB, uHvC, hg); hvL = heaveLit(hh, hg, uSunWay); up2 = smoothstep(.04, .42, -dot(hg, eye.xz) / d); up2 *= 1. - old; steep = max(steep, up2 * .8); } // (on the great meadows' waves a slope stands up to the eye, and is looked down on like level ground from above)
+  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old) + up2 * .55) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
   float gust = gustAt(root.xz, uTime);
   float shake = sin(uTime * (4.2 + 2.6 * r1) + r2 * 6.28 + dot(root.xz, vec2(.9, .7))) * (.05 + .13 * gust);
   vec2 b = f * (aF.z * (.7 + .6 * r2) + steep * .5) + WIND * (gust * (.75 + .35 * r1) + .1) + vec2(-WIND.y, WIND.x) * shake + WIND * shake * .6;
-  float wave = 0.;
+  float wave = 0., mound = .6;
   vec2 LD = WIND; float comb = 0.;
   if (tall > .5) { // the great meadows': every blade laid over the way the wind goes there, and down the hill, further as a wave goes over
     vec2 lf = leaLay(root.xz, LD); LD -= aSlope * .8; LD /= max(length(LD), .35);
-    wave = leaWave(lf, uTime);
+    vec3 gs = leaGusts(lf, uTime); wave = leaCrest(gs);
 #ifdef SHEET
     comb = (gustN(vec2(lf.x * .026, lf.y * .3)) - .5) * .7 + (gustN(vec2(lf.x * .09, lf.y * 1.1 + 7.)) - .5) * .6; comb *= smoothstep(25., 90., d); len *= 1. + comb * .5; // (combed in locks, light and dark, long after a single blade can be told from the next)
 #endif
-    b = f * aF.z * .3 + LD * (.85 + .8 * wave + .3 * r1) + vec2(-LD.y, LD.x) * (shake * .7 + (r2 - .5) * .34) + LD * shake * .5;
+    mound = leaMound(lf); len *= .74 + .6 * mound;
+    float sw = leaSwirl(gs) * (.85 + .7 * wave), cs = cos(sw), sn = sin(sw); LD = vec2(LD.x * cs - LD.y * sn, LD.x * sn + LD.y * cs);
+    b = f * (aF.z * .26 + up2 * .8) + LD * (.72 + 1.0 * wave + .28 * r1) + vec2(-LD.y, LD.x) * (shake * .5 + (r2 - .5) * .3) + LD * shake * .4;
   }
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
@@ -170,7 +178,8 @@ void main(){
   col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old) * (1. - .8 * fine)); // (autumn's: some rust, some bleached)
   col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
   vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
-  if (tall > .5) vCol *= (.6 + .55 * wave) * (.74 + .36 * t); // (and so a whole wave of it does: light and dark run over the field)
+  vCol *= hvL;
+  if (tall > .5) vCol *= (.64 + .66 * wave) * (.64 + .48 * t) * (.74 + .4 * mound); // (and so a whole wave of it does: light and dark run over the field)
 #ifdef SHEET
   { float far = smoothstep(40., 260., d); vCol *= mix(1., (1. + .9 * (1. - t)) * .92, far * .8); vCol *= 1. + comb * .85; } // (its dark foot is lost to the eye with distance)
   if (petal) vCol = vec3(1.02, 1.05, 1.);
@@ -290,11 +299,13 @@ export class Cull {
   }
   /** may anything within r m of the upright line at (x, z), so much (tall: m) over or under the eye at the most, be in view? (asked first: no height need be known) */
   may(x, z, r, tall) {
+    tall += HEAVE.slack;
     const p = this.p, y = this.y;
     return p[0] * x + p[1] * y + p[2] * z + p[3] > -r - Math.abs(p[1]) * tall && p[4] * x + p[5] * y + p[6] * z + p[7] > -r - Math.abs(p[5]) * tall;
   }
   /** is a ball of radius r at (x, y, z) in view? */
   sees(x, y, z, r) {
+    r += HEAVE.slack; // (the great meadows' waves: drawn so much higher or lower than it stands)
     const p = this.p;
     return p[0] * x + p[1] * y + p[2] * z + p[3] > -r && p[4] * x + p[5] * y + p[6] * z + p[7] > -r
       && p[8] * x + p[9] * y + p[10] * z + p[11] > -r && p[12] * x + p[13] * y + p[14] * z + p[15] > -r;

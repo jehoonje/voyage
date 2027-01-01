@@ -366,7 +366,7 @@ export function createGrass(scene) {
     for (let k = 0; k < 3; k++) out[k] = (tmp[k] / LEA_BLADE[k]) * v;
     out[1] = -out[1]; if (tall) out[0] = -out[0]; // (below 0: the shaders know it by that)
     const short = 0.27 + s.fir * 0.24 + s.daisy * 0.3 - s.wood * 0.08;
-    return -(tall ? (1.12 + 0.35 * r) * (0.5 + 0.5 * s.wind) : short * (0.8 + r * 0.45)) * tr * (0.98 + 0.2 * vnoise(x * 0.09 + 13, z * 0.09 - 21));
+    return -(tall ? (1.12 + 0.35 * r + (0.38 + 0.1 * r) * sstep(0.55, 0.9, s.wind)) * (0.5 + 0.5 * s.wind) : short * (0.8 + r * 0.45)) * tr * (0.98 + 0.2 * vnoise(x * 0.09 + 13, z * 0.09 - 21));
   }
 
   const grass = nearAndFar(scene, {

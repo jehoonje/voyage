@@ -64,10 +64,9 @@ const DEFS = `#define average three_average
 #define UNION_CLIPPING_PLANES 0
 #define USE_FOG
 `;
-const { STONE_PATCH } = await import('../src/lensView.js');
-const stoneV = (src) => src.replace('#include <common>', '#include <common>\n' + STONE_PATCH.head).replace('#include <begin_vertex>', '#include <begin_vertex>' + STONE_PATCH.body);
-const STONES = { 'lens-stones': [DEFS + '#define FLAT_SHADED\nin vec3 color;\n' + stoneV(THREE.ShaderLib.lambert.vertexShader), DEFS + '#define FLAT_SHADED\nvec4 linearToOutputTexel(vec4 v){ return v; }\n' + THREE.ShaderLib.lambert.fragmentShader],
-  'lens-stones-depth': [DEFS + '#define DEPTH_PACKING 3201\n' + stoneV(THREE.ShaderLib.depth.vertexShader), DEFS + '#define DEPTH_PACKING 3201\n' + THREE.ShaderLib.depth.fragmentShader] };
+const { stonePatch: lensStonePatch } = await import('../src/lensStones.js');
+const lensStone = (lib, depth) => { const sh = { vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader }, D = DEFS + (depth ? '#define DEPTH_PACKING 3201\n' : ''); lensStonePatch(sh, depth); return [D + sh.vertexShader, D + (depth ? '' : 'vec4 linearToOutputTexel(vec4 v){ return v; }\n') + sh.fragmentShader]; };
+const STONES = { 'lens-stones': lensStone('lambert', false), 'lens-stones-depth': lensStone('depth', true) };
 // the foliage: the snow and the sun through the leaves (vegetation.js), on three's Lambert
 const RIM = 'outgoingLight += diffuseColor.rgb * uRim * pow(max(1. - abs(dot(normal, geometryViewDir)), 0.), 2.);\n#include <opaque_fragment>';
 // (vegetation.js needs a page to load, so its light through the leaves is read as text)
@@ -110,10 +109,9 @@ const { sheetShaders } = await import('../src/meadowBlades.js'), { leaSheetGlsl 
   const cx = new Proxy({}, { get: (t, k) => (k === 'getImageData' || k === 'createImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   globalThis.matchMedia ??= () => ({ matches: false }); globalThis.document ??= { createElement: () => ({ getContext: () => cx, style: {} }) };
   const { createMeadowGrass } = await import('../src/whorl/grassView.js'), sc = new THREE.Scene(), seen = new Set(); createMeadowGrass(sc); sc.traverse((o) => { const m = o.material; if (!m || seen.has(m.vertexShader)) return; seen.add(m.vertexShader); const k = 'whorl-blades' + (seen.size - 1); GRASS[k] = [DEFS + m.vertexShader, DEFS + m.fragmentShader]; GRASS[k + '-shadowed'] = [SHADOWED + m.vertexShader, SHADOWED + m.fragmentShader]; }); }
-// the great meadows' flowers and clouds (leaFlowers.js, leaClouds.js)
-const { FLOWER_SHADERS } = await import('../src/leaFlowers.js'), { CLOUD_SHADERS } = await import('../src/leaClouds.js');
+// the great meadows' flowers (leaFlowers.js)
+const { FLOWER_SHADERS } = await import('../src/leaFlowers.js');
 for (const [k, [v, f]] of Object.entries(FLOWER_SHADERS)) { GRASS[k] = [DEFS + v, DEFS + f]; GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
-Object.assign(GRASS, CLOUD_SHADERS);
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };

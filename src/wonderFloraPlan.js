@@ -22,7 +22,7 @@
 //
 // The same for everyone: a fixed jittered grid, hashed, over the land's own heights (world.js sample).
 import { hash2, vnoise, sstep } from './noise.js';
-import { sample, biome, autumnAt, winterAt } from './world.js';
+import { sample, biome } from './world.js';
 import { archClear } from './arches.js';
 import { rockyPatch, BARE_DUNE } from './desertFields.js';
 import { FALLS, useFalls, SALT as SALT0, FLORA_R, FLORA_BANK, floraGround, riverDist, fallsDist, fallsWater, wonderClear, saltAt, saltD } from './wonders.js';
@@ -97,10 +97,6 @@ export const FLORA_KINDS = {
   gazania: { file: 'blossom', h: 0.3, sc: [1.4, 0.6], r: 0, far: 70, lit: 1.05, cap: 1800 },
   iris: { file: 'blossom', h: 0.9, sc: [0.9, 0.5], r: 0, far: 90, lit: 1.0, cap: 1200 },
   marigold: { file: 'blossom', h: 0.4, sc: [1.1, 0.5], r: 0, far: 80, lit: 1.0, cap: 1200 },
-  // the wildflowers out in the open country (meadow-flora.glb; planMeadowCell)
-  wildDaisy: { file: 'meadow', h: 0.59, sc: [1.4, 0.5], r: 0, far: 72, lit: 0.86, asPainted: true, cap: 1800 },
-  wildSusan: { file: 'meadow', h: 0.74, sc: [1.2, 0.45], r: 0, far: 72, lit: 0.68, asPainted: true, cap: 1600 },
-  wildCosmos: { file: 'meadow', h: 0.9, sc: [1.1, 0.4], r: 0, far: 72, lit: 0.7, asPainted: true, cap: 1600 },
   pondlily: { file: 'blossom', h: 0.14, sc: [0.9, 0.7], r: 0, far: 90, lit: 1.0, cap: 1200 },
 };
 export const TREE_KINDS = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo', 'cherryA', 'cherryB', 'cherryC', 'redbud', 'cherryOld', 'tibetan', 'peach', 'almond', 'joshua', 'joshuaB']);
@@ -374,39 +370,6 @@ export function planBloomCell(ci, cj) {
     const kind = KINDS_F[best];
     if (h < 0.4 && !WET_F.has(kind)) continue;
     put(out, kind, x, z, h - 0.04, hash2(gx + 31, gz - 17));
-  }
-  return out;
-}
-
-/* ------------------------------------------------------------------------------------------ the open country's wildflowers */
-
-/** one 32 m cell of the meadows and the light woods: oxeye daisies, black-eyed Susans and garden cosmos
- *  (jehoon asked for them, Dec 31), each in drifts of its own standing up out of the grass, plain grass between, a few strays round about. The
- *  blossom hills, the autumn walks and December's snow have their own ground */
-export const MEADOW_CELL = 32;
-const WILD = ['wildDaisy', 'wildSusan', 'wildCosmos'];
-/** 0..1: how thick a drift of kind k stands here */
-export const wildDrift = (k, x, z) => sstep(0.3, 0.56, vnoise(x * 0.021 + k * 37.3 + 5, z * 0.021 - k * 21.7) * 0.75 + vnoise(x * 0.09 - k * 11, z * 0.09 + k * 7) * 0.25);
-export function planMeadowCell(ci, cj) {
-  const out = [], x0 = ci * MEADOW_CELL, z0 = cj * MEADOW_CELL, G = 4, GN = MEADOW_CELL / G + 1, gh = new Float32Array(GN * GN), gw = new Float32Array(GN * GN); let any = 0;
-  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-    const x = x0 + i * G, z = z0 + j * G, s = sample(x, z), b = biome(s); gh[j * GN + i] = s.h;
-    const open = b === 'meadow' ? 1 : b === 'forest' ? 0.4 : 0; // (the woods: thinner, where light comes in; none in the jungle: jehoon, Dec 31)
-    const w = s.h < 0.9 || s.h > 60 || s.riv || s.wet || s.bloom > 0.05 || s.fire > 0.04 || s.swamp > 0.2 || s.salt > 0.1 ? 0 : open * (1 - Math.max(autumnAt(x, z), winterAt(x, z))) * (1 - wonderClear(x, z) * 0.7) * (s.lea > 0 ? 0 : 1); // (the great meadows have their own, and few: leaFlowers.js)
-    gw[j * GN + i] = w; any = Math.max(any, w);
-  }
-  if (any < 0.05) return out;
-  const step = 1.0, n = MEADOW_CELL / step;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const gx = ci * n + i, gz = cj * n + j, x = x0 + (i + hash2(gx * 3 + 21, gz * 7 - 13)) * step, z = z0 + (j + hash2(gx * 5 - 16, gz * 11 + 22)) * step;
-    const fi = (x - x0) / G, fj = (z - z0) / G, i0 = Math.min(GN - 2, Math.floor(fi)), j0 = Math.min(GN - 2, Math.floor(fj)), u = fi - i0, v = fj - j0, k = j0 * GN + i0;
-    const w = Math.min(gw[k], gw[k + 1], gw[k + GN], gw[k + GN + 1]); if (w <= 0) continue;
-    const r = hash2(gx * 13 + 29, gz * 17 - 11); let best = 0, bv = 0;
-    for (let q = 0; q < 3; q++) { const d = wildDrift(q, x, z); if (d > bv) { bv = d; best = q; } }
-    if (r > (0.5 * bv + 0.014) * w) continue;
-    if (bv < 0.05) best = Math.floor(hash2(gx - 3, gz + 8) * 3);
-    if (Math.max(Math.abs(gh[k + 1] - gh[k]), Math.abs(gh[k + GN] - gh[k])) / G > 0.6) continue; // too steep
-    put(out, WILD[best], x, z, sample(x, z).h - 0.04, hash2(gx + 51, gz - 37));
   }
   return out;
 }

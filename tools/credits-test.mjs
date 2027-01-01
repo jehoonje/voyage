@@ -10,7 +10,7 @@ const urls = [...new Set([...lic.matchAll(/https:\/\/sketchfab\.com\/3d-models\/
 const missing = urls.filter((u) => page.split(`"${u}"`).length !== 3);
 ok('every CC BY model is credited, in Korean and in English', urls.length > 0 && !missing.length, missing.join(' ') || `${urls.length}`);
 
-const OF = { three: 'three', '@supabase/supabase-js': 'supabase-js', '@capacitor/core': 'capacitor', '@capacitor/ios': 'capacitor', '@capacitor/app': 'capacitor-plugins', '@capacitor/haptics': 'capacitor-plugins', '@capacitor/splash-screen': 'capacitor-plugins', '@capgo/capacitor-social-login': 'capacitor-social-login', '@fontsource/anton': 'anton', '@fontsource/black-han-sans': 'black-han-sans', '@fontsource/gowun-batang': 'gowun-batang' };
+const OF = { three: 'three', '@supabase/supabase-js': 'supabase-js', '@capacitor/core': 'capacitor', '@capacitor/ios': 'capacitor', '@capacitor/app': 'capacitor-plugins', '@capacitor/haptics': 'capacitor-plugins', '@capacitor/splash-screen': 'capacitor-plugins', '@capgo/capacitor-social-login': 'capacitor-social-login', '@fontsource/anton': 'anton', '@fontsource/black-han-sans': 'black-han-sans', '@fontsource/gowun-batang': 'gowun-batang', '@fontsource/michroma': 'michroma', '@fontsource/oxanium': 'oxanium', '@fontsource/press-start-2p': 'press-start-2p' };
 for (const d of Object.keys(JSON.parse(read('package.json')).dependencies)) ok(`${d} is on the page`, !!OF[d] && page.includes(`/credits/licenses/${OF[d]}.txt`));
 for (const f of new Set([...page.matchAll(/\/credits\/licenses\/[\w-]+\.txt/g)].map((m) => m[0]))) ok(`${f} is there`, read('public' + f).length > 500);
 

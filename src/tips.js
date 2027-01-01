@@ -64,10 +64,10 @@ export function createTips({ tt = (s) => s, canShow = () => true, may = () => tr
         const glyph = clock.getBoundingClientRect().top + (lh(cs) - parseFloat(cs.fontSize)) / 2;
         top = glyph - (lh(ts) - parseFloat(ts.fontSize)) / 2 + 1.5; // (+1.5: the clock's display face sits its letters lower in the line)
       }
-      // from over the round map's empty top-right corner to just short of the clock row
+      // from beside the map to just short of the clock row
       const radar = document.getElementById('radar'), row = document.getElementById('clockRow');
       const lr = radar && radar.offsetWidth ? radar.getBoundingClientRect() : left && left.offsetWidth ? left.getBoundingClientRect() : null;
-      if (lr) l = Math.max(l, lr.left + lr.width * 0.8);
+      if (lr) l = Math.max(l, lr.right + 8);
       const rr = row && row.offsetWidth ? row.getBoundingClientRect() : stats && stats.offsetWidth ? stats.getBoundingClientRect() : null;
       if (rr) r = Math.min(r, rr.left - 8);
       if (r - l < 150) { l = 12; r = innerWidth - 12; top = Math.max(left ? left.getBoundingClientRect().bottom : 0, stats ? stats.getBoundingClientRect().bottom : 0) + 6; }

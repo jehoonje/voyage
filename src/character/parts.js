@@ -551,6 +551,10 @@ const C_BOB = [ring(1.17, 0.17, 9, 1, 0.08, 0.5), ring(1.05, 0.205, 10, 0.95, 0.
 const C_MOP = [ring(1.17, 0.165, 9, 1, 0.08, 0.5), ring(1.06, 0.2, 10, 0.95, 0.03), ring(0.95, 0.19, 8, 0.9, -0.01, 0.5)];
 const C_MID = [ring(1.18, 0.16, 9, 1, 0.08), ring(1.07, 0.205, 10, 0.95, 0.02, 0.5), ring(0.96, 0.21, 10, 0.9, -0.02), ring(0.86, 0.19, 8, 0.85, -0.04, 0.5)];
 const C_UP = [ring(1.27, 0.06, 5, 1, 1), [[0, 1.31, -0.05]], ring(1.23, 0.075, 7, 1, 1, 0.5)].map((g) => g.map(([x, y, z]) => [x, y, z - 0.03]));
+/** locks of a long perm: each a string of curls winding as it falls [round the head, top, bottom, how far out at the top and the end] */
+const PERM_R = [0.035, 0.03, 0.035], PERM = [[0.92, 1.0, 0.68, 0.19, 0.175], [1.45, 0.92, 0.63, 0.2, 0.2], [1.95, 0.96, 0.6, 0.2, 0.21], [2.4, 1.0, 0.57, 0.2, 0.2], [2.85, 1.02, 0.55, 0.205, 0.19]].flatMap(([a, top, low, r0, r1], k) => [-1, 1].flatMap((s) => Array.from({ length: 9 }, (_, i) => {
+  const t = i / 8, w = i * 2.3 + k * 1.7, r = r0 + (r1 - r0) * t + Math.cos(w) * 0.017, b = a + Math.sin(w) * 0.085; return [s * Math.sin(b) * r, top + (low - top) * t, Math.cos(b) * r * 0.95 - 0.02];
+})));
 const CS1 = curlSet(C_VOL, 0.058);
 const CS2 = curlSet(C_TOP, 0.04);
 const CS3 = curlSet(C_BOB, 0.05);
@@ -631,6 +635,12 @@ Object.assign(HAIR_SDF, {
     d = blobs(x, y, z, EARS, 0.062, 0.04, d) - wig(x, y, z, 0.011, 80); // no ear peeking out between the curls
     d = parting(cheekEdge(open(d, x, y, z), y, z), x, y, z, -0.06);
     return smax(d, 0.77 - y, 0.03);
+  }),
+  longperm: bounded((x, y, z) => { // a long loose perm, parted in the middle, its locks winding down over the chest and back (Nova's own, racer/door.js: not in the lists)
+    let d = smin(shell(x, y, z, 0.006), roundBox(x, y, z, [0, 0.87, -0.095], [0.16, 0.19, 0.07], 0.07), 0.05);
+    for (const q of PERM) { const X = x - q[0], Y = y - q[1], Z = z - q[2], far = Math.max(d, 0) + 0.06; if (X * X + Y * Y + Z * Z < far * far) d = smin(d, ellipsoid(x, y, z, q, PERM_R), 0.03); } // (one that cannot matter here is passed over)
+    d = smin(d, Math.min(ellipsoid(x, y, z, [-0.115, 1.115, 0.105], [0.062, 0.05, 0.05]), ellipsoid(x, y, z, [0.115, 1.115, 0.105], [0.062, 0.05, 0.05])), 0.03);
+    return parting(smax(open(d, x, y, z), -brow(x, y, z, 0, 0.07), 0.02), x, y, z, 0) - wig(x, y, z, 0.004, 120);
   }),
   straightbob: (x, y, z) => { // a sleek chin-length bob parted in the middle, the ends turned under
     let d = smin(shell(x, y, z, 0.004), ellipsoid(x, y, z, [0, 0.99, -0.02], [0.198, 0.16, 0.19]), 0.05);
@@ -779,6 +789,8 @@ export const EYES = {
   sparkle: { name: 'Sparkly', scale: [1.1, 1.12], cover: 0.5, shine: 2, irisSize: 0.72 },
   soft: { name: 'Soft', scale: [1.04, 1.04], cover: 0.58, tilt: -0.1, lower: 0.35 },
 };
+/** hair somebody of the story has and nobody can choose: in none of the lists */
+export const HAIR_OWN = { longperm: { name: 'Long perm', body: 'f' } };
 export const HAIR = {
   // shared (공용)
   crop: { name: 'Crop' }, sidepart: { name: 'Side part' }, long: { name: 'Long straight' }, ponytail: { name: 'Ponytail', tie: [0, 1.15, -0.17] }, bun: { name: 'Top bun' },
@@ -884,7 +896,7 @@ const BOX = {
 /** hair that reaches past the usual box (a box that cuts a mesh leaves a hole where it cut) */
 const HAIR_BOX = {
   volcurls: [[-0.31, 0.6, -0.3], [0.31, 1.33, 0.25]], curlymid: [[-0.31, 0.6, -0.3], [0.31, 1.33, 0.25]], shagbob: [[-0.31, 0.6, -0.3], [0.31, 1.33, 0.25]],
-  curlyupdo: [[-0.26, 0.6, -0.3], [0.26, 1.4, 0.25]],
+  curlyupdo: [[-0.26, 0.6, -0.3], [0.26, 1.4, 0.25]], longperm: [[-0.31, 0.46, -0.32], [0.31, 1.33, 0.25]],
 };
 const unite = (a, b) => (x, y, z) => Math.min(a(x, y, z), b(x, y, z));
 

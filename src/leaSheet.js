@@ -23,7 +23,7 @@ void sheetAt(vec2 p, out float h, out vec2 rise, out vec3 tint, out float size, 
   vec2 uv = p / ${N * CELL}. + ${0.5 / M}; vec4 T = textureLod(uLsT, uv, 0.), I = textureLod(uLsI, uv, 0.);
   tint = T.rgb / vec3(${LEA_BLADE.join(', ')}); float wind = I.r; tall = wind * 1.7 - .2; bloom = I.g * .13;
   vec2 off = abs(p - cameraPosition.xz); float o = max(off.x, off.y);
-  size = T.a < .02 || o > 486. ? 0. : (tall > .5 ? 1.28 * (.5 + .5 * wind) : T.a * 1.1) * smoothstep(.35, 1.1, h);
+  size = T.a < .02 || o > 486. ? 0. : (tall > .5 ? (1.28 + .44 * smoothstep(.55, .9, wind)) * (.5 + .5 * wind) : T.a * 1.1) * smoothstep(.35, 1.1, h);
   // on what is drawn there: the real ground, or the land beyond it, which lies a little lower
   ivec2 ch = ivec2(floor(p / ${CHUNK}.)); bool real = texelFetch(tReady, ch & 15, 0).r > .5 && o < ${CHUNK * 7}.;
   if (real) h -= .05; else { // (flat between its corners, as it is drawn: a blade a hand's breadth off would stand in the air, or under it)

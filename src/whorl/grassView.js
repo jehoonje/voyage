@@ -72,6 +72,9 @@ export function createMeadowGrass(scene) {
   rolledGrass(group, WHORL_GLSL, { ...BEND, ...WU, uSunWay: WU.uSunW }, 'whorl-grass', (vs) => { const sheet = vs.startsWith('#define SHEET'); vs = vs.replace('const vec2 WIND = vec2(.8, .6);', (sheet ? '' : LAND) + '#define WIND gWind\n')
     .replace('vec2 leaLay(vec2 p, out vec2 D){', 'vec2 leaLay(vec2 p, out vec2 D){ D = gWind; return linesAt(p); }\nvec2 leaLayHome(vec2 p, out vec2 D){')
     .replace('float leaWave(vec2 f, float t){', 'float leaWave(vec2 f, float t){ return whWave(f, uTime); }\nfloat leaWaveHome(vec2 f, float t){')
+    .replace('vec3 leaGusts(vec2 f, float t){', 'vec3 leaGusts(vec2 f, float t){ return vec3(whWave(f, uTime)); }\nvec3 leaGustsHome(vec2 f, float t){')
+    .replace('float leaCrest(vec3 g){', 'float leaCrest(vec3 g){ return g.x; }\nfloat leaCrestHome(vec3 g){').replace('float leaSwirl(vec3 g){', 'float leaSwirl(vec3 g){ return 0.; }\nfloat leaSwirlHome(vec3 g){')
+    .replace('float leaMound(vec2 f){', 'float leaMound(vec2 f){ return .5; }\nfloat leaMoundHome(vec2 f){')
     .replace('float gustAt(vec2 p, float t){', 'float gustAt(vec2 p, float t){ return whWave(linesAt(p) + 40., uTime) * .8; }\nfloat gustAtHome(vec2 p, float t){')
     .replace('void main(){', `void main(){ gWind = normalize((textureLod(uLie, lookUv(${sheet ? 'aCell.xy + mat2(aCell.z, -aCell.w, aCell.w, aCell.z) * position.xz' : 'aOff.xz'}), 0.).rg * 255. - 127.5) / 127.);`);
     // (its light turns with the land it stands on)

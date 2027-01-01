@@ -196,6 +196,7 @@ export function canyonPieces(c) {
     const u = (-0.72 + q * 0.47 + 0.14 * (h(q + 800) - 0.5)) * c.r, m = gorgeAt(c, u), sl = (gorgeAt(c, u + 5) - m) / 5, g = gorgePoint(c, u, m), w = gorgeHalf(c, u) + 15, turn = c.yaw + Math.atan(sl); // (which way the gorge runs there)
     out.push({ kind: 'arch', x: g.x, z: g.z, y: 3 + c.top * (0.1 + 0.2 * h(q + 810)), h: c.top * (0.5 + 0.16 * h(q + 820)), w, yaw: turn + (h(q + 830) < 0.5 ? 0 : Math.PI), v: q % 2, lean: 0, high: true });
   }
+  if (c === CANYON0) { const i = out.findIndex((p) => p.kind === 'spire' && Math.hypot(p.x + 2281, p.z + 123) < 11); if (i >= 0) out.splice(i, 1); } // (the mouth of its northern gorge is left open: ECHO RACER's course goes in by it, racer/courseLine.js)
   for (const p of out) p.lit = shadeAt(p.x, p.z);
   return out;
 }

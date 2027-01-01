@@ -146,7 +146,7 @@ export function createProgress() {
   const PLACE_AFTER = 2000;
   const placeShown = [];
   let placeKey = '', placeTimer = 0;
-  const toastsQuiet = () => ((!busy && !queue.length) || document.body.classList.contains('toast-off')) && !wait.on; // (nor behind the waiting sheet: wait.js)
+  const toastsQuiet = () => ((!busy && !queue.length) || document.body.classList.contains('toast-off')) && !wait.seen; // (nor behind the waiting sheet: wait.js)
   function showPlace(rk) {
     placeKey = rk; clearTimeout(placeTimer);
     const pl = $('place');
@@ -415,6 +415,8 @@ export function createProgress() {
     },
     /** the little one that goes along (pets/): one of the treasures found, or null. Kept with the gear, which every older app passes on as it finds it */
     setPet(id) { st.craft ||= {}; if (id) st.craft.pet = id; else delete st.craft.pet; dirty = true; },
+    /** what ECHO RACER keeps (racer/save.js cleans it): with the gear, as the little one is */
+    setRacer(v) { st.craft ||= {}; st.craft.racer = v; dirty = true; },
     /** where you are on the other side of a sky lens ({ x, z, id: the lens you went in by }), or null: home */
     setOther(o) { const v = cleanOther(o); if (JSON.stringify(v) === JSON.stringify(st.other || null)) return; st.other = v; dirty = true; },
     /** over on the other side of a sky lens (on), or home again: how much what you do there is worth */

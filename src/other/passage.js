@@ -7,6 +7,7 @@
 // It owns nothing of either world. main.js tells it which lens is before you, lets it move P and the camera while it
 // is on (`on`), and swaps the worlds when asked (swap). The flash is one white sheet in the page (#warp), faded by
 // the browser alone, so it goes smoothly even while the next world is being put together.
+import { SCALE } from '../character/character.js';
 import * as THREE from 'three';
 import { createGate, createPull, createPlunge, createLanding, flashAt, FLASHES, NEAR, OUT_T, PLUNGE_T, plungeEye } from './gate.js';
 import { sfx } from '../sfx.js';
@@ -57,11 +58,11 @@ const voice = {
 /** P, camera, cam (the player's view: yaw, pitch, dist), hero; tt; toast(kind, title, text); buzz(kind);
  *  lens() → { x, z, cy, r } before you now, or null; wake() the other side is wanted soon; ready() it can be stood in;
  *  begin() you are being taken: put everything away; swap() change the worlds over → { lens, to: { x, y, z, face } };
- *  end() you stand on the ground again */
-export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wake, ready, begin, swap, end, floor = null, dust = () => {} }) {
+ *  end() you stand on the ground again; settled() the land one comes to is all there (the light waits for it a while) */
+export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wake, ready, begin, swap, end, settled = null, floor = null, dust = () => {} }) {
   const gate = createGate(), body = document.body, warp = document.getElementById('warp');
   const answers = []; // { n, at (s), L, told }
-  let mode = 'idle', pull = null, plunge = null, land = null, L = null, t0 = 0, asked = false, seen = 0, camP = new THREE.Vector3(), look = new THREE.Vector3(), watch = new THREE.Vector3(), from = null, spin = 0, fov0 = 60, still = false, hits = 0, shake = 0, tucked = null, lying = false, puff = 0;
+  let mode = 'idle', pull = null, plunge = null, land = null, L = null, t0 = 0, t2 = 0, asked = false, seen = 0, camP = new THREE.Vector3(), look = new THREE.Vector3(), watch = new THREE.Vector3(), from = null, spin = 0, fov0 = 60, still = false, hits = 0, shake = 0, tucked = null, lying = false, puff = 0;
   const v = new THREE.Vector3(), v2 = new THREE.Vector3(), eye = new THREE.Vector3();
   const now = () => performance.now() / 1000;
 
@@ -85,13 +86,14 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     P.face += d * Math.min(1, 0.02 + spin * 0.12) ;
     P.tiltPivot = 0.9; P.tiltX = (-up - FALL_LEAN) * spin + (Math.sin(t * 2.7) * 0.17 + Math.sin(t * 4.3 + 1) * 0.09) * k; P.tiltZ = (Math.sin(t * 1.9) * 0.3 + Math.sin(t * 3.7 + 2) * 0.16) * k;
   }
-  function level() { P.tiltX = 0; P.tiltZ = 0; P.tiltPivot = 0; hero.root.scale.setScalar(1); }
+  function level() { P.tiltX = 0; P.tiltZ = 0; P.tiltPivot = 0; hero.root.scale.setScalar(SCALE); }
 
   function stepPull(dt) {
     const s = pull.step(dt), u = s.u;
     P.x = s.x; P.y = s.y; P.z = s.z; P.vx = P.vy = P.vz = 0;
     face(s.phase === 'rise' ? 0.4 + 0.6 * s.lift : 1 - u * 0.55, s.t);
-    hero.root.scale.set(1 - 0.42 * s.stretch, 1 + 0.9 * s.stretch, 1 - 0.42 * s.stretch); hero.root.visible = s.shown > 0.02;
+    { const thin = SCALE * (1 - 0.42 * s.stretch); hero.root.scale.set(thin, SCALE * (1 + 0.9 * s.stretch), thin); } // (drawn out from the size one is: it used to start from 1, and one came through a quarter smaller)
+    hero.root.visible = s.shown > 0.02;
     if (s.phase !== 'rise' && !asked) { asked = true; wake(true); }
     if (s.done) { hero.root.visible = false; level(); hero.play(null); buzz('medium'); plunge = createPlunge(camP, L); plunge.fov = camera.fov; mode = 'plunge'; }
   }
@@ -106,12 +108,12 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     if (t < FLASH_IN + 0.05) return; // (fully white first)
     if (seen === 0) { if (!ready(t > WARP_MAX) && t < WARP_MAX) return; seen = 1; return; } // (one frame more, so the page has drawn the light)
     if (seen === 1) {
-      const q = swap(); seen = 2; plunge = null; L = q.lens;
+      const q = swap(); seen = 2; t2 = now(); plunge = null; L = q.lens;
       still = !!q.still; land = createLanding(L, q.to, floor); hits = 0; watch.set(0, 0, 0); from = q.to; P.face = land.state.dir; cam.yaw = q.to.face + Math.PI; cam.pitch = -0.17; cam.dist = cam.cur = 8.5;
       const s = still ? q.to : land.step(0); P.x = s.x; P.y = s.y; P.z = s.z; if (still) { P.face = q.to.face; land.state.k = 1; land.state.x = P.x; land.state.y = P.y; land.state.z = P.z; } return;
     }
-    if (t < WARP_MIN) return;
-    warp.className = warp.classList.contains('calm') ? 'calm off' : 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
+    if (t < WARP_MIN || (settled && now() - t2 < 7 && !settled())) return;
+    if (warp.classList.contains('calm')) { warp.hidden = true; warp.className = ''; } else warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
     mode = 'land'; hero.root.visible = true;
     if (still) land.state.t = OUT_T; else hero.play('grFall', { loop: true, rate: 1.5 });
   }
@@ -137,6 +139,8 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
     /** it has you (and the camera, and the screen) */
     get on() { return mode !== 'idle'; },
     get mode() { return mode; },
+    /** behind the light, and the worlds already changed over */
+    get changed() { return mode === 'warp' && seen >= 2; },
     /** you have just called out: does a lens hear it? */
     called() {
       const q = lens(); if (!q || mode !== 'idle' || answers.some((a) => a.n === 3)) return 0;

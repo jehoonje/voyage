@@ -18,6 +18,7 @@ import { unpackCells, createCellKeeper } from './cellPack.js';
 import { joinFolk } from './folk/rewards.js';
 import { buggyMine, FAVOUR } from './folk/first.js';
 import { joinTonight } from './tonight.js';
+import { joinRacer } from './racer/save.js';
 
 const FIELD = { 'mjdr-save': 'progress', 'mjdr-hero': 'look', 'mjdr-time': 'time_of_day' };
 const LEGACY = Object.keys(FIELD); // saves from before accounts lived in localStorage under these keys
@@ -68,6 +69,7 @@ function joinProgress(base, extra) {
   const a = base.lvl || 1, b = extra.lvl || 1, folkOf = (s) => (s.craft && s.craft.folk) || {};
   const folk = joinFolk(base.craft && base.craft.folk, extra.craft && extra.craft.folk), buggy = [base, extra].some((s) => buggyMine(s.lvl || 1, folkOf(s).done || {})); // (whoever had the trail buggy in either has it)
   const tonight = joinTonight(base.craft && base.craft.tonight, extra.craft && extra.craft.tonight);
+  const racer = joinRacer(base.craft && base.craft.racer, extra.craft && extra.craft.racer); // (ECHO RACER's best run and wins: racer/save.js)
   const pet = (base.craft && base.craft.pet) || (extra.craft && extra.craft.pet); // (the little one that goes along: pets/)
   return {
     ...base,
@@ -78,7 +80,7 @@ function joinProgress(base, extra) {
     biomes: un(base.biomes, extra.biomes),
     ...(base.suit || extra.suit ? { suit: base.suit || extra.suit } : {}), // (found on either: yours)
     ...(base.wing || extra.wing ? { wing: base.wing || extra.wing } : {}),
-    ...(folk || tonight || pet ? { craft: { ...base.craft, ...(pet ? { pet } : {}), ...(folk ? { folk: buggy && folk.done ? { ...folk, done: { ...folk.done, [FAVOUR]: 1 } } : folk } : {}), ...(tonight ? { tonight } : {}) } } : {}), // (the people you met and what they gave you)
+    ...(folk || tonight || pet || racer ? { craft: { ...base.craft, ...(racer ? { racer } : {}), ...(pet ? { pet } : {}), ...(folk ? { folk: buggy && folk.done ? { ...folk, done: { ...folk.done, [FAVOUR]: 1 } } : folk } : {}), ...(tonight ? { tonight } : {}) } } : {}), // (the people you met and what they gave you)
     x: extra.x ?? base.x, z: extra.z ?? base.z, // this device's last spot
     other: (extra.x == null ? base.other : extra.other) ?? null, // (and whether that was on the other side of a sky lens: it goes with the spot)
   };
