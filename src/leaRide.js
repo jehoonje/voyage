@@ -16,12 +16,16 @@ export function createLeaRide(P, { onThrown = () => {}, onLeap = () => {} } = {}
   /** how fast the land one is over comes up, as one goes */
   const rise = () => { heave(P.x, P.z, s); return s.up + s.gx * P.vx + s.gz * P.vz; };
   const off = () => { P.grounded = false; P.jumping = true; P.flung = true; peak = 0; rest = AGAIN; { const g = Math.hypot(P.vx, P.vz); if (g > FAST) { P.vx *= FAST / g; P.vz *= FAST / g; } } was = rise(); air = true; };
+  let over = null;
   return {
+    /** and once one has moved. On the wing: P.y is told over the land as the map has it, so what the land does beneath is taken off it whole, and one flies
+     *  straight on, however it goes up and down */
+    after(aloft) { if (!aloft || !(HEAVE.amp > 0)) { over = null; return; } const h = heave(P.x, P.z, s).h; if (over !== null) P.y -= h - over; over = h; },
     /** each frame before physics.step. free: on one's own feet; aloft: on the wing */
     before(dt, free, aloft = false) {
       if (!(HEAVE.amp > 0) || (!free && !aloft)) { if (clear) { P.swell = null; clear = false; } air = false; peak = 0; return; }
       clear = true; rest = Math.max(0, rest - dt); const v = rise();
-      if (aloft) { P.swell = null; P.y -= v * dt; air = false; return; } // (high over it, it goes by beneath)
+      if (aloft) { P.swell = null; air = false; return; } // (after)
       if (P.swim || P.hooked) { P.swell = null; air = false; peak = 0; return; }
       if (!P.grounded) { P.swell = null; if (air) P.vy -= v - was - FLOAT * (HEAVE.amp / TALL) * dt; was = v; air = true; return; }
       air = false; was = v; const w = P.swell || (P.swell = { x: 0, z: 0 }); w.x = -s.gx * SLIDE; w.z = -s.gz * SLIDE;

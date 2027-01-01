@@ -33,14 +33,17 @@ ok('the land, the models asked for and your body are what is waited for; a world
   // every time: in its own way, all dark before anything is touched, drawn by what it waits for, and away its own way; and it goes even if that never ends
   const sheet = { style: {}, offsetWidth: 0 }, log = [], nap = (ms) => new Promise((r) => setTimeout(r, ms)); document.getElementById = () => sheet; let dark = null, done = null, far = 0;
   const m = { cover: () => { log.push('cover'); return new Promise((r) => { dark = r; }); }, close: () => { log.push('close'); return new Promise((r) => { done = r; }); }, to: (k) => { far = k; }, clear() { log.push('clear'); } };
-  wait.raise('page'); wait.bear(m, 'page', () => 0.4); ok('the page\'s own sheet is there from the start: it only goes its own way', far === 0.4 && !log.length);
+  wait.raise('page'); wait.bear(m, () => 0.4); ok('the page\'s own sheet is there from the start: it only goes its own way', far === 0.4 && !log.length);
   wait.drop('page'); let down = false; wait.gone().then(() => { down = true; }); const kept = cls.has('hold') && !wait.on && wait.seen && !down; done(); await nap(20); ok('and only then is it down', kept && down && !wait.seen && !cls.has('hold') && log.join() === 'close,clear');
-  log.length = 0; let over = false; wait.raise('world', 5000, () => 0.7); wait.covered().then(() => { over = true; }); await nap(20); const early = over; dark(); await nap(200);
-  ok('later it closes over the game first, and then the mark is drawn by what is ready', !early && over && far === 0.7 && log.join() === 'cover');
-  wait.raise('sign'); await nap(180); ok('with two holding it, by the one that is less far', far === 0); wait.drop('sign'); wait.drop('world'); wait.raise('world'); done(); await nap(20);
+  log.length = 0; let over = false; far = 0; wait.raise('world', 5000); wait.covered().then(() => { over = true; }); await nap(20); const early = over && !wait.coming; dark(); await nap(200);
+  ok('later it closes over the game first, and then it is dark', !early && over && wait.dark && far === 0 && log.join() === 'cover');
+  wait.raise('sign'); wait.drop('sign'); wait.drop('world'); wait.raise('world'); done(); await nap(20);
   ok('wanted again while it goes, it comes again', log.join() === 'cover,close,clear,cover' && cls.has('hold')); wait.drop('world'); await nap(20); const waits = !log.slice(4).length; dark(); await nap(20); ok('let go while it still comes, it comes all the way and then goes', waits && log.at(-1) === 'close'); done(); await nap(20);
   wait.raise('page'); dark(); await nap(20); m.close = () => new Promise(() => {}); wait.drop('page'); await nap(4100); ok('and should it never come to its end, it goes all the same', !cls.has('hold') && !wait.seen);
   const src = read('src/opening.js'); ok('it closes as it opens: the same slices, the other way about', /slices\(true\)/.test(src) && /transform: fall\(i\) \}, \{ transform: 'none' \}/.test(src) && /transform: 'none' \}, \{ transform: fall\(i\) \}/.test(src));
+  { const c = O.coast(); ok('and the mark is on its way for good, all of it laid out beforehand: always on, never there by itself', c[0] === 0 && c.every((q, i) => !i || q > c[i - 1]) && c.at(-1) < 0.95 && c[5] > 0.15 && c[5] < 0.35 && (c.length - 1) * O.COAST.step >= 30 && /coasting \|\| !mark/.test(src)); }
+  ok('while it is up the game is hardly drawn, and while it closes not at all', /if \(wait\.coming\) return true; if \(!wait\.dark\) return false; if \(now - drawnAt < 140\) return true/.test(main) && /if \(unseen\(now\)\) return;/.test(main) && /drawAll = true; try \{ await wait\.calm\(8\)/.test(main));
+  ok('the mark is made anew each time, never an old one shown again (iPhones left its letters out)', /insertAdjacentHTML\('beforeend', markup\(\)\.html\)/.test(src) && !/mark\.style\.display/.test(src) && /clear\(\) \{ bare\(\);/.test(src));
   ok('into the world, over to a friend in the other one and into the other language: nothing is touched before it is dark', /await wait\.covered\(\); await wait\.painted\(\); await Promise/.test(main) && /await wait\.covered\(\); gone = go\(\)/.test(main) && /wait\.covered\(\)\.then\(\(\) => setLang/.test(read('src/langPick.js')));
 }
 

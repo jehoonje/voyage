@@ -1,15 +1,15 @@
 // Who runs ECHO RACER (에코 레이서를 여는 사람): Nova, sitting in her craft at the edge of the grove nearest the sky lens, in navy from her
-// headphones to her shoes, with long blond curls. Talk to her from Lv.30 and she lets you race; the race itself (game.js and all that goes with it) is
+// headphones to her shoes, with long blond curls. Talk to her, whatever your level, and she lets you race; the race itself (game.js and all that goes with it) is
 // only brought in then.
 //
-// d: what the other side has of the game (../other/side.js): { scene, world (stand), P, camera, hero, tt, buzz, sfx, level(), toast, … } and game(): what game.js asks for
+// d: what the other side has of the game (../other/side.js): { scene, world (stand), P, camera, hero, tt, buzz, sfx, toast, … } and game(): what game.js asks for
 import { createCharacter } from '../character/character.js';
 import { buildUfo, ridePose } from '../other/ufo.js';
 import { speak } from '../folk/voice.js';
-import { NOVA, RACER_LVL } from './spot.js';
+import { NOVA } from './spot.js';
 
 export const LOOK = { body: 'f', skin: 0xf4cfb2, eyes: 'almond', iris: 0x3f7fa8, freckles: false, hair: 'longperm', hairColor: 0xf7d25e, hat: 'none', hatColor: 0x1f2a63, top: 'windbreaker', topColor: 0x1f2a63, topAccent: 0x8ff7e6, bottom: 'cargo', bottomColor: 0x1a2354, shoes: 'hightop', shoesColor: 0x1f2a63, soleColor: 0xe9ecff, acc: { phones: { c: 0x1f2a63 }, fingerless: { c: 0x1a2354 } } };
-const SAYS = { in: 'Up for a race?', low: 'Come back at Lv.{n} and I’ll give you a seat' };
+const SAYS = { in: 'Up for a race?' };
 const KEEP = 190, NEAR = 7.5, TAG = 70;
 
 export function createRacerDoor(d) {
@@ -37,7 +37,7 @@ export function createRacerDoor(d) {
     get who() { return who; },
     /** near enough to talk to */
     get near() { return !!who && !talk && !loading && dist() < NEAR; },
-    talk() { if (d.level() < RACER_LVL) say(tt(SAYS.low, { n: RACER_LVL }), [[tt('OK'), 'yes', shut]]); else say(tt(SAYS.in), [[tt('Later'), '', shut], [tt('Let’s go'), 'yes', open]]); },
+    talk() { say(tt(SAYS.in), [[tt('Later'), '', shut], [tt('Let’s go'), 'yes', open]]); },
     open,
     /** once a frame, out in the world */
     update(dt, now) {
