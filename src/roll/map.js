@@ -29,7 +29,6 @@ export function createRollMap({ P, tt }) {
   const out = () => [P.x - near(P.x), roadZ(0)]; // (the nearer of the two sides of it one can come to)
   /** the road from x0 to x1, by a map's own measure; from: straight to it first from this far along */
   function road(g, to, x0, x1, w, ink, from) { g.beginPath(); if (from !== undefined) g.moveTo(...to(x0, from)); const n = Math.max(1, Math.ceil(Math.abs(x1 - x0) / 16)); for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n, [a, b] = to(x, roadZ(x)); g[i || from !== undefined ? 'lineTo' : 'moveTo'](a, b); } g.lineWidth = w; g.strokeStyle = ink; g.lineCap = g.lineJoin = 'round'; g.stroke(); }
-  const dot = (c, name, extra = '') => `<span><i style="background:${c};${extra}"></i>${tt(name)}</span>`, rgb = (c) => `rgb(${c})`;
   return {
     whole: true, zoom: () => Math.max(2.4, Math.min(6, ((typeof innerWidth === 'number' ? innerWidth : 390) - 26) / N)),
     /** is there anything to be drawn of a cell: once round, and as far along as one can go */
@@ -37,8 +36,7 @@ export function createRollMap({ P, tt }) {
     colour: at,
     /** some more of its colours worked out before it is asked for */
     warm(n) { const all = N * (Z[1] - Z[0]); for (; n > 0 && next < all; n--, next++) at(next % N, Z[0] + Math.floor(next / N)); },
-    get legend() { return dot(EXIT, 'Exit', `box-sizing:border-box;border:2px solid ${INK}`) + dot(rgb(PATH), 'The road round') + dot(rgb(RUST), 'Autumn wood') + dot(rgb(WATER), 'Lake') + dot(rgb(RIDGE), 'Ridge'); },
-    stat: () => tt('Exit {m} m', { m: away(P.x, P.z) }) + ' · ' + tt('{km} km once round', { km: (C / 1000).toFixed(1) }),
+    means: [], // (what there is to find says its own name on the map)
     peers: () => [], key: (k) => k,
     marks(g, { w, h, toScreen, pinLabel, edgeArrow }) {
       const [x, z] = out(); road(g, toScreen, P.x - C / 2, P.x + C / 2, 2.5, 'rgba(255,246,222,.75)'); road(g, toScreen, P.x, x, 7, 'rgba(60,32,6,.85)', P.z); road(g, toScreen, P.x, x, 3.6, '#ffd25e', P.z);

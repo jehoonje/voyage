@@ -26,7 +26,7 @@ const el = (id) => {
   if (!els.has(id)) {
     const L = {};
     els.set(id, {
-      id, hidden: true, innerHTML: '', textContent: '', clientWidth: W, clientHeight: H, width: 0, height: 0, L,
+      id, hidden: true, setAttribute() {}, replaceChildren() {}, innerHTML: '', textContent: '', clientWidth: W, clientHeight: H, width: 0, height: 0, L,
       addEventListener: (type, f) => { (L[type] ||= []).push(f); },
       getContext: () => ctx2d, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }),
     });

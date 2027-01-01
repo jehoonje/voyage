@@ -24,7 +24,6 @@ export function createWhorlMap({ P, tt }) {
     g.fillStyle = EXIT; g.fillRect(x - r * 0.12, y, r * 0.24, r * 0.95); g.beginPath(); g.arc(x, y - r * 0.25, r * 0.62, 0, 6.3); g.fill(); g.restore();
   }
   const out = () => [P.x + near(TREE.u - P.x), TREE.z];
-  const dot = (c, name, extra = '') => `<span><i style="background:${c};${extra}"></i>${tt(name)}</span>`, rgb = (c) => `rgb(${c})`;
   return {
     whole: true, zoom: () => Math.max(2.4, Math.min(6, ((typeof innerWidth === 'number' ? innerWidth : 390) - 26) / N)),
     /** is there anything to be drawn of a cell: once round, and as far along as one can go */
@@ -32,8 +31,7 @@ export function createWhorlMap({ P, tt }) {
     colour: at,
     /** some more of its colours worked out before it is asked for */
     warm(n) { const all = N * (Z[1] - Z[0]); for (; n > 0 && next < all; n--, next++) at(next % N, Z[0] + Math.floor(next / N)); },
-    get legend() { return dot(EXIT, 'The tree that takes you back', `box-sizing:border-box;border:2px solid ${INK}`) + dot(rgb(GREEN), 'Long grass') + dot(rgb(STRAW), 'Winding ridge'); },
-    stat: () => tt('Tree {m} m', { m: away(P.x, P.z) }) + ' · ' + tt('{km} km once round', { km: (C / 1000).toFixed(1) }),
+    means: [], // (what there is to find says its own name on the map)
     peers: () => [], key: (k) => k,
     marks(g, { w, h, toScreen, pinLabel, edgeArrow }) {
       // where the map is cut open: the one side is the other
