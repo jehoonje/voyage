@@ -17,7 +17,7 @@ The parts are named `<kind>_bark` / `<kind>_leaf`; the kinds are `FLORA_KINDS` i
 
 Kept at TreeGen's own quality: 512 px pictures, bark and rib relief, spines, colours as they come.
 
-- `cacti.json`, `meadow.json` → `bake-node.mjs` (whole plants, thinned with `createMeshLOD`; `h` metres
+- `cacti.json` → `bake-node.mjs` (whole plants, thinned with `createMeshLOD`; `h` metres
   tall, `normal` relief size, `spines` the share of a cactus's spines kept; `...Far` the lighter make).
 - `crowns.json` → `node bake/crowns.mjs <list> out.glb` (headless Chrome, `CHROME=`): a tree of 35 000+
   leaf triangles is redrawn as leaf cards, each a photograph of a handful of its own leaves; the bough's wood stays.

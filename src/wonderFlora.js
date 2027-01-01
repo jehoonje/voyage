@@ -15,13 +15,13 @@ import { rimLight } from './wind.js';
 import { CHUNK } from './reach.js';
 import { fallsOf, saltOf } from './wonders.js';
 import { swampField, SWAMP_FROM } from './swamp.js';
-import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL, planBlossomCell, BLOSSOM_CELL, planBloomCell, BLOOM_CELL, planDesertCell, DESERT_CELL, planMeadowCell, MEADOW_CELL } from './wonderFloraPlan.js';
+import { FLORA_KINDS, TREE_KINDS, SHADOW_KINDS, planFalls, planSalt, planSwampCell, SWAMP_CELL, planBlossomCell, BLOSSOM_CELL, planBloomCell, BLOOM_CELL, planDesertCell, DESERT_CELL } from './wonderFloraPlan.js';
 import { BLOSSOM } from './blossom.js';
 import { sample, biome } from './world.js';
 import { LOOP, home, gather, stale, as, FLAT } from './curl/loop.js';
 import { groundVersion, changedSince, onPlot } from './homeGround.js';
 
-const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb', desert: 'assets/models/desert-flora.glb', meadow: 'assets/models/meadow-flora.glb' };
+const FILES = { wonder: 'assets/models/wonder-flora.glb', swamp: 'assets/models/swamp-flora.glb', blossom: 'assets/models/blossom-flora.glb', desert: 'assets/models/desert-flora.glb' };
 /** the big riverside and swamp trees: a lighter make past this far (m), as the blossom hills' trees have */
 const AUTO_LOD = new Set(['alderA', 'alderB', 'birch', 'cypressA', 'cypressB', 'tupelo', 'joshua', 'joshuaB']), AUTO_LOD_AT = 80;
 /** the blossom hills', for a phone to run cool in them (jehoon, Dec 31: "벚꽃동산에서 발열좀잡아줘"). The shrubs, 3 300 triangles each and hundreds
@@ -38,7 +38,6 @@ export const TREES_TO = 330 * REACH;
 const SHADE_TO = touch ? 78 : 108;
 const SWAMP_REACH = 320; // m: swamp cells are laid out this far round you (and dropped again past 1.5×)
 const BLOSSOM_REACH = 350, BLOOM_REACH = 96; // m: the blossom hills' trees and stones, and their wildflowers (close round you only)
-const MEADOW_REACH = 80; // m: the open country's wildflowers, close round you
 const DESERT_REACH = 260; // m: desert cells laid out round you (dropped again past 1.5×)
 
 export function createWonderFlora(scene, world, camera) {
@@ -47,11 +46,11 @@ export function createWonderFlora(scene, world, camera) {
   group.visible = false;
   scene.add(group);
   const wind = { value: 0 };
-  const files = { wonder: 'idle', swamp: 'idle', blossom: 'idle', desert: 'idle', meadow: 'idle' }; // idle → loading → ready
+  const files = { wonder: 'idle', swamp: 'idle', blossom: 'idle', desert: 'idle' }; // idle → loading → ready
   const sites = { falls: null, salt: null }; // the planned plants of each wonder, once laid out
   const cells = new Map(); // swamp: 'ci,cj' -> plants
   const bigCells = new Map(), bloomCells = new Map(); // the blossom hills: trees, shrubs and stones; wildflowers
-  const desertCells = new Map(), meadowCells = new Map(); // the deserts, and the open country's wildflowers: 'ci,cj' -> plants
+  const desertCells = new Map(); // the deserts: 'ci,cj' -> plants
   const meshes = {}; // kind -> [InstancedMesh]
   const solidsAdded = new WeakMap(); // a chunk's solids list -> the plants already in it
 
@@ -212,7 +211,6 @@ export function createWonderFlora(scene, world, camera) {
     for (const c of cells.values()) if (c.length) yield c;
     for (const c of bigCells.values()) if (c.length) yield c;
     for (const c of desertCells.values()) if (c.length) yield c;
-    if (!noFlowers) for (const c of meadowCells.values()) if (c.length) yield c;
     if (!noFlowers) for (const c of bloomCells.values()) if (c.length) yield c; // (no trunks or stones among them)
   }
 
@@ -279,7 +277,7 @@ export function createWonderFlora(scene, world, camera) {
   function round(plan, size, ci, cj) {
     return gather(ci * size, cj * size, (ci + 1) * size, (cj + 1) * size, (x0, z0, x1, z1) => {
       const out = []; for (let j = Math.floor(z0 / size); j * size < z1; j++) for (let i = Math.floor(x0 / size); i * size < x1; i++) {
-        const k = size + ':' + (plan === planBlossomCell ? 'b' : plan === planBloomCell ? 'f' : plan === planSwampCell ? 's' : plan === planMeadowCell ? 'm' : 'd') + i + ',' + j; let l = kept.get(k); if (!l) { if (kept.size > 60) kept.delete(kept.keys().next().value); kept.set(k, l = plan(i, j).filter((p) => !onPlot(p.x, p.z, p.r || 0))); }
+        const k = size + ':' + (plan === planBlossomCell ? 'b' : plan === planBloomCell ? 'f' : plan === planSwampCell ? 's' : 'd') + i + ',' + j; let l = kept.get(k); if (!l) { if (kept.size > 60) kept.delete(kept.keys().next().value); kept.set(k, l = plan(i, j).filter((p) => !onPlot(p.x, p.z, p.r || 0))); }
         for (const p of l) if (p.x >= x0 && p.x < x1 && p.z >= z0 && p.z < z1) out.push(p);
       } return out;
     });
@@ -288,7 +286,7 @@ export function createWonderFlora(scene, world, camera) {
   /** the ring's seam came or went: the cells it lies on are laid anew */
   function resewn() {
     loopV = LOOP.v; kept.clear(); lastFill.t = 0;
-    for (const [map, size] of [[cells, SWAMP_CELL], [bigCells, BLOSSOM_CELL], [bloomCells, BLOOM_CELL], [desertCells, DESERT_CELL], [meadowCells, MEADOW_CELL]]) for (const key of [...map.keys()]) { const [ci, cj] = key.split(',').map(Number); if (stale(ci * size, cj * size, (ci + 1) * size, (cj + 1) * size)) map.delete(key); }
+    for (const [map, size] of [[cells, SWAMP_CELL], [bigCells, BLOSSOM_CELL], [bloomCells, BLOOM_CELL], [desertCells, DESERT_CELL]]) for (const key of [...map.keys()]) { const [ci, cj] = key.split(',').map(Number); if (stale(ci * size, cj * size, (ci + 1) * size, (cj + 1) * size)) map.delete(key); }
   }
   /** cells of a laid-out country (the swamps, the blossom hills): a few new ones round you each frame (nearest
    *  first), the far ones dropped */
@@ -321,7 +319,7 @@ export function createWonderFlora(scene, world, camera) {
   let homesSeen = groundVersion();
   function replant() {
     for (const h of changedSince(homesSeen)) {
-      for (const [map, size] of [[cells, SWAMP_CELL], [bigCells, BLOSSOM_CELL], [bloomCells, BLOOM_CELL], [desertCells, DESERT_CELL], [meadowCells, MEADOW_CELL]]) {
+      for (const [map, size] of [[cells, SWAMP_CELL], [bigCells, BLOSSOM_CELL], [bloomCells, BLOOM_CELL], [desertCells, DESERT_CELL]]) {
         for (let cj = Math.floor((h.z - 10) / size); cj <= Math.floor((h.z + 10) / size); cj++) for (let ci = Math.floor((h.x - 10) / size); ci <= Math.floor((h.x + 10) / size); ci++) {
           const key = ci + ',' + cj, old = map.get(key);
           if (!old) continue;
@@ -344,11 +342,11 @@ export function createWonderFlora(scene, world, camera) {
       out.push({ x: p.x, z: p.z, y: p.y, top: FLORA_KINDS[p.kind].h * p.sc, r: p.r * 0.5 || 0.3, key: 'flora:' + Math.round(p.x) + ',' + Math.round(p.z) });
     }
   });
-  let solidT = 0, swampT = 0, desertT = 0, deserty = false, meadowT = 0, meadowy = false;
+  let solidT = 0, swampT = 0, desertT = 0, deserty = false;
   return {
     get count() { let k = 0; for (const l of lists()) k += l.length; return k; },
     get drawn() { let k = 0; for (const kind in meshes) k += meshes[kind][0].count; return k; },
-    get ready() { return files.wonder === 'ready' || files.swamp === 'ready' || files.blossom === 'ready' || files.desert === 'ready' || files.meadow === 'ready'; },
+    get ready() { return files.wonder === 'ready' || files.swamp === 'ready' || files.blossom === 'ready' || files.desert === 'ready'; },
     /** m: the blossom hills' trees only this far (while their land stands curled up overhead others take over from there: curl/crowns.js) */
     set treesTo(m) { treesTo = m; },
     get blossomReady() { return files.blossom === 'ready'; },
@@ -394,16 +392,10 @@ export function createWonderFlora(scene, world, camera) {
         }
         if (!deserty && desertCells.size) desertCells.clear();
       }
-      // the wildflowers of the meadows and light woods: is any such ground close by?
-      if ((meadowT -= dt) <= 0) {
-        meadowT = 1.5; meadowy = false;
-        for (let k = 0; k < 9 && !meadowy; k++) { const a = k * 0.785, r = k ? MEADOW_REACH * 0.8 : 0, b = biome(sample(px + Math.cos(a) * r, pz + Math.sin(a) * r)); meadowy = b === 'meadow' || b === 'forest'; }
-        if (!meadowy && meadowCells.size) meadowCells.clear();
-      }
       // the blossom hills (blossom.js): within reach of them
       const nb = Math.hypot(px - BLOSSOM.x, pz - BLOSSOM.z) < BLOSSOM.r + BLOSSOM.edge + 420 + BLOSSOM_REACH;
       if (!nb && (bigCells.size || bloomCells.size)) { bigCells.clear(); bloomCells.clear(); }
-      if (!nf && !ns && !swampy && !nb && !deserty && !meadowy) { group.visible = false; return; }
+      if (!nf && !ns && !swampy && !nb && !deserty) { group.visible = false; return; }
       [px, pz] = Q;
       let fresh = false;
       if (nf && (!sites.falls || sites.fallsOf !== FG)) { sites.falls = planFalls(5, FG); sites.fallsOf = FG; fresh = true; }
@@ -412,7 +404,6 @@ export function createWonderFlora(scene, world, camera) {
       if ((nf || ns) && files.wonder === 'idle') load('wonder');
       if (swampy) { if (files.swamp === 'idle') load('swamp'); swampCells(px, pz); }
       if (deserty) { if (files.desert === 'idle') load('desert'); layCells(desertCells, DESERT_CELL, DESERT_REACH, planDesertCell, px, pz, 1); } // (~2 ms a cell: one a frame)
-      if (meadowy) { if (files.meadow === 'idle') load('meadow'); layCells(meadowCells, MEADOW_CELL, MEADOW_REACH, planMeadowCell, px, pz, 1); }
       if (nb) {
         if (files.blossom === 'idle') load('blossom');
         layCells(bloomCells, BLOOM_CELL, BLOOM_REACH, planBloomCell, px, pz, 1); // (the flowers close round you first; ~2.5 ms a cell)
