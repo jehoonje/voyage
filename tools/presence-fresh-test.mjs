@@ -149,6 +149,13 @@ advance(600);
 ok('with no echo of your own entry, it never churns the channel', world().length === n0 + 1, `${world().length - n0} join(s)`);
 net2.stop();
 
+// a phone: its page is stopped within seconds of being put away, so it says goodbye at once
+selfEcho = true; globalThis.matchMedia = () => ({ matches: true });
+const net3 = createNet({ scene: new THREE.Group(), camera: new THREE.PerspectiveCamera(), local: false, onEvent() {} }); net3.setMe({ id: 'me3', name: 'Three' }); net3.start(); net = net3; advance(2);
+{ const c = live(), u = c.untracks; setVisible(false); ok('a phone put away is off the list at once', c.untracks === u + 1); const k = c.tracks.length; advance(8); ok('…and says nothing meanwhile', c.tracks.length === k); setVisible(true); advance(0.5); ok('a glance at something else: back on it at once, on the same channel', live() === c && c.tracks.length === k + 1);
+  net3.shut = true; advance(0.3); ok('no visits: told to everyone at once', c.tracks.at(-1).nv === 1); net3.shut = false; advance(0.3); ok('and taken back as fast', !('nv' in c.tracks.at(-1))); }
+net3.stop();
+
 performance.now = realNow;
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

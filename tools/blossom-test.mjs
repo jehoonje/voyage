@@ -180,7 +180,10 @@ ok('the land\'s own trees and rocks give way to its own', /s\.bloom > 0\.05 \+ h
   ok('?run=N speeds the run for testing (clamped 1..20)', /DEBUG_RUN = Math\.max\(1, Math\.min\(20/.test(mainSrc) && /runPaceFor\([^;]*\* DEBUG_RUN/.test(mainSrc)); }
 ok('wonderFlora lays out and draws its cells', /planBlossomCell/.test(flora) && /planBloomCell/.test(flora) && /blossom-flora\.glb/.test(flora) && /emissiveMap = m\.map/.test(flora));
 ok('the map rings it and names it', /getBlossom/.test(main) && /Cherry blossom hills/.test(map));
-ok('...wherever you are, off the map an arrow with the way and how far', /getBlossom: \(\) => BLOSSOM,/.test(main) && /edgeArrow\(sx, sy, w, h, '#d6588c', name/.test(map));
+ok('...wherever you are, and no arrow hangs at the edge for it', /getBlossom: \(\) => BLOSSOM,/.test(main) && !/edgeArrow\(sx, sy, w, h, '#(d6588c|e0a860)'/.test(map));
+{ const html = read('index.html'), css = read('src/style.css'), keys = [...map.match(/const KEY = \[([\s\S]*?)\];/)[1].matchAll(/\['(\w+)', '([^']+)'\]/g)], icons = map.slice(map.indexOf('const ICONS = {'), map.indexOf('function keyIcon'));
+  ok('what the marks mean is behind a ?, each of them drawn as on the map and named in both languages', keys.length === 16 && keys.every(([, k, n]) => new RegExp('\\b' + k + ': \\(\\) =>').test(icons) && ko.includes(`'${n}':`)) && /id="mapKey" class="mb"/.test(html) && /<div id="legend" hidden>/.test(html));
+  ok('no edges on the map\'s buttons and counts', /\.mb\{[^}]*border:0/.test(css) && !/#mapOnline\{[^}]*border/.test(css) && !/mapRight|Explorer's Map/.test(html)); }
 ok('its groves are pink from far off too', /groveAt\(x, z\) > 0\.35 \? CHERRY/.test(read('src/farland.js')));
 ok('Korean names', /'Cherry blossom hills': '벚꽃 동산'/.test(ko) && /'Cherry blossom avenue': '벚꽃길'/.test(ko));
 ok('TreeGen\'s presets credited', /blossom-flora\.glb/.test(lic) && /Cherry Bloom/.test(lic));

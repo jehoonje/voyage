@@ -69,7 +69,6 @@ export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
   const HINT = 2800, HINT_V = 4200, HINT_C = 3400, HINT_G = 1500; // m: within this it is asked about, as home's mines and ruins are
   const NAME = { spires: 'Rock spires', arch: 'Rock arch', mount: 'Rock mountain' };
   const away = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
-  const dot = (c, name, extra = '') => `<span><i style="background:${c};${extra}"></i>${tt(name)}</span>`, rgb = (c) => turned(...c);
   return {
     /** the key a cell of this map has among the explorer's */
     key: (k) => { const c = k.indexOf(','); return +k.slice(0, c) + OVER_CELLS + k.slice(c); },
@@ -77,8 +76,9 @@ export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
       const k = i * 65536 + j; let c = colours.get(k); if (c) return c;
       c = turned(...mapColour((i + 0.5) * CELL, (j + 0.5) * CELL)); if (colours.size > 60000) colours.clear(); colours.set(k, c); return c;
     },
-    get legend() { return dot(rgb(SAND), 'Navy sand') + dot(rgb(ROCK), 'Dark rock') + dot(rgb(MINT), 'Mint shallows') + dot(rgb(DEEP), 'Teal deep') + dot(SILVERY, 'Sky lens', 'border-radius:50%') + dot('none', 'Whirl', `box-sizing:border-box;border:2px solid ${CURL};border-radius:50%`) + dot('#7fe6d4', 'Explorers online', 'border-radius:50%'); },
-    stat: (km2) => tt('{km} km² explored here', { km: km2.toFixed(2) }) + ' · ' + tt('{d} to the sky lens', { d: away(Math.hypot(P.x - SILVER.x, P.z - SILVER.z)) }),
+    /** the key behind the map's ? (map.js ICONS) */
+    means: [[(g) => lens(g, 11, 11, 8), 'Sky lens'], [(g) => hollow(g, 11, 11, 8, false), 'Uncharted'], [(g) => stone(g, 'spires', 11, 11, 8), 'Rock spires'], [(g) => stone(g, 'canyon', 11, 11, 8), 'Rock canyon'], [(g) => grown(g, 'grove', 11, 11, 8), 'Mushroom grove'], [(g) => grown(g, 'crystal', 11, 11, 8), 'Crystal field'], [(g) => low(g, 'bloom', 11, 11, 8), 'Sleeping flowers'], [(g) => low(g, 'choir', 11, 11, 8), 'Singing stones'],
+      [(g) => hollow(g, 11, 11, 8, true), 'Hollow hill'], [(g) => isle(g, 11, 11, 7.5), 'Hanging isle'], [(g) => spiral(g, 11, 11, 8, 2), 'Whirl'], [(g) => whale(g, 11, 11, 8, 0), 'Sky whale'], ['online', 'Online player'], ['friend', 'Friend']],
     peers,
     /** on the open map: g, and its measures (map.js draw) */
     marks(g, { w, h, zoom, toScreen, charted, pinLabel, edgeArrow, cell }) {

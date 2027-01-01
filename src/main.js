@@ -516,6 +516,7 @@ const friends = createFriends({
 /** a friend calls you over ('이리 와'): asked at the top of the screen, with its answer, for as long as a call waits; or the answer to yours */
 function friendCall(c) {
   if (!started || safety.isBlocked(c.id)) return;
+  if (c.k === 'come' && progress.state.shut) { friends.answer(c.id, false); return; } // (an app from before this could be said may still call)
   if (c.k !== 'come') { progress.toast('Friends', tt(c.k === 'coming' ? '{name} is on the way' : '{name} can’t come right now', { name: c.name }), ''); buzz('light'); return; }
   buzz('medium'); sfx.play('pluck', { vol: 0.45, ui: true });
   askBar.show({ key: 'come:' + c.id, text: tt('{name} is calling you', { name: c.name }), sub: tt(apart(c.at) ? 'Come over here! · {d}' : 'Come over here! · {d} away', { d: awayTo(c.at) }), yesLabel: tt('Go to them'), noLabel: tt('Later'), secs: 25,
@@ -528,7 +529,7 @@ const awayTo = (at) => { if (apart(at)) return tt(at.o ? 'The Other Side' : 'Hom
 function callFriend(id) {
   const f = friends.friends.find((q) => q.id === id), name = f ? f.name : ''; if (side.busy && !lensSide.on) { progress.toast('Friends', tt('Friends can’t follow you here'), ''); return; }
   const r = friends.call(id); if (r === 'called') { buzz('light'); emotes.play?.('wave'); }
-  progress.toast('Friends', tt({ called: 'You called {name} over', away: '{name} is not online now', wait: 'You called {name} a moment ago', error: 'Could not reach the server · try again' }[r], { name }), r === 'called' ? tt('They arrive beside you if they say yes') : '');
+  progress.toast('Friends', tt({ called: 'You called {name} over', away: '{name} is not online now', shut: '{name} isn’t taking visits now', wait: 'You called {name} a moment ago', error: 'Could not reach the server · try again' }[r], { name }), r === 'called' ? tt('They arrive beside you if they say yes') : '');
 }
 /* a friend request: a window in the middle of the screen that stays until it is answered — ✕ declines, Accept makes
    you friends. One at a time (the next waits its turn), and not on top of another question or window. A request
@@ -588,7 +589,7 @@ const askBar = createAskBar({ tt });
 if (NET_LOCAL) window.__net = net; // testing aid
 // bot explorers wandering about (?bots=N to change how many, 0 for none) — made below, once the world props they like are in
 let myCamps = []; // { id, x, y, z, litUntil } — your camps, for travelling between them
-let placeFirst = null;
+
 const myName = () => progress.state.name || 'Explorer';
 // beacons on the high ground: light one and it burns a day for everyone, linked to the lit ones in sight (beacons.js)
 const beacons = createBeacons({ scene, P, progress, sfx, tt, now: serverNow, name: myName, db: NET_LOCAL ? null : { load: () => wdb.loadBeacons(), light: (s, n) => wdb.lightBeacon(s, n) } });
@@ -625,7 +626,6 @@ const map = createMap(progress, () => P, {
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
   isFriend: (peerId) => { const a = friends.accountOf(peerId); return !!a && friends.relation(a) === 'friend'; },
-  placeNote: () => (placeFirst ? (placeFirst === 'you' ? tt('you found this region first') : tt('first found by {name}', { name: placeFirst })) : ''),
   onTravel: travelTo,
 });
 const inventory = createInventory(progress, {
@@ -2058,6 +2058,7 @@ const GO_ICON = {
   lens: '<circle cx="12" cy="10" r="6.5"/><path d="M8.500 8.500a4 4 0 0 1 2.500-2.200M5 20.500h14"/>',
   friend: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2.500-6.500 6-6.500s6 2.500 6 6.500M16 5.500a3 3 0 0 1 0 5M17.500 14c2.300.7 3.500 3 3.500 6"/>',
 };
+let travelShown = '';
 function renderTravel() {
   const rows = [];
   if (lensSide.on) rows.push(['lens', '', tt('Sky lens'), lensSide.atLens ? tt('You are there now') : tt('Before the silver lens'), lensSide.atLens]); else {
@@ -2082,13 +2083,14 @@ function renderTravel() {
   }
   if (friends.signedIn) {
     const on = friends.friends.filter((f) => f.at);
-    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, f.name, tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: awayTo(f.at) }), false]);
+    for (const f of on.slice(0, 6)) rows.push(['friend', f.id, f.name, tt('Friend · Lv.{n} · {d}', { n: f.lvl, d: f.at.nv ? tt('No visits') : awayTo(f.at) }), !!f.at.nv]);
     if (!on.length) rows.push(['', '', tt('Friends'), friends.friends.length ? tt('No friends online right now') : tt('Add friends in Settings › Friends'), true]);
   }
-  travelMenu.innerHTML = rows.map(([go, id, b, sm, off]) => { // the line on a tile: how far (or, for a camp, who is there), the last thing said
+  const html = rows.map(([go, id, b, sm, off]) => { // the line on a tile: how far (or, for a camp, who is there), the last thing said
     const parts = sm.split(' · ');
     return tile(`data-go="${go}" data-id="${esc(id)}"`, GO_ICON[go || 'friend'], b, go === 'friend' ? parts.slice(1).join(' · ') : go === 'camp' && camp0.n ? sm : parts[parts.length - 1], sm, off);
   }).join('');
+  if (html !== travelShown || !travelMenu.firstChild) { travelShown = html; travelMenu.innerHTML = html; } // (looked over again while it is open: only what has changed)
 }
 function setTravelMenu(open) {
   if (open) renderTravel();
@@ -2202,6 +2204,7 @@ function goToCamp() {
 function goToFriend(id) {
   const f = friends.friends.find((q) => q.id === id);
   if (!f || !f.at) { progress.toast('Travel', tt('{name} is not online now', { name: f ? f.name : '' }), ''); return false; }
+  if (f.at.nv) { progress.toast('Travel', tt('{name} isn’t taking visits now', { name: f.name }), ''); return false; }
   const o = f.at.o, here = tt('You arrive next to {name}', { name: f.name });
   if (o && lensSide.on) return lensSide.beside(o, here);
   if (o && !side.busy) return crossTo(o, here);
@@ -2592,13 +2595,12 @@ function claimRegion(rk) {
 }
 progress.setRegionClaim(claimRegion);
 progress.onRegion((rk, nm, isNew, home) => {
-  placeFirst = null; firstFor = '';
+  firstFor = '';
   const el = document.getElementById('placeFirst'); el.hidden = true; for (const a of el.getAnimations()) a.cancel(); clearTimeout(firstT);
   claimRegion(rk).then((r) => {
     if (!r) return;
     // (being first here is said in the region's own notice: progress.js)
-    placeFirst = r.first ? 'you' : r.name;
-    el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: placeFirst });
+    el.textContent = r.first ? tt('You found this place first') : tt('First found by {name}', { name: r.name });
     // the place name may still be waiting for the notices to clear: the line rolls out with it
     if (progress.placeIn) rollFirst(); else firstFor = rk;
   });
@@ -2875,9 +2877,9 @@ function renderSocial() {
   if (socialTab === 'friends') renderFriends(); else renderMe();
 }
 function friendRow(f, acts) {
-  const on = !!f.at, d = on ? Math.hypot(f.at.x - P.x, f.at.z - P.z) : 0;
+  const on = !!f.at;
   const line = f.lvl ? tt('Lv.{n}', { n: f.lvl }) + ' · ' : '';
-  const where = f.status === 'accepted' ? (on ? `<small class="on">${esc(line + tt('Online · {d}', { d: kmOrM(d) }))}</small>` : `<small>${esc(line + tt('Offline'))}</small>`)
+  const where = f.status === 'accepted' ? (on ? `<small class="on">${esc(line + tt('Online · {d}', { d: awayTo(f.at) }) + (f.at.nv ? ' · ' + tt('No visits') : ''))}</small>` : `<small>${esc(line + tt('Offline'))}</small>`)
     : `<small>${esc(line + (f.incoming ? tt('Wants to be friends') : tt('Waiting for an answer')))}</small>`;
   return `<li data-id="${esc(f.id)}"><i class="av${on ? ' on' : ''}">${initial(f.name)}</i><div class="who"><b>${esc(f.name)}</b>${where}</div><div class="acts">${acts}</div></li>`;
 }
@@ -2885,13 +2887,13 @@ function renderFriends() {
   const signed = friends.signedIn;
   $s('frGuest').hidden = signed; $s('frBody').hidden = !signed; $s('frInvite').hidden = !started;
   if (!signed) return;
-  $s('frCode').textContent = friends.code || '······';
+  $s('frCode').textContent = friends.code || '······'; $s('frShut').checked = !!progress.state.shut;
   const list = friends.friends.sort((a, b) => (!!b.at - !!a.at) || a.name.localeCompare(b.name));
   const inc = friends.incoming.filter((f) => !safety.isBlocked(f.id)), out = friends.outgoing;
   $s('frInSec').hidden = !inc.length; $s('frInN').textContent = inc.length || '';
   $s('frIn').innerHTML = inc.map((f) => friendRow(f, `<button type="button" class="sm-btn" data-fr="accept">${esc(tt('Accept'))}</button><button type="button" class="sm-btn sm-ghost" data-fr="remove">${esc(tt('Decline'))}</button>`)).join('');
   $s('frN').textContent = list.length || '';
-  $s('frList').innerHTML = list.length ? list.map((f) => friendRow(f, (f.at ? `<button type="button" class="sm-btn" data-fr="call">${esc(tt('Call over'))}</button><button type="button" class="sm-btn" data-fr="go">${esc(tt('Go'))}</button>` : '')
+  $s('frList').innerHTML = list.length ? list.map((f) => friendRow(f, (f.at && !f.at.nv ? `<button type="button" class="sm-btn" data-fr="call">${esc(tt('Call over'))}</button><button type="button" class="sm-btn" data-fr="go">${esc(tt('Go'))}</button>` : '')
     + `<button type="button" class="sm-btn sm-ghost" data-fr="remove" data-ask="1" aria-label="${esc(tt('Remove friend'))}">${esc(tt('Remove'))}</button>`)).join('')
     : `<li class="none">${esc(friends.loaded ? tt('No friends yet · share your code, or add someone nearby') : tt('Loading…'))}</li>`;
   $s('frOutSec').hidden = !out.length; $s('frOutN').textContent = out.length || '';
@@ -2901,7 +2903,7 @@ function renderFriends() {
   for (const o of net.onlinePeers) {
     const a = friends.accountOf(o.id);
     if (!a || a === friends.uid || seen.has(a) || friends.relation(a)) continue;
-    const d = Math.hypot(o.x - P.x, o.z - P.z);
+    if (apart(o)) continue; const q = o.o || o, d = Math.hypot(q.x - P.x, q.z - P.z);
     if (d > 1500) continue;
     seen.add(a); near.push({ id: a, name: o.name, d });
   }
@@ -3020,6 +3022,7 @@ for (const id of ['frIn', 'frList', 'frOut', 'frNear']) {
     renderSocial();
   });
 }
+$s('frShut').addEventListener('change', (e) => { progress.setShut(e.target.checked); net.shut = e.target.checked; saveAll(); frSay(tt(e.target.checked ? 'Friends can’t call you over or travel to you' : 'Friends can call you over and travel to you')); });
 $s('meEdit').addEventListener('click', () => {
   const f = $s('meNameForm'), open = f.hidden;
   f.hidden = !open; $s('meName').hidden = open; $s('meEdit').hidden = open;
@@ -3039,7 +3042,12 @@ $s('meNameForm').addEventListener('submit', (e) => {
   renderSocial();
 });
 // while the panel is up, the friends' places and the numbers keep current
-setInterval(() => { if (started && !$s('setMenu').hidden && SOCIAL.has(socialTab)) renderSocial(); }, 3000);
+let socialN = 0;
+setInterval(() => {
+  if (!started) return; if (!travelMenu.hidden) renderTravel(); // (and the friends one could go to)
+  if (!$s('setMenu').hidden && SOCIAL.has(socialTab)) { renderSocial(); if (socialTab === 'friends' && ++socialN % 5 === 0) friends.refresh(); }
+}, 3000);
+{ let put = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) put = Date.now(); else if (started && put && Date.now() - put > 10e3) friends.wake(); }); }
 
 addEventListener('keydown', (e) => {
   if (!started || e.target.tagName === 'INPUT' || driverView.locked || decor.on || decorFade) return; // (the Interior mode has keys of its own: decorUI.js)
@@ -3838,7 +3846,7 @@ function begin(cont) {
   if (document.getElementById('crName').value.trim() && isClean(typed)) progress.setName(typed);
   else if (!progress.state.name) progress.setName(defaultName());
   net.setMe({ id: DEBUG.get('as') || store.uid || 'g-' + Math.random().toString(36).slice(2, 12), name: myName(), look: loadSpec() || hero.spec }); // (the look you chose, should it still be on its way onto you)
-  net.start();
+  net.shut = progress.state.shut; net.start();
   friends.start(); aiConsent.load();
   if (DEBUG.has('aiask')) setTimeout(() => aiConsent.preview(), 1500); // (a look at the Gemini question)
   bots.start(P);
@@ -4132,7 +4140,7 @@ function idleCheck() {
 setInterval(idleCheck, 1000);
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') idleCheck(); }); // back after hours in the background
 
-store.onReload(() => { if (started) { progress.load(); homes.reload(); wearSaved().then(() => net.setMe({ look: loadSpec() || hero.spec })); } }); // another device's save arrived: play from it
+store.onReload(() => { if (started) { progress.load(); net.shut = progress.state.shut; homes.reload(); wearSaved().then(() => net.setMe({ look: loadSpec() || hero.spec })); } }); // another device's save arrived: play from it
 addEventListener('pagehide', () => { saveAll(); store.flush(); });
 /* a tab in the background (or a window covered by another) stops drawing frames, and with them would stop telling
    the others it is still here: a worker's tick (not slowed down like the page's own timers) keeps it saying so

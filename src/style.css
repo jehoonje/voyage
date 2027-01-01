@@ -238,28 +238,10 @@ body:has(.menu:not(.tray):not([hidden])) #ctxBtn{opacity:0;pointer-events:none}
 #mapCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #mapTop{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;pointer-events:none;
   padding:calc(var(--edge) + var(--st)) calc(var(--edge) + var(--sr)) 18px calc(14px + var(--sl));background:linear-gradient(180deg,rgba(28,25,20,.9),rgba(28,25,20,0))}
-#mapTop h2{margin:0;font-family:var(--display);font-size:21px}
 #mapTop p{margin:3px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2);font-variant-numeric:tabular-nums}
 #mapTop > *{pointer-events:auto}
-#mapRight{display:flex;align-items:flex-start;gap:10px;flex:none} /* the count's top in line with the title's and the ✕'s */
-#mapOnline{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 10px;border-radius:12px;
-  background:var(--glass);border:1px solid var(--line);color:var(--ink-2);
-  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3);
-  font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;font-variant-numeric:tabular-nums}
-#mapOnline i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--teal);box-shadow:0 0 0 3px rgba(63,193,168,.16),0 0 8px rgba(63,193,168,.7)}
-#mapOnline b{margin-left:2px;font-family:var(--num);font-weight:400;font-size:15px;line-height:1;letter-spacing:.02em;color:var(--amber)}
-#mapOnline[hidden]{display:none}
 .mbtns{position:absolute;right:calc(var(--edge) + var(--sr));bottom:calc(16px + var(--sb));display:flex;flex-direction:column;gap:8px}
 .mb{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--glass-2);font-size:20px;cursor:pointer}
-#legend{position:absolute;left:calc(var(--edge) + var(--sl));bottom:calc(16px + var(--sb));display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;
-  font-size:11px;background:var(--glass-2);padding:8px 10px;border-radius:12px;border:1px solid var(--line)}
-#legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
-#legend i{width:10px;height:10px;border-radius:2px;display:inline-block}
-#legend i.lm{width:13px;height:13px;border-radius:0;background:center/contain no-repeat}
-#legend i.lm.mine{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2.6 21c0-10 4-16.4 9.4-16.4S21.4 11 21.4 21z' fill='%232b2219' stroke='%23f2c35c' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M9 21v-5.2a3 3 0 0 1 6 0V21z' fill='%23ffd071'/%3E%3C/svg%3E")}
-#legend i.lm.ruin{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23efe5cf' stroke='%232a2318' stroke-width='1.6'%3E%3Crect x='3.4' y='9.5' width='4' height='11.5'/%3E%3Crect x='16.6' y='12' width='4' height='9'/%3E%3Crect x='1.6' y='4.6' width='20.8' height='3.6' rx='.6'/%3E%3C/g%3E%3Ccircle cx='12' cy='17.4' r='2.1' fill='%237fe6c6'/%3E%3C/svg%3E")}
-#legend i.lm.lookout{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg stroke='%231d2615' stroke-width='1.4' stroke-linejoin='round'%3E%3Crect x='10.2' y='11' width='3.6' height='11' fill='%235b3d26'/%3E%3Ccircle cx='12' cy='9' r='8' fill='%234f7a35'/%3E%3Crect x='8.6' y='11' width='6.8' height='4.4' fill='%23c9a47a'/%3E%3Cpath d='M7.3 11.2 12 7.4l4.7 3.8z' fill='%23b5523b'/%3E%3C/g%3E%3C/svg%3E")}
-#legend i.lm.hint{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9' fill='none' stroke='%23f2c35c' stroke-width='2.4' stroke-dasharray='4 3.4'/%3E%3C/svg%3E")}
 
 /* ---------- other players and bots ---------- */
 #names{inset:0;pointer-events:none;overflow:hidden}
@@ -422,7 +404,7 @@ body.tour-lock #tour{z-index:41;top:auto;bottom:calc(16px + var(--sb))}
 /* the first-visit walk's view and its whale: nothing on the screen but them */
 body.tour-bare .hud,body.tour-bare #names,body.tour-bare #gameTip,body.tour-bare #tourTap,body.tour-bare #tourHalf{opacity:0!important;pointer-events:none!important}
 body.tour-bare .hud{transition:opacity .5s}
-body.tour-finale #legend,body.tour-finale #map .mbtns,body.tour-finale #closeMap{visibility:hidden}
+body.tour-finale #mapKey,body.tour-finale #map .mbtns,body.tour-finale #closeMap{visibility:hidden}
 
 /* ---------- the reel after the walk ---------- */
 #show{position:fixed;inset:0;z-index:45;background:#0c1012;opacity:0;transition:opacity .9s ease}
@@ -520,7 +502,7 @@ body.tour-norun #runBtn,body.tour-nojump #jumpBtn{display:none!important} /* the
    · a new region's name comes in big at the side; goals read as subtitles in black boxes
    · words that matter are gold (do this, you earned this) or teal (you found this)
    ============================================================================================ */
-.card h1,#tourCard h2,.sh-slide h2,.st-txt b,.dlg label b,#mapTop h2,.cr-head h2,.bag-head h2,.mi b,.rs-head b,.rows .num,.rows .txt b,
+.card h1,#tourCard h2,.sh-slide h2,.st-txt b,.dlg label b,.cr-head h2,.bag-head h2,.mi b,.rs-head b,.rows .num,.rows .txt b,
 .ob-main b,#toast .t,#place b,.go,#ctxBtn,.act-btn,.tabs button,#crTabs button,#stClose,#workStop{font-weight:400}
 kbd{border-radius:2px}
 
@@ -705,10 +687,25 @@ body:has(#fishMeter:not([hidden])) #place{visibility:hidden}
 /* ---------- the map ---------- */
 #map{background:#171717}
 #mapTop{background:linear-gradient(180deg,rgba(10,10,10,.92),rgba(10,10,10,0))}
-#mapTop h2{font-family:var(--display);font-size:28px}
 #mapTop p{color:#dcdcdc;font-weight:700}
-.mb{border-radius:0;border:2px solid #fff;background:rgba(10,10,10,.7);font-family:var(--num)}
-#legend{border-radius:0;border:0;background:rgba(10,10,10,.82)}
+.mb{display:grid;place-items:center;flex:none;padding:0;border-radius:0;border:0;background:rgba(10,10,10,.84);color:#fff;font:900 22px/1 var(--ui)}
+.mb svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+#mapOnline{display:flex;gap:22px;text-shadow:0 1px 3px #000}
+#mapOnline span{display:block}
+#mapOnline small{display:block;font-size:11px;font-weight:700;color:rgba(255,255,255,.8)}
+#mapOnline b{display:block;font-size:19px;font-weight:900;line-height:1.25;color:#fff;font-variant-numeric:tabular-nums}
+#mapOnline .now b{color:#7fe6d4}
+#mapOnline[hidden],#mapStat[hidden]{display:none}
+/* the ? in the corner, as big as the one across from it, and what the marks mean between the two (map.js KEY) */
+#mapKey{position:absolute;left:calc(var(--edge) + var(--sl));bottom:calc(16px + var(--sb))}
+#mapKey[hidden]{display:none}
+#mapKey[aria-expanded=true]{background:var(--amber);color:#0a0a0a}
+#legend{position:absolute;left:calc(var(--edge) + var(--sl) + 56px);right:calc(var(--edge) + var(--sr) + 56px);bottom:calc(16px + var(--sb));display:grid;grid-template-columns:repeat(4,1fr);gap:8px 2px;padding:11px 5px;background:rgba(10,10,10,.9)}
+#legend[hidden]{display:none}
+#legend span{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
+#legend canvas{width:22px;height:22px}
+#legend b{font-size:11px;font-weight:600;line-height:1.2;letter-spacing:-.02em;word-break:keep-all}
+@media (min-width:700px){#legend{grid-template-columns:repeat(8,1fr);max-width:900px}}
 
 /* ---------- dialogs, telescope, names ---------- */
 .dlg{border-radius:0;border:0;border-top:3px solid var(--amber);background:rgba(10,10,10,.95)}
@@ -870,7 +867,6 @@ body.tour-done #view{filter:brightness(.78) saturate(.75)}
 /* a sheet or the wheel up: the HUD underneath steps back */
 @media (max-width:699px){body:has(.sheet:not([hidden])) :is(#stats,#place,#leftStack,#bagBtn,#joy,#compass){visibility:hidden}.sheet{background:rgba(10,10,10,.97)}}
 /* a narrow map: the online pill stays small so the title and the stat keep their room */
-@media (max-width:699px){#mapRight{gap:8px}#mapOnline{height:30px;padding:0 9px 0 8px;gap:6px;font-size:9.5px}#mapOnline b{font-size:13px}}
 /* optical alignment: the big title's first letter sits on the same left edge as the bar, tip and buttons */
 .card h1{text-indent:-.035em}
 .badge{bottom:1px;right:3px}
@@ -1804,7 +1800,6 @@ body.watching .hud{visibility:hidden}
 body.watching #stars{display:none}
 body.observing :is(#leftStack,#stats,.act-btn,#ctxBtn,#ctxAlt,#joy,#bagBtn,#radioBtn,#radioNow,#mapBtn,#place,#names,#tray,#compassView,#tour,#minimap){visibility:hidden!important}
 
-#mapOnline .mo-sep{width:1px;height:14px;margin:0 2px;background:rgba(255,255,255,.25)}
 
 .fr-ask .ask-box{border-top-color:var(--amber)}
 .fr-ask .fr-yes{background:var(--amber);color:#0a0a0a}

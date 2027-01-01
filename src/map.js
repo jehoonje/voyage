@@ -12,11 +12,11 @@ import { KINDS, landmarksIn, sitesWithin, LANDMARK_NAME, siteAt, LANDMARK_GRID }
 import { zonesNear, FIRE_ZONE } from './zones.js';
 import { PERKS } from './perks.js';
 const ZONE_INK = '#d8442e', GAME_INK = '#f3e3bf', PREDATOR_INK = '#ff5236';
-import { t as tt } from './i18n.js';
+import { t as tt, tn as ttn } from './i18n.js';
 
-const LEGEND = [['Forest', '#527f3a'], ['Jungle', '#30702b'], ['Meadow', '#94bf59'], ['Desert', '#e3b570'],
-  ['Beach', '#e8d499'], ['Mountain', '#80766b'], ['Snowy peak', '#f2f4f7'], ['Salt flat', '#ededea'], ['Swamp', '#4a5a2c'], ['Volcanic land', '#3a2422'], ['Water', '#3f8fc4']];
-const LANDMARKS = [['Mine', 'mine'], ['Ruin', 'ruin'], ['Lookout', 'lookout'], ['Uncharted', 'hint']];
+/** what the pins mean, asked for with the ? in the corner (the colours of the land need no telling): [icon, name] */
+const KEY = [['hub', 'Meeting camp'], ['ruin', 'Ruin'], ['mine', 'Mine'], ['lookout', 'Lookout'], ['museum', 'Museum'], ['hint', 'Uncharted'], ['lens', 'Sky lens'], ['falls', 'Great falls'],
+  ['zone', 'Hunting ground'], ['beacon', 'Beacon'], ['unlit', 'Unlit beacon'], ['link', 'Linked beacons'], ['rope', 'Rope bridge'], ['wood', 'Wooden bridge'], ['online', 'Online player'], ['friend', 'Friend']];
 const HINT_M = 2800; // a landmark still in the dark this close shows as a faint pin (the nearest few)
 const HINT_N = 3; // per kind
 // zoom is screen pixels per map cell (16 m). Out to 1.5 the map is drawn as it always was; past that it may draw
@@ -36,7 +36,7 @@ const bear = (dx, dz) => DIRS[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) 
 const whereIs = (kind, d, dx, dz) => tt('{name} · {d} {dir}', { name: tt(LANDMARK_NAME[kind]), d: far(d), dir: tt(bear(dx, dz)) });
 
 /**
- * extra: getCamps() → your camps [{ x, z, lit }], getHomes() → homes about [{ kind, x, z, mine }], getSpotted() → other explorers' fires seen through a spyglass [{ x, z }], getSigns() → nearby signs, placeNote() → text about where you are,
+ * extra: getCamps() → your camps [{ x, z, lit }], getHomes() → homes about [{ kind, x, z, mine }], getSpotted() → other explorers' fires seen through a spyglass [{ x, z }], getSigns() → nearby signs,
  * onTravel(camp) → travel there (only offered while sitting at a fire, via openTravel)
  */
 /** a home's mark: a little house with a pitched roof, or an igloo's dome */
@@ -97,7 +97,7 @@ function stormIcon(c, x, y, r) {
 
 export function createMap(progress, getPlayer, extra = {}) {
   const $ = (id) => document.getElementById(id);
-  const el = $('map'), cv = $('mapCv'), ctx = cv.getContext('2d');
+  const el = $('map'), cv = $('mapCv'), page = cv.getContext('2d'); let ctx = page;
   const st = progress.state;
   let showAll = false, open = false, zoom = 6, cx = 0, cz = 0, raf = 0, travel = false, moved = 0, liveT = 0, stormy = false;
   let picked = null; // the landmark last tapped: { kind, key, x, z, known }
@@ -214,17 +214,8 @@ export function createMap(progress, getPlayer, extra = {}) {
     return out;
   }
   const marks = []; // where each landmark was drawn last, for tapping
-  const labelBoxes = [];
+  const labelBoxes = []; let countShown = '';
 
-  const LEGEND_HTML = LEGEND.map(([n, c]) => `<span><i style="background:${c}"></i>${tt(n)}</span>`).join('')
-    + LANDMARKS.map(([n, cls]) => `<span><i class="lm ${cls}"></i>${tt(n)}</span>`).join('')
-    + `<span><i class="me" style="background:none;border:2px solid ${BRIDGE_INK};border-top:0;border-radius:0 0 50% 50%"></i>${tt('Rope bridge')}</span>`
-    + `<span><i class="me" style="background:none;border:2px solid ${BRIDGE_INK};border-bottom:0;border-radius:50% 50% 0 0"></i>${tt('Wooden bridge')}</span>`
-    + `<span><i class="me" style="background:${HUB_INK};border-radius:50%;box-shadow:0 0 0 2px #fff6e2"></i>${tt('Meeting camp')}</span>`
-    + `<span><i class="me" style="background:rgba(216,68,46,.25);border:2px dashed ${ZONE_INK};border-radius:50%"></i>${tt('Hunting ground')}</span>`
-    + `<span><i class="me" style="background:${ONLINE_INK};border-radius:50%"></i>${tt('Explorers online')}</span>`
-    + `<span><i class="me" style="background:${FRIEND_INK};border-radius:50%"></i>${tt('Friends')}</span>`;
-  $('legend').innerHTML = LEGEND_HTML;
 
   function cellColor(i, j, k) {
     if (over) return over.colour(i, j);
@@ -337,6 +328,74 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.restore();
   }
 
+  function fallsPin(sx, sy, r) {
+    ctx.beginPath(); ctx.moveTo(sx, sy - r * 1.5); ctx.quadraticCurveTo(sx + r, sy - r * 0.2, sx + r * 0.8, sy + r * 0.3);
+    ctx.arc(sx, sy + r * 0.3, r * 0.8, 0, Math.PI); ctx.quadraticCurveTo(sx - r, sy - r * 0.2, sx, sy - r * 1.5);
+    ctx.fillStyle = '#5bb4e8'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
+  }
+  function lensPin(sx, sy, r) {
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.9, r * 1.2, r * 0.38, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(178,158,132,.75)'; ctx.fill(); // (the bed)
+    const gr = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.1, sx, sy, r);
+    gr.addColorStop(0, '#e9fbff'); gr.addColorStop(0.45, '#6cc4d8'); gr.addColorStop(1, '#1f6f88');
+    ctx.beginPath(); ctx.arc(sx, sy - r * 0.35, r, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
+    ctx.restore();
+  }
+  function hubPin(sx, sy, r) {
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fillStyle = HUB_INK; ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.62); ctx.quadraticCurveTo(sx + r * 0.48, sy, sx, sy + r * 0.45); ctx.quadraticCurveTo(sx - r * 0.48, sy, sx, sy - r * 0.62);
+    ctx.fillStyle = '#ffe08a'; ctx.fill();
+  }
+  function museumPin(sx, sy) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI * 2); ctx.fillStyle = '#f3e7cc'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#6b4a22'; ctx.stroke();
+    ctx.fillStyle = '#6b4a22';
+    ctx.beginPath(); ctx.moveTo(sx - 6, sy - 2.5); ctx.lineTo(sx, sy - 6.5); ctx.lineTo(sx + 6, sy - 2.5); ctx.closePath(); ctx.fill(); // (the pediment)
+    for (const dx of [-4.5, -1.5, 1.5, 4.5]) ctx.fillRect(sx + dx - 0.7, sy - 1.8, 1.4, 5.3); // (the columns)
+    ctx.fillRect(sx - 6.2, sy + 3.6, 12.4, 1.6); // (the steps)
+    ctx.restore();
+  }
+  function unlitPin(sx, sy) {
+    ctx.beginPath(); ctx.moveTo(sx - 5, sy + 5); ctx.lineTo(sx + 5, sy + 5); ctx.lineTo(sx + 3, sy - 3); ctx.lineTo(sx - 3, sy - 3); ctx.closePath();
+    ctx.fillStyle = '#8d8478'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a2622'; ctx.stroke();
+  }
+  function beaconPin(sx, sy) {
+    ctx.beginPath(); ctx.arc(sx, sy, 7.5, 0, Math.PI * 2); ctx.fillStyle = '#3a2418'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffb060'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx, sy - 5.5); ctx.quadraticCurveTo(sx + 4.2, sy, sx, sy + 4); ctx.quadraticCurveTo(sx - 4.2, sy, sx, sy - 5.5); ctx.fillStyle = '#ff8a2a'; ctx.fill();
+  }
+  function whoPin(sx, sy, friend) {
+    ctx.beginPath(); ctx.arc(sx, sy, friend ? 6.4 : 5.4, 0, Math.PI * 2);
+    ctx.fillStyle = friend ? 'rgba(255,179,71,.28)' : 'rgba(63,193,168,.22)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, sy, friend ? 4 : 3.3, 0, Math.PI * 2);
+    ctx.fillStyle = friend ? FRIEND_INK : ONLINE_INK; ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = '#08201d'; ctx.stroke();
+  }
+  /** the key behind the ?: each thing as it is drawn on the map itself, with its name */
+  const ICONS = {
+    hub: () => hubPin(11, 11, 8), ruin: () => ruinPin(11, 11, 8.5), mine: () => minePin(11, 12, 8), lookout: () => lookoutPin(11, 11.5, 9), museum: () => museumPin(11, 11), hint: () => hintPin(11, 11, 8, MINE_INK), lens: () => lensPin(11, 11.5, 7), falls: () => fallsPin(11, 12.5, 6.8),
+    zone: () => {
+      ctx.save(); ctx.beginPath(); ctx.arc(11, 11, 8.5, 0, Math.PI * 2); ctx.fillStyle = 'rgba(216,68,46,.25)'; ctx.fill(); ctx.clip(); ctx.strokeStyle = 'rgba(216,68,46,.6)'; ctx.lineWidth = 1;
+      for (let q = -20; q < 22; q += 4.5) { ctx.beginPath(); ctx.moveTo(q, 2); ctx.lineTo(q + 18, 20); ctx.stroke(); } ctx.restore();
+      ctx.beginPath(); ctx.arc(11, 11, 8.5, 0, Math.PI * 2); ctx.setLineDash([4, 2.6]); ctx.lineWidth = 1.8; ctx.strokeStyle = ZONE_INK; ctx.stroke();
+    },
+    beacon: () => beaconPin(11, 11), unlit: () => { ctx.translate(11, 11); ctx.scale(1.35, 1.35); unlitPin(0, -1); },
+    link: () => { ctx.setLineDash([5, 3.4]); ctx.lineWidth = 2.6; ctx.strokeStyle = '#ff963c'; ctx.beginPath(); ctx.moveTo(1, 16); ctx.lineTo(21, 6); ctx.stroke(); },
+    rope: () => bridgeIcon(ctx, 11, 11, 8, false), wood: () => bridgeIcon(ctx, 11, 11, 8, true),
+    online: () => { ctx.translate(11, 11); ctx.scale(1.4, 1.4); whoPin(0, 0, false); }, friend: () => { ctx.translate(11, 11); ctx.scale(1.35, 1.35); whoPin(0, 0, true); },
+  };
+  function keyIcon(name) {
+    const c = document.createElement('canvas'); c.width = c.height = 66; c.setAttribute('aria-hidden', 'true'); const g = c.getContext('2d'); if (!g) return c; g.scale(3, 3);
+    ctx = g; try { if (typeof name === 'function') name(g); else ICONS[name](); } finally { ctx = page; } return c;
+  }
+  let keyOf = null; // (which land's key has been laid out)
+  function setKey(v) {
+    const box = $('legend'); box.hidden = !v; $('mapKey').setAttribute('aria-expanded', String(v)); if (!v || keyOf === (over || KEY)) return; keyOf = over || KEY;
+    box.replaceChildren(...(over ? over.means : KEY).map(([icon, name]) => { const q = document.createElement('span'), n = document.createElement('b'); n.textContent = tt(name); q.append(keyIcon(icon), n); return q; }));
+  }
+  $('mapKey').addEventListener('click', () => setKey($('legend').hidden));
+
   /** a small named pill, skipped when it would sit on top of one already drawn */
   function pinLabel(text, sx, sy, ink, force = false) {
     ctx.save();
@@ -350,7 +409,6 @@ export function createMap(progress, getPlayer, extra = {}) {
     labelBoxes.push(box);
     roundRect(x, y, w, h, 4);
     ctx.fillStyle = 'rgba(26,21,15,.84)'; ctx.fill();
-    ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.strokeStyle = ink; ctx.stroke(); ctx.globalAlpha = 1;
     ctx.fillStyle = '#f6ecd8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(text, sx, sy + 0.5);
     ctx.restore();
@@ -518,14 +576,12 @@ export function createMap(progress, getPlayer, extra = {}) {
         if (!charted(b.x, b.z)) continue; // (only where you have been: a beacon is found by going there)
         const [sx, sy] = toScreen(b.x, b.z);
         if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
-        ctx.beginPath(); ctx.moveTo(sx - 5, sy + 5); ctx.lineTo(sx + 5, sy + 5); ctx.lineTo(sx + 3, sy - 3); ctx.lineTo(sx - 3, sy - 3); ctx.closePath();
-        ctx.fillStyle = '#8d8478'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#2a2622'; ctx.stroke();
+        unlitPin(sx, sy);
       }
       for (const b of bc.lit) {
         const [sx, sy] = toScreen(b.x, b.z);
         if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
-        ctx.beginPath(); ctx.arc(sx, sy, 7.5, 0, Math.PI * 2); ctx.fillStyle = '#3a2418'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffb060'; ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(sx, sy - 5.5); ctx.quadraticCurveTo(sx + 4.2, sy, sx, sy + 4); ctx.quadraticCurveTo(sx - 4.2, sy, sx, sy - 5.5); ctx.fillStyle = '#ff8a2a'; ctx.fill();
+        beaconPin(sx, sy);
         if (zoom >= 3 && b.name) pinLabel(b.name, sx, sy + 17, '#8a3a10');
       }
     }
@@ -535,13 +591,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     if (mu) {
       const [sx, sy] = toScreen(mu.x, mu.z);
       if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) {
-        ctx.save();
-        ctx.beginPath(); ctx.arc(sx, sy, 9, 0, Math.PI * 2); ctx.fillStyle = '#f3e7cc'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#6b4a22'; ctx.stroke();
-        ctx.fillStyle = '#6b4a22';
-        ctx.beginPath(); ctx.moveTo(sx - 6, sy - 2.5); ctx.lineTo(sx, sy - 6.5); ctx.lineTo(sx + 6, sy - 2.5); ctx.closePath(); ctx.fill(); // (the pediment)
-        for (const dx of [-4.5, -1.5, 1.5, 4.5]) ctx.fillRect(sx + dx - 0.7, sy - 1.8, 1.4, 5.3); // (the columns)
-        ctx.fillRect(sx - 6.2, sy + 3.6, 12.4, 1.6); // (the steps)
-        ctx.restore();
+        museumPin(sx, sy);
         if (zoom >= 1.5) pinLabel(mu.name, sx, sy + 19, '#6b4a22');
       }
     }
@@ -562,9 +612,7 @@ export function createMap(progress, getPlayer, extra = {}) {
       const [sx, sy] = toScreen(g.x, g.z);
       if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
       const r = 7;
-      ctx.beginPath(); ctx.moveTo(sx, sy - r * 1.5); ctx.quadraticCurveTo(sx + r, sy - r * 0.2, sx + r * 0.8, sy + r * 0.3);
-      ctx.arc(sx, sy + r * 0.3, r * 0.8, 0, Math.PI); ctx.quadraticCurveTo(sx - r, sy - r * 0.2, sx, sy - r * 1.5);
-      ctx.fillStyle = '#5bb4e8'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
+      fallsPin(sx, sy, r);
       if (zoom >= 0.6) pinLabel(tt('Great falls'), sx, sy + r + 12, '#2f6f9a');
     }
     // the sky lenses (lens.js LENSES): the ones within 20 km of you, a round drop with the sun's glint on it over its dry bed
@@ -572,22 +620,15 @@ export function createMap(progress, getPlayer, extra = {}) {
       const [sx, sy] = toScreen(L.x, L.z);
       if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
       const r = 7.5;
-      ctx.save();
-      ctx.beginPath(); ctx.ellipse(sx, sy + r * 0.9, r * 1.2, r * 0.38, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(178,158,132,.75)'; ctx.fill(); // (the bed)
-      const gr = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.1, sx, sy, r);
-      gr.addColorStop(0, '#e9fbff'); gr.addColorStop(0.45, '#6cc4d8'); gr.addColorStop(1, '#1f6f88');
-      ctx.beginPath(); ctx.arc(sx, sy - r * 0.35, r, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
-      ctx.lineWidth = 2; ctx.strokeStyle = '#f3f7fa'; ctx.stroke();
-      ctx.restore();
+      lensPin(sx, sy, r);
       if (zoom >= 0.6) pinLabel(tt('Sky lens'), sx, sy + r + 13, '#1f6f88');
     }
     // the blossom hills (blossom.js): the one place it is always spring, marked wherever you are — a pink land the size of
-    // them with a cherry flower on it, always with its name; off the map, the way there and how far
+    // them with a cherry flower on it, always with its name
     const bl = extra.getBlossom ? extra.getBlossom() : null;
     if (bl) {
-      const [sx, sy] = toScreen(bl.x, bl.z), rr = Math.max(16, bl.r / CELL * zoom), name = tt('Cherry blossom hills'), far = Math.hypot(bl.x - p.x, bl.z - p.z);
-      if (sx + rr < 0 || sy + rr < 0 || sx - rr > w || sy - rr > h) edgeArrow(sx, sy, w, h, '#d6588c', name + ' ' + (far / 1000).toFixed(far < 10000 ? 1 : 0) + ' km', true);
-      else {
+      const [sx, sy] = toScreen(bl.x, bl.z), rr = Math.max(16, bl.r / CELL * zoom), name = tt('Cherry blossom hills');
+      if (sx + rr > 0 && sy + rr > 0 && sx - rr < w && sy - rr < h) {
         ctx.save();
         ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(250,176,206,.42)'; ctx.fill();
@@ -610,12 +651,12 @@ export function createMap(progress, getPlayer, extra = {}) {
     const wl = extra.getWhorled ? extra.getWhorled() : null;
     if (wl) { const [sx, sy] = toScreen(wl.x, wl.z); if (sx > -20 && sy > -20 && sx < w + 20 && sy < h + 20) { whorlIcon(ctx, sx, sy, 11); if (zoom >= 0.6) pinLabel(tt('The Whorled Meadow'), sx, sy + 23, '#2f6b3a', true); } }
     // the great sandstorms (tornado.js): each where it stands just now, the ground it reaches for ringed, from its rising
-    // to its end (shrinking and fading with it); off the map, the way to the nearest
+    // to its end (shrinking and fading with it)
     const storms = extra.getStorms ? extra.getStorms() : [];
     stormy = storms.length > 0;
     for (let n = 0; n < storms.length; n++) {
       const s = storms[n], [sx, sy] = toScreen(s.x, s.z), rr = Math.max(17, 340 / CELL * zoom) * (0.45 + 0.55 * s.k), name = tt('Great sandstorm');
-      if (sx < -10 || sy < -10 || sx > w + 10 || sy > h + 10) { if (n === 0) edgeArrow(sx, sy, w, h, '#e0a860', name + ' ' + far(s.d), true); continue; }
+      if (sx < -10 || sy < -10 || sx > w + 10 || sy > h + 10) continue;
       ctx.save(); ctx.globalAlpha = 0.3 + 0.7 * s.k;
       ctx.beginPath(); ctx.arc(sx, sy, rr, 0, Math.PI * 2); ctx.fillStyle = 'rgba(214,160,92,.34)'; ctx.fill();
       ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = '#b9803f'; ctx.stroke(); ctx.setLineDash([]);
@@ -667,7 +708,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         ctx.save();
         ctx.beginPath(); ctx.arc(sx, sy, Math.max(rr, 4), 0, Math.PI * 2);
         ctx.setLineDash([6, 4]); ctx.lineWidth = 2; ctx.strokeStyle = ZONE_INK; ctx.stroke();
-        ctx.restore(); // no words on it: the red hatching says it (the legend explains it)
+        ctx.restore(); // no words on it: the red hatching says it (the key explains it)
       }
     }
     // the burning ring (volcano.js), all of it one danger zone: a red band right round the world
@@ -683,10 +724,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const hb of (extra.getHubs ? extra.getHubs() : [])) {
       const [sx, sy] = toScreen(hb.x, hb.z), r = travel ? 11 : 8;
       if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
-      ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fillStyle = HUB_INK; ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = '#fff6e2'; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(sx, sy - r * 0.62); ctx.quadraticCurveTo(sx + r * 0.48, sy, sx, sy + r * 0.45); ctx.quadraticCurveTo(sx - r * 0.48, sy, sx, sy - r * 0.62);
-      ctx.fillStyle = '#ffe08a'; ctx.fill();
+      hubPin(sx, sy, r);
       if (zoom >= 2) pinLabel(tt('Meeting camp'), sx, sy + r + 10, HUB_INK);
     }
     // whoever comes next in a story you have begun (folk/): the ❗, no name
@@ -723,11 +761,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         continue;
       }
       const friend = extra.isFriend && extra.isFriend(o.id);
-      ctx.beginPath(); ctx.arc(sx, sy, friend ? 6.4 : 5.4, 0, Math.PI * 2);
-      ctx.fillStyle = friend ? 'rgba(255,179,71,.28)' : 'rgba(63,193,168,.22)'; ctx.fill();
-      ctx.beginPath(); ctx.arc(sx, sy, friend ? 4 : 3.3, 0, Math.PI * 2);
-      ctx.fillStyle = friend ? FRIEND_INK : ONLINE_INK; ctx.fill();
-      ctx.lineWidth = 1.6; ctx.strokeStyle = '#08201d'; ctx.stroke();
+      whoPin(sx, sy, friend);
       if (friend) pinLabel(o.name, sx, sy - 13, FRIEND_INK, true); // friends, and only friends, by name
     }
     if (extra.getOnline) {
@@ -736,9 +770,9 @@ export function createMap(progress, getPlayer, extra = {}) {
       // on your own (no one else on): no count shown — except to the admin
       const n = 1 + (over ? extra.getOnline() : others).length, showN = n > 1 || (extra.isAdmin && extra.isAdmin());
       if (mo) {
-        mo.innerHTML = (showN ? `<i></i>${tt('Online: {n}', { n: `<b>${n}</b>` })}` : '')
-          + (today != null ? (showN ? '<span class="mo-sep"></span>' : '') + tt('Today: {n}', { n: `<b>${today}</b>` }) : '');
-        mo.hidden = !mo.innerHTML;
+        const alone = n === 1 && today != null && today <= 1 && !showN, part = (cls, name, v) => `<span class="${cls}"><small>${tt(name)}</small><b>${ttn(v, '{n} person', '{n} people')}</b></span>`;
+        const html = (showN ? part('now', 'Online now', n) : '') + (today != null && !alone ? part('', 'Visited today', today) : ''); if (html !== countShown) { countShown = html; mo.innerHTML = html; } // (only you, and only you all day: nothing to tell)
+        mo.hidden = !html;
       }
     }
     glow();
@@ -752,13 +786,11 @@ export function createMap(progress, getPlayer, extra = {}) {
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#0a0a0a'; ctx.lineWidth = 2.5;
     ctx.fill(); ctx.stroke();
     ctx.restore();
-    const note = !over && extra.placeNote ? extra.placeNote() : '';
-    let stat = over ? over.stat(cellList.length / 2 * CELL * CELL / 1e6) : travel ? tt('Tap one of your camps to travel there')
-      : tt('{km} km² explored · {r} regions · {b}/{all} terrains', { km: progress.areaKm2().toFixed(2), r: st.regions.size, b: st.biomes.size, all: Object.keys(PERKS).length }) + (note ? ' · ' + note : '');
+    let stat = travel ? tt('Tap one of your camps to travel there') : ''; // (how much one has seen is told in My info)
     if (picked && !travel) {
-      stat += ' · ' + whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${tt('uncharted')})`);
+      stat = whereIs(picked.kind, Math.hypot(picked.x - p.x, picked.z - p.z), picked.x - p.x, picked.z - p.z) + (picked.known ? '' : ` (${tt('uncharted')})`);
     }
-    $('mapStat').textContent = stat;
+    $('mapStat').textContent = stat; $('mapStat').hidden = !stat;
     { // what you are in the middle of, very small under it: the quest and how far it is (the five nearest)
       const p = getPlayer(), q = (over || travel ? [] : extra.getFolk ? extra.getFolk() : []).map((f) => ({ ...f, d: Math.hypot(f.x - p.x, f.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 5).map((f) => { const d = f.d; return { id: extra.onGiveUp && f.id, s: f.plain ? f.quest : f.quest + ' · ' + (d < 950 ? Math.max(1, Math.round(d / 50)) * 50 + ' m' : (d / 1000).toFixed(1) + ' km') }; }), k = q.map((f) => (f.id || '') + f.s).join('\n'), box = $('mapQuest');
       if (box && k !== questsShown) { questsShown = k; box.replaceChildren(...q.map((f) => { const li = document.createElement('li'), s = document.createElement('span'); s.textContent = f.s; li.append(s); if (f.id) { const b = document.createElement('button'); b.type = 'button'; b.dataset.quit = f.id; b.textContent = tt('Give up'); li.append(b); } return li; })); box.hidden = !q.length; } }
@@ -771,7 +803,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     el.hidden = !open;
     if (typeof document !== 'undefined') document.body.classList.toggle('map-open', open); // (the radio's pill goes behind it)
     if (!open && $('quitDlg')) $('quitDlg').hidden = true;
-    if (!open) { travel = false; picked = null; showAll = false; }
+    setKey(false); if (!open) { travel = false; picked = null; showAll = false; }
     if (open) { center(); request(); }
   }
   /** open the map to pick a camp to travel to (zoomed out to show them all) */
@@ -972,8 +1004,7 @@ export function createMap(progress, getPlayer, extra = {}) {
   /** the map of the other side (o: other/map.js) from now on, or home's again (null) */
   function setOver(o) {
     if (open) toggle();
-    over = o; cellList = []; cellsSeen = 0; bbox = null; blocks.clear(); farDone = new Set(); farList = []; farUpTo = 0; picked = null; marks.length = 0; zoom = o && o.zoom ? o.zoom() : 6;
-    $('legend').innerHTML = o ? o.legend : LEGEND_HTML;
+    $('mapKey').hidden = !!o && !o.means.length; over = o; cellList = []; cellsSeen = 0; bbox = null; blocks.clear(); farDone = new Set(); farList = []; farUpTo = 0; picked = null; marks.length = 0; zoom = o && o.zoom ? o.zoom() : 6;
   }
   /** open zoomed all the way out: the little you have seen, in all that you haven't (the first-visit walk's last beat) */
   function wide() { if (!open) toggle(); travel = false; zoom = 3; center(); request(); }

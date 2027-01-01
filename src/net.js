@@ -42,7 +42,7 @@ const MAX_PEERS = 40, BURST = 30, REFILL = 12; // messages: a burst of 30, then 
 // presence is rate-limited per client by Supabase (past it, the server closes the channel), so where you stand
 // goes out at most every 15 s while you move and every 45 s while you don't: plenty for dots on a world map
 const WORLD = 'presence:world', WORLD_GRID = 25, PRESENCE_EVERY = 15, PRESENCE_BEAT = 45, PRESENCE_MAX = 200, PRESENCE_FORGET = 30;
-const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: wait, then join again (backing off)
+const REJOIN_SOON = 2, REJOIN_MIN = 30, REJOIN_MAX = 300; // s: after the channel is closed on us: wait, then join again. At once the first time (a tunnel, a lift), and backing off if it goes on so
 /* Keeping the list honest. Each state says itself with a beat number (b) that changes every time it is tracked
    (at least every PRESENCE_BEAT), so an entry that stops changing has gone quiet even if the server still lists it
    (a phone put to sleep keeps its socket "open" for a while): past PRESENCE_STALE it is left off. Players on 1.1.1
@@ -52,6 +52,7 @@ const REJOIN_MIN = 30, REJOIN_MAX = 300; // after the channel is closed on us: w
    near you; back in sight after RESUME_FRESH or more, the channel is joined anew, so the list is fresh at once. */
 const PRESENCE_STALE = PRESENCE_BEAT * 3 + 15, ECHO_WAIT = 30, REFRESH_GAP = 120, AWAY_AFTER = 60, RESUME_FRESH = 20;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const ACCOUNT_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|local-[a-z0-9]+)-[a-z0-9]+$/, accountIn = (id) => { const m = ACCOUNT_RE.exec(id || ''); return m ? m[1] : null; }; // (a guest's id has none)
 const CLIPS_SHARED = new Set(['roast', 'drink']); // body clips another player can be seen playing
 const DM_KINDS = new Set(['ask', 'yes', 'no', 'offer', 'ready', 'done', 'bye']); // what a direct word can be (trade.js)
 const LOOK_KEYS = Object.keys(DEFAULT_SPEC);
@@ -74,8 +75,7 @@ function supabaseTransport() {
       const post = (m) => ch.send({ type: 'broadcast', event: 'm', payload: m }).catch(() => {});
       ch.on('broadcast', { event: 'm' }, ({ payload }) => onMsg(payload));
       ch.subscribe((status) => {
-        if (status !== 'SUBSCRIBED') return;
-        ready = true;
+        ready = status === 'SUBSCRIBED'; if (!ready) return; // (the line gone: kept till it is back, and not sent some other way)
         for (const m of held.splice(0)) post(m);
         for (const fn of waiters.splice(0)) { try { fn(); } catch { /* a waiter's own problem */ } }
       });
@@ -105,7 +105,7 @@ function supabasePresence() {
     join(key, onSync) {
       // the channel can be closed under us (a rate limit, a dropped connection, a server restart): then it
       // waits a while and joins again, longer each time it keeps failing, and tracks the last state again
-      let pending = null, ready = false, ch = null, closed = false, wait = REJOIN_MIN, retryT = 0, okSince = 0;
+      let pending = null, ready = false, ch = null, closed = false, wait = REJOIN_SOON, retryT = 0, okSince = 0;
       const read = () => { try { if (ch) onSync(ch.presenceState()); } catch { /* channel closing */ } };
       function open() {
         if (closed) return;
@@ -124,12 +124,12 @@ function supabasePresence() {
       function again() {
         if (closed || retryT) return;
         ready = false;
-        onSync({}); // nobody known until we are back
-        if (Date.now() - okSince > 10 * 60e3) wait = REJOIN_MIN; // it had been fine a good while: start short again
+        if (okSince && Date.now() - okSince > 60e3) wait = REJOIN_SOON; okSince = 0; // it had been fine a good while: start short again
+        if (wait > REJOIN_SOON) onSync({}); // (gone for longer than a moment: nobody known until we are back)
         const old = ch; ch = null;
         try { supabase.removeChannel(old); } catch { /* gone */ }
         retryT = setTimeout(() => { retryT = 0; open(); }, wait * 1000 * (0.8 + Math.random() * 0.4));
-        wait = Math.min(REJOIN_MAX, wait * 2);
+        wait = Math.max(REJOIN_MIN, Math.min(REJOIN_MAX, wait * 2));
       }
       open();
       return {
@@ -141,7 +141,7 @@ function supabasePresence() {
         /** join anew now (a fresh list), whatever wait there was */
         refresh() {
           if (closed) return;
-          clearTimeout(retryT); retryT = 0; wait = REJOIN_MIN;
+          clearTimeout(retryT); retryT = 0; wait = REJOIN_SOON;
           const old = ch; ch = null; ready = false;
           if (old) { try { supabase.removeChannel(old); } catch { /* gone */ } }
           open();
@@ -214,10 +214,11 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
   let beatN = 0, echoWant = -1, echoSince = 0, echoSeen = false, refreshedAt = -Infinity, lastState = null, staleAt = 0;
   const fresh = new Map(); // key → { sig, at }: when an entry last changed
   // out of sight: since when (wall clock, which keeps counting while a phone sleeps), and whether you are away
-  let hiddenAt = 0, away = false;
+  let hiddenAt = 0, away = false, parked = false, shut = false; // (shut: friends may neither call one over nor come)
+  const phone = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
   try {
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') { if (!hiddenAt) hiddenAt = Date.now(); }
+      if (document.visibilityState === 'hidden') { if (!hiddenAt) hiddenAt = Date.now(); if (phone && enabled && presenceCh) { parked = true; echoWant = -1; presenceCh.untrack(); } } // (a phone stops a page put away within seconds: it says goodbye there and then, or one stood on everyone's list for minutes)
     });
   } catch { /* no document */ }
   const me = { id: null, base: null, name: 'Explorer', look: null };
@@ -249,7 +250,7 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       const id = typeof last.id === 'string' && ID_RE.test(last.id) ? last.id : key;
       const o = Array.isArray(last.o) && last.o.length === 2 && last.o.every((v) => Number.isFinite(v) && Math.abs(v) < 2e4) ? { x: last.o[0], z: last.o[1] } : null; // (on the other side of a sky lens: where there)
-      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z), o });
+      online.set(key, { id, name: cleanName(last.name), x: num(last.x), z: num(last.z), o, nv: last.nv === 1, t: fresh.has(key) ? fresh.get(key).at : 0 });
       seen.add(key);
     }
     for (const key of [...online.keys()]) if (!seen.has(key)) online.delete(key);
@@ -429,8 +430,10 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       // the world-wide list, plus anyone you can actually see nearby who is missing from it (the world channel
       // can be briefly down; the players around you still count)
       const list = [...online.values()], ids = new Set(list.map((o) => o.id));
-      for (const p of peers.values()) if (!ids.has(p.id) && p.heard && p.buf.length) { const b = p.buf[p.buf.length - 1]; list.push({ id: p.id, name: p.name, x: b.x, z: b.z }); }
-      return list;
+      for (const p of peers.values()) if (!ids.has(p.id) && p.heard && p.buf.length && performance.now() / 1000 - p.heard < FORGET_AFTER) { const b = p.buf[p.buf.length - 1]; list.push({ id: p.id, name: p.name, x: b.x, z: b.z, t: p.heard }); }
+      // one person once: an account on two devices, or the page before this one, which the server has not yet let go of. The latest word counts; and not oneself
+      const mine = accountIn(me.id), by = new Map(); for (const o of list) { const a = accountIn(o.id); if (a && (!by.has(a) || o.t >= by.get(a).t)) by.set(a, o); }
+      return list.filter((o) => { const a = accountIn(o.id); return !a || (a !== mine && by.get(a) === o); });
     },
     /** testing aid */
     debug() { return [...peers.values()].map((p) => ({ id: p.id, name: p.name, look: !!p.look, char: !!p.char, ready: p.char ? p.char.ready : false, buf: p.buf.length, vis: p.char ? p.char.root.visible : false })); },
@@ -441,6 +444,8 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       if (look) me.look = look;
       if (enabled) hello();
     },
+    /** friends may neither call one over nor come: told to everyone with where one stands */
+    get shut() { return shut; }, set shut(v) { shut = !!v; presenceAt = 0; },
     start() { enabled = true; away = false; hiddenAt = 0; startPresence(); },
     stop() {
       enabled = false; echoWant = -1; fresh.clear(); lastState = null; for (const ch of joined.values()) ch.leave(); joined.clear(); home = null; for (const p of [...peers.values()]) drop(p);
@@ -498,7 +503,8 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
         // back in sight: after a while away (or asleep), whatever the channel shows is old
         const gone = Date.now() - hiddenAt;
         hiddenAt = 0;
-        if (away || gone > RESUME_FRESH * 1000) { away = false; helloAt = 0; sendAt = 0; refreshPresence(wall); }
+        if (away || gone > RESUME_FRESH * 1000) { away = false; helloAt = 0; sendAt = 0; parked = false; refreshPresence(wall); }
+        else if (parked) { parked = false; presenceAt = 0; presenceSig = ''; } // (only a glance at something else: back on the list)
       }
       updateCells(s.x + OX, s.z, ring && !OX ? ring.across(s.x, s.z) : null);
       // send my state: often while it changes, now and then while still
@@ -509,19 +515,19 @@ export function createNet({ scene: homeScene, camera, local = false, onEvent, gh
       }
       if (wall >= helloAt) { helloAt = wall + HELLO_EVERY; hello(); }
       // tell the whole world where I am standing (only when it changes, and now and then anyway)
-      if (presenceCh && wall >= presenceAt) {
+      if (presenceCh && !parked && wall >= presenceAt) {
         presenceAt = wall + PRESENCE_EVERY;
         // only roughly: this channel reaches everyone online (the map's dots, a friend's whereabouts), so it says
         // which 25 m square you are in, never the spot; those near you get the exact one over the cells above
         // (over on the other side: at the lens you went in by, as far as the world at home can tell)
         const gx = Math.round((s.wx ?? s.x) / WORLD_GRID) * WORLD_GRID, gz = Math.round((s.wz ?? s.z) / WORLD_GRID) * WORLD_GRID;
         const over = s.ov ? [Math.round(s.x / WORLD_GRID) * WORLD_GRID, Math.round(s.z / WORLD_GRID) * WORLD_GRID] : null; // (and, for the apps that know of it, where over there)
-        const sig = `${gx},${gz},${me.name},${over || ''}`;
+        const sig = `${gx},${gz},${me.name},${over || ''}${shut ? '!' : ''}`;
         if (sig !== presenceSig || wall >= presenceBeat) {
           presenceSig = sig; presenceBeat = wall + PRESENCE_BEAT;
           beatN = (beatN + 1) % 1e6;
           if (echoSeen && echoWant < 0 && presenceCh.live()) { echoWant = beatN; echoSince = wall; } // (before: it can come back at once)
-          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, ...(over ? { o: over } : {}), b: beatN });
+          presenceCh.track({ id: me.id, name: me.name, x: gx, z: gz, ...(over ? { o: over } : {}), ...(shut ? { nv: 1 } : {}), b: beatN });
         }
       }
       if (presenceCh) {
