@@ -146,7 +146,7 @@ export function createProgress() {
   const PLACE_AFTER = 2000;
   const placeShown = [];
   let placeKey = '', placeTimer = 0;
-  const toastsQuiet = () => ((!busy && !queue.length) || document.body.classList.contains('toast-off')) && !wait.on; // (nor behind the waiting sheet: wait.js)
+  const toastsQuiet = () => ((!busy && !queue.length) || document.body.classList.contains('toast-off')) && !wait.seen; // (nor behind the waiting sheet: wait.js)
   function showPlace(rk) {
     placeKey = rk; clearTimeout(placeTimer);
     const pl = $('place');

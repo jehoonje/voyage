@@ -2260,12 +2260,8 @@ body.touring #tray #campMenu{grid-auto-columns:170px} /* (one tile: no wider tha
 #warp{position:fixed;inset:0;z-index:58;overflow:hidden;pointer-events:none}
 #warp>i{position:absolute;inset:0;opacity:0;will-change:opacity;background:#fff}
 #warp>i+i{background:radial-gradient(circle at 50% 46%,#fff 0,rgba(255,255,255,.92) 26%,rgba(255,252,240,.5) 58%,rgba(255,250,230,.12) 100%)}
-/* playing on over there (passage.js cross): no flash but a dark sheet and the rings, while that world is put together */
-#warp .wait{position:absolute;inset:0;display:none;overflow:hidden}
-#warp.calm>i{background:#0b0a18}
-#warp.calm .wait{display:block}
-#warp.calm.off .wait{opacity:0;transition:opacity .3s}
-#warp .rings i{border-color:#a993ff}
+/* playing on over there (passage.js cross): no flash but the dark, behind the waiting sheet (wait.js) */
+#warp.calm>i{background:#0a0a0a}
 #warp.on>i{opacity:1;animation:wf-in .05s linear both}
 #warp.off>i{animation:wf-out .75s cubic-bezier(.2,.5,.5,1) both}
 #warp.off>i+i{animation:wf-out 1.8s cubic-bezier(.25,.35,.45,1) both}

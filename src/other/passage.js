@@ -113,7 +113,7 @@ export function createPassage({ P, camera, cam, hero, tt, toast, buzz, lens, wak
       const s = still ? q.to : land.step(0); P.x = s.x; P.y = s.y; P.z = s.z; if (still) { P.face = q.to.face; land.state.k = 1; land.state.x = P.x; land.state.y = P.y; land.state.z = P.z; } return;
     }
     if (t < WARP_MIN || (settled && now() - t2 < 7 && !settled())) return;
-    warp.className = warp.classList.contains('calm') ? 'calm off' : 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
+    if (warp.classList.contains('calm')) { warp.hidden = true; warp.className = ''; } else warp.className = 'off'; setTimeout(() => { if (mode !== 'warp') { warp.hidden = true; warp.className = ''; } }, 1900);
     mode = 'land'; hero.root.visible = true;
     if (still) land.state.t = OUT_T; else hero.play('grFall', { loop: true, rate: 1.5 });
   }

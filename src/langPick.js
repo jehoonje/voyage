@@ -1,6 +1,7 @@
 // The language picker: a flag in the top corner of the start screens (the first-visit card and the sign-in
 // card). Tap it and the two choices open just beneath; pick one and the page starts over in it.
 import { LANGS, lang, setLang } from './i18n.js';
+import { wait } from './wait.js';
 
 const FLAG = {
   // the Stars and Stripes, simplified for 20 px: seven stripes and a canton
@@ -26,8 +27,7 @@ export function createLangPicker() {
     const b = e.target.closest('[data-lang]'); if (!b) return;
     setOpen(false);
     if (b.dataset.lang === lang) return;
-    const fade = $('fade'); if (fade) fade.classList.add('on'); // a soft cut to the same screen, in the other language
-    setTimeout(() => setLang(b.dataset.lang), 260);
+    wait.raise('lang'); wait.covered().then(() => setLang(b.dataset.lang)); // (the page starts over, behind the same sheet: wait.js)
   });
   addEventListener('pointerdown', (e) => { if (!list.hidden && !root.contains(e.target)) setOpen(false); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });

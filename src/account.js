@@ -50,7 +50,7 @@ export function createAccount({ onReady, onShown = () => {} }) {
   async function enter(user) {
     if (user && (readyFor === user.id || going === user.id)) return;
     going = user ? user.id : null;
-    show('loading'); if (user) { appBusy(false); wait.raise('sign', false, 30000); } // (a save that is longer on its way than that: its own line on the card says so)
+    show('loading'); if (user) { appBusy(false); wait.raise('sign', 30000); } // (a save that is longer on its way than that: its own line on the card says so)
     if (!user) {
       store.useGuest(); readyFor = null;
       $('whoName').textContent = tt('Guest · saved on this device only');

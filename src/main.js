@@ -2160,14 +2160,20 @@ function teleport(x, z, face, title, text = '') {
   }, 480);
   return true;
 }
+/** from one world into the other without a lens, behind the waiting sheet: go() sets it off, and the sheet lifts once that world stands */
+async function acrossTo(go, title) {
+  wait.raise('across', 30000, () => (lensSide.passage.on ? 0.3 : 0.9));
+  let gone = false;
+  try { await wait.covered(); gone = go(); if (gone) { await wait.painted(); await standReady(() => !lensSide.passage.on && (lensSide.on || landReady()), 25000); } } finally { wait.drop('across'); }
+  await wait.gone(); if (gone) progress.toast('Travel', title, '');
+}
 /** over to somebody on the other side of a sky lens, without going in by one */
 function crossTo(q, title) {
   if (raft.aboard) { progress.toast('Travel', tt('Step off the boat first'), ''); return false; }
   if (glider.active) { progress.toast('Travel', tt('Land first'), ''); return false; }
   if (folk.talking || indoorsNow() || mines.inside() || museum.inside || underwater.under || P.dive || tour.active || decor.on || raft.busy || dolphins.riding || twister.on) { progress.toast('Travel', tt('Not from here'), ''); return false; }
   if (vehicles.riding) vehicles.dismount(); if (fishing.active) fishing.cancel(); if (actions.sitting) actions.leave(); emotes.stop();
-  const fade = document.getElementById('fade'); fade.classList.add('on');
-  setTimeout(() => { lensSide.visit(q); setTimeout(() => fade.classList.remove('on'), 300); progress.toast('Travel', title, ''); }, 480);
+  acrossTo(() => lensSide.visit(q), title);
   return true;
 }
 function goToTent() {
@@ -2200,7 +2206,7 @@ function goToFriend(id) {
     if (sample(x, z).h > 0.3) best = { x, z };
   }
   const p = best || { x: f.at.x, z: f.at.z };
-  const face = Math.atan2(f.at.x - p.x, f.at.z - p.z); return lensSide.on ? lensSide.goHome(p.x, p.z, face) : teleport(p.x, p.z, face, here);
+  const face = Math.atan2(f.at.x - p.x, f.at.z - p.z); if (!lensSide.on) return teleport(p.x, p.z, face, here); if (!lensSide.free) return false; acrossTo(() => lensSide.goHome(p.x, p.z, face), here); return true;
 }
 
 /* meeting camps: a fire that never goes out, a signpost, a little clearing (built as you come near) */
@@ -3764,7 +3770,7 @@ function socialTick(dt) {
   }
 }
 
-/* ---------- nothing is shown before it is ready (wait.js: a dark sheet with rings, no words) ---------- */
+/* ---------- nothing is shown before it is ready (wait.js: a dark sheet with the game's mark, no words) ---------- */
 let onShown = null; // (what was to come once the world is seen)
 /** the clothes that were saved, on: tried again should making them fail. hero.apply can be slow, or be lost with a phone's workers
  *  (character.js giveUp); nobody is to set off in the plain first clothes for that */
@@ -3778,6 +3784,11 @@ async function wearSaved() {
 /** the land round you is laid out to the horizon, the models it asked for are in, and you are dressed */
 let landAt = 0; const MODELS_FOR = 6000; // ms: and for the models no longer than this once the rest stands (over a slow line they can be a long while)
 const landReady = () => { if (world.queue.length || farland.state.waiting >= 4 || !hero.ready) { landAt = 0; return false; } landAt = landAt || performance.now(); return models.wanted === 0 || performance.now() - landAt > MODELS_FOR; };
+/** how much of that there is by now, 0 … 1: what there is left of each, beside the most there was of it */
+function landDrawn() {
+  const most = [1, 1, 1], left = (i, k) => { most[i] = Math.max(most[i], k); return 1 - k / most[i]; };
+  return () => 0.5 * left(0, world.queue.length) + 0.25 * left(1, Math.max(0, farland.state.waiting - 3)) + 0.125 * left(2, models.wanted) + 0.125 * (hero.ready ? 1 : 0);
+}
 /** and whichever world one is going into stands */
 const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : whorlSide.busy ? whorlSide.on && !whorlSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
 /** all that there is to see made ready behind the sheet (it is drawn there all the while, so its shaders are built too), and the frames even again */
@@ -3785,11 +3796,11 @@ async function standReady(test, most) { landAt = 0; await wait.until(test, most)
 /** into the world: the sheet up, then all the work of it, and the sheet down once it can be looked at */
 async function goIn(how, cont = false) {
   if (wait.has('world')) return;
-  const kept = cont ? store.get('mjdr-save') : null; wait.raise('world', DEBUG.has('other') || !!(kept && kept.other && !DEBUG.has('at')));
+  let set = null; wait.raise('world', 45000, () => (!set ? 0 : rollSide.busy || whorlSide.busy || lensSide.busy ? (placeReady() ? 1 : 0.35) : set()));
   try {
-    await wait.painted(); await Promise.race([wearSaved(), sleep(12000)]);
-    how(); await wait.painted(); await standReady(placeReady, 25000);
-  } catch (e) { showError('start: ' + ((e && e.stack) || e)); } finally { wait.drop('world'); const f = onShown; onShown = null; if (f) f(); }
+    await wait.covered(); await wait.painted(); await Promise.race([wearSaved(), sleep(12000)]);
+    how(); set = landDrawn(); await wait.painted(); await standReady(placeReady, 25000);
+  } catch (e) { showError('start: ' + ((e && e.stack) || e)); } finally { wait.drop('world'); await wait.gone(); const f = onShown; onShown = null; if (f) f(); }
   if (JSON.stringify(hero.spec) !== JSON.stringify(loadSpec())) wearSaved(); // (still not dressed: go on trying)
 }
 /** where one new here starts at a plaza: this side of its fire, its first friend past it, in sight */
@@ -4158,13 +4169,8 @@ requestAnimationFrame(step);
 // (Korean text's web font: asked for here and not in the page's head, where it held back even the first paint)
 const webFont = new Promise((r) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.onload = l.onerror = () => r(); l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap'; document.head.appendChild(l); });
 const fontsIn = Promise.race([webFont.then(() => (document.fonts ? document.fonts.ready : null)), sleep(1500)]);
-wait.painted().then(appBooted); // (the app: its launch picture gives way to the sheet, whose rings move)
-// (the mark on it is drawn on as they come in, by what there is left of each beside the most there was: opening.js)
+wait.painted().then(appBooted); // (the app: its launch picture gives way to the sheet, whose mark is drawn on)
+// (the mark on it is drawn on as they come in: opening.js)
 const opening = createOpening();
-if (opening) {
-  wait.first(opening); const most = [1, 1, 1], got = { font: 0, card: 0 }; fontsIn.then(() => { got.font = 1; }); cardIn.then(() => { got.card = 1; });
-  const left = (i, k) => { most[i] = Math.max(most[i], k); return 1 - k / most[i]; };
-  const tell = () => opening.to(0.4 * left(0, world.queue.length) + 0.2 * left(1, Math.max(0, farland.state.waiting - 3)) + 0.1 * left(2, models.wanted) + 0.1 * (hero.ready ? 1 : 0) + 0.1 * got.font + 0.1 * got.card);
-  tell(); const beat = setInterval(() => { if (document.documentElement.classList.contains('hold') && wait.on) tell(); else clearInterval(beat); }, 150);
-}
+if (opening) { const got = { font: 0, card: 0 }, set = landDrawn(); fontsIn.then(() => { got.font = 1; }); cardIn.then(() => { got.card = 1; }); wait.bear(opening, 'page', () => 0.8 * set() + 0.1 * got.font + 0.1 * got.card); }
 Promise.all([fontsIn, Promise.race([cardIn, sleep(8000)]), standReady(landReady, 14000)]).then(async () => { wait.drop('page'); await wait.gone(); revealStart(); watchForUpdate(); });
