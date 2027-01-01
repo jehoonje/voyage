@@ -6,7 +6,6 @@
 import { AIR, LEA_N as N } from './airlight.js';
 import { land } from './world.js';
 import { hash2 } from './noise.js';
-import { setLift, LIFT, HEAVE, TALL } from './leaHeave.js';
 import { greatMeadowAt, makeLea, firsIn, leaPool, leaMistAt, basinTree, LEA_FIELDS } from './greatMeadows.js';
 
 export const CELL = 8, SPAN = N * CELL; // m
@@ -37,7 +36,7 @@ export function createLeaLight() {
       const j = j0 + row; row = (row + 1) % N;
       for (let i = i0; i < i0 + N; i++) {
         const q = idx(i, j), key = (i * 7919 + j) | 0; if (at[q] === key) continue;
-        at[q] = key; T[q] = 0; holes--; H[q] = layAt((i + 0.5) * CELL, (j + 0.5) * CELL); setLift(q, H[q], LM); W[q] = LM.wood > 0.5 ? CANOPY : 0; lawns[q] = 255 * LM.lawn; mist[q] = 255 * leaMistAt((i + 0.5) * CELL, (j + 0.5) * CELL, LM, tree);
+        at[q] = key; T[q] = 0; holes--; H[q] = layAt((i + 0.5) * CELL, (j + 0.5) * CELL); W[q] = LM.wood > 0.5 ? CANOPY : 0; lawns[q] = 255 * LM.lawn; mist[q] = 255 * leaMistAt((i + 0.5) * CELL, (j + 0.5) * CELL, LM, tree);
       }
       if (performance.now() - t0 > ms) break;
     }
@@ -74,7 +73,7 @@ export function createLeaLight() {
       on = true;
       const i = Math.round(x / CELL), j = Math.round(z / CELL);
       if (Math.abs(i - ci) > 5 || Math.abs(j - cj) > 5) { tree = nearest(x, z); ci = i; cj = j; holes = count(); }
-      if (holes) { fill(ms); if (!holes) LIFT.version++; if (shown < 1) return; }
+      if (holes) { fill(ms); if (shown < 1) return; }
       const key = Math.round(ci / 12) + ',' + Math.round(cj / 12); if (key !== firAt) { firAt = key; plantFirs(); }
       // the next picture, some rows a frame; and once it is there it takes over, slowly
       if (strip < 0 && (shown < 2 || since >= NEXT)) {
@@ -90,7 +89,7 @@ export function createLeaLight() {
         fogT.needsUpdate = true;
         tex.needsUpdate = true; since = 0; L.y = 0; strip = -1; shown = 2;
       }
-      k += ((shown ? near : 0) - k) * Math.min(1, dt * 1.5); L.w = k * (1 - 0.8 * (HEAVE.amp / TALL)) * (1 - 0.8 * Math.min(1, Math.max(0, (cover - 0.6) / 0.25))); F.w = k * Math.min(1, fog); F.y = MIST + 10 * Math.max(0, fog - 0.6); E.y = L.y; E.z = (E.z + dt * 0.0011) % 1; E.w = (E.w + dt * 0.0006) % 1;
+      k += ((shown ? near : 0) - k) * Math.min(1, dt * 1.5); L.w = k * (1 - 0.8 * Math.min(1, Math.max(0, (cover - 0.6) / 0.25))); F.w = k * Math.min(1, fog); F.y = MIST + 10 * Math.max(0, fog - 0.6); E.y = L.y; E.z = (E.z + dt * 0.0011) % 1; E.w = (E.w + dt * 0.0006) % 1;
       { const w = mist[idx(Math.floor(x / CELL), Math.floor(z / CELL))] / 255; E.x += (w - E.x) * Math.min(1, dt * 0.8); }
     },
   };

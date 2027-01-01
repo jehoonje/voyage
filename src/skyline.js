@@ -16,9 +16,9 @@ export function createSkyline(land) {
     ways: WAYS, /** goes up when it has been asked again */ get turn() { return turn; }, get blind() { return blind; }, get version() { return seen; },
     /** the eye; version: goes up when more of the land is known */
     look(x, y, z, version = 0) {
-      const sl = HEAVE.amp > 0 ? 1 : 0; if (Math.abs(x - ex) + Math.abs(z - ez) < MOVED && Math.abs(y - ey) < 0.3 && version === seen && sl === loose) return false; loose = sl; // (the land in waves: no hill hides anything for long)
-      ex = x; ey = y; ez = z; seen = version; turn++; blind = loose > 0 || y - land(x, z) > 90; if (blind) return true; // (high over it all there is little to hide)
-      const e = y + OVER;
+      const sl = HEAVE.amp > 0 ? Math.ceil(HEAVE.slack) * 2 : 0; if (Math.abs(x - ex) + Math.abs(z - ez) < MOVED && Math.abs(y - ey) < 0.3 && version === seen && sl === loose) return false; loose = sl; // (the land in waves: a hill may lie so much lower, and what is behind it stand so much higher)
+      ex = x; ey = y; ez = z; seen = version; turn++; blind = y - land(x, z) > 90; if (blind) return true; // (high over it all there is little to hide)
+      const e = y + OVER + loose;
       for (let a = 0; a < WAYS; a++) { const s = SIN[a], c = COS[a]; let m = -1e9; for (let k = 0, o = a * STEPS; k < STEPS; k++) { const d = FAR[k], v = (land(x + s * d, z + c * d) - LOW - e) / d; if (v > m) m = v; S[o + k] = m; } }
       return true;
     },

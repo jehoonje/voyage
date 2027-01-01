@@ -16,7 +16,7 @@ import { windTime } from './wind.js';
 import { groundVersion, changedSince } from './homeGround.js';
 import { LOOP, stale } from './curl/loop.js';
 import { LEA_FIELDS } from './greatMeadows.js';
-import { HEAVE, HEAVE_LIGHT, drawnUp } from './leaHeave.js';
+import { HEAVE, HEAVE_LIGHT } from './leaHeave.js';
 
 /** the wind blows this way over the land (x, z), as it always has for the grass */
 /** the little one that goes along (pets/): where it stands (x, z), and how far the grass gives way to it (0: there is none) */
@@ -63,6 +63,7 @@ float leaWave(vec2 f, float t){ return leaCrest(leaGusts(f, t)); }
 float leaMound(vec2 f){ return smoothstep(.16, .84, gustN(f * vec2(.082, .165) + 19.)); }
 /** the light running along grass that lies over T, as along combed hair: 0..1 */
 float leaSheen(vec3 T, vec3 L, vec3 V){ float t = dot(T, normalize(L + V)); return pow(max(0., 1. - t * t), 14.); }
+${HEAVE_LIGHT}
 ${PET_GLSL}
 `;
 
@@ -88,7 +89,6 @@ uniform float uTime, uPart; uniform vec3 uPlayer, uAmb, uSun, uSunWay;
 uniform vec3 uEyeFix; // (what is left over of the eye's place once it is a float: 40 km out that is millimetres, half a blade)
 uniform vec2 uStraight; // (between these distances a blade's curve is drawn out to a straight one)
 varying vec3 vCol, vWorld; varying vec3 vLit; varying vec2 vB;
-${HEAVE_LIGHT}
 ${GUST_GLSL}
 void main(){
   float t = position.y;
@@ -118,7 +118,7 @@ void main(){
   // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
   // old leaves under them spread
   float steep = smoothstep(.4, .92, eye.y / d), hvL = 1., up2 = 0.;
-  if (fine > .5 && uHvA.w > 0.) { vec2 hg; float hh = heaveSum(root.xz - cameraPosition.xz, uHvA, uHvB, uHvC, hg); hvL = heaveLit(hh, hg, uSunWay); up2 = smoothstep(.04, .42, -dot(hg, eye.xz) / d); up2 *= 1. - old; steep = max(steep, up2 * .8); } // (on the great meadows' waves a slope stands up to the eye, and is looked down on like level ground from above)
+  if (fine > .5 && uHvA.w > 0.) { vec2 hg; float hh = heaveSum(root.xz - cameraPosition.xz, uHvA, uHvB, hg); hvL = heaveLit(hh, hg, uSunWay); up2 = smoothstep(.04, .42, -dot(hg, eye.xz) / d); steep = max(steep, up2 * .8); } // (on the great meadows' waves a slope stands up to the eye, and is looked down on like level ground from above)
   float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old) + up2 * .55) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
@@ -287,7 +287,6 @@ export class Cull {
     const e = this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements, L = this.last;
     let moved = false;
     for (let i = 0; i < 16; i++) if (Math.abs(e[i] - L[i]) > 1e-5 * (1 + Math.abs(L[i]))) { moved = true; break; }
-    if (HEAVE.amp > 0) moved = true; // (the land moves, if the eye does not)
     if (!moved) return false;
     for (let i = 0; i < 16; i++) L[i] = e[i];
     const w = camera.matrixWorld.elements; this.x = w[12]; this.y = w[13]; this.z = w[14];
@@ -306,7 +305,7 @@ export class Cull {
   }
   /** is a ball of radius r at (x, y, z) in view? */
   sees(x, y, z, r) {
-    if (HEAVE.amp > 0) { y += drawnUp(x, z); r = r * 1.5 + 1; } // (the great meadows' waves: where it is drawn)
+    r += HEAVE.slack; // (the great meadows' waves: drawn so much higher or lower than it stands)
     const p = this.p;
     return p[0] * x + p[1] * y + p[2] * z + p[3] > -r && p[4] * x + p[5] * y + p[6] * z + p[7] > -r
       && p[8] * x + p[9] * y + p[10] * z + p[11] > -r && p[12] * x + p[13] * y + p[14] * z + p[15] > -r;

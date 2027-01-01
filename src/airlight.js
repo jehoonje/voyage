@@ -69,7 +69,7 @@ AIR.uAirNoise = { value: noiseTexture() };
  *  then nothing is looked up). uLeaMap: r, g: how much sun reaches a place past the hills, the last picture and the next; b, a: past the firs */
 export const LEA_N = 256;
 /** 0..1: the far blades stand (leaSheet.js): the ground under them is the shade between them, not a picture of them */
-AIR.uLeaB = { value: 0 }; AIR.uHvA = { value: HEAVE.A }; AIR.uHvB = { value: HEAVE.B }; AIR.uHvC = { value: HEAVE.C }; // (and its waves: leaHeave.js)
+AIR.uLeaB = { value: 0 }; AIR.uHvA = { value: HEAVE.A }; AIR.uHvB = { value: HEAVE.B }; // (and its waves: leaHeave.js)
 AIR.uLeaL = { value: v4(1 / 2048, 0, 0, 0) };
 {
   const t = new THREE.DataTexture(new Uint8Array(LEA_N * LEA_N * 4).fill(255), LEA_N, LEA_N, THREE.RGBAFormat);
