@@ -177,7 +177,7 @@ const body = (x, z, o = {}) => { const h = sample(x, z).h, wet = h < -1.15; retu
   const fl = src('wonderFlora.js');
   const riverside = ['alderA', 'alderB', 'birch'];
   ok('the riverside trees\' textures are read as they are painted (no black trees)', riverside.every((k) => FLORA_KINDS[k].asPainted && TREE_KINDS.has(k)) && /src\.map\.colorSpace = THREE\.NoColorSpace/.test(fl));
-  ok('...the swamps\' and the salt flats\' plants left as they were', Object.keys(FLORA_KINDS).every((k) => riverside.includes(k) || !FLORA_KINDS[k].asPainted));
+  ok('...the swamps\' and the salt flats\' plants left as they were', Object.keys(FLORA_KINDS).every((k) => riverside.includes(k) || /^wild[A-Z]/.test(k) || !FLORA_KINDS[k].asPainted));
 }
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

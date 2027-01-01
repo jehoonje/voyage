@@ -2,11 +2,14 @@
 import * as THREE from 'three';
 import { liteCards, liteTrunk, liteFronds, liteTufts } from './lite.js';
 import { addFade } from './forestry.js';
+import { TINT, TALL } from './vegPick.js';
+export * from './vegPick.js';
 import { buildModels, FROND_TAG, CURTAIN_TAG } from './treeModels.js';
 import { natureTextures } from './textures.js';
 import { vegPatch } from './vegPatch.js';
 import { ATMOS } from './atmos.js';
 import { charTree } from './charTree.js';
+import { FIR_MELT } from './reach.js';
 
 const G = buildModels();
 
@@ -28,7 +31,7 @@ export function vegShader(mat, { flutter = false, rim = false, hang = false, sno
 const T = natureTextures();
 const Lm = (c, extra) => new THREE.MeshLambertMaterial({ color: c, vertexColors: true, ...extra });
 
-const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+export const LEAF_LIGHT = THREE.ShaderChunk.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
   `reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );
 	float back = saturate( - dot( geometryNormal, directLight.direction ) ), ahead = saturate( - dot( geometryViewDir, directLight.direction ) );
 	reflectedLight.directDiffuse += ( back * .26 + ahead * ahead * ahead * .3 ) * directLight.color * BRDF_Lambert( material.diffuseColor * vec3( 1.15, 1.12, .55 ) );`);
@@ -263,25 +266,52 @@ M.char = vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpSc
 M.basalt = vegShader(Lm(0x39312f), { stone: true });
 { const was = M.basalt.onBeforeCompile; M.basalt.onBeforeCompile = (sh, r) => { was(sh, r); sh.uniforms.uLichen = { value: 0 }; }; }
 
+/** the great meadows' firs: from FIR_MELT on each fades out before its own picture, that stands in the same place (leaFirs.js); past it nothing of it is drawn */
+function melting(mat, key) {
+  const was = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    was(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vMelt;').replace('#include <project_vertex>', `vMelt = 1.;
+#ifdef USE_INSTANCING
+{ float d = distance(cameraPosition, instanceMatrix[3].xyz); vMelt = 1. - smoothstep(${FIR_MELT[1].toFixed(2)}, ${FIR_MELT[2].toFixed(2)}, d); if (vMelt < .004) transformed = vec3(0., -4000., 0.); }
+#endif
+#include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vMelt;')
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vMelt < .999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > vMelt) discard;');
+  };
+  const id = mat.customProgramCacheKey; mat.customProgramCacheKey = () => id() + '|' + key; return mat;
+}
+M.spireBark = melting(vegShader(Lm(0xffffff, { map: T.barkBrown, bumpMap: T.barkBrown, bumpScale: 3 }), { bark: 1 }), 'melt');
+M.spire = melting(foliage(T.pine), 'melt-leaf'); M.spire.userData.depth = M.pine.userData.depth;
+
 /** the oaks' own bark and leaves, for models made to stand among them (glb.js: materials named bark_vc / leaf_vc) */
 export const TREE_MAT = { bark: M.bark, leaf: M.broad };
+/** the great meadows' lone tree (leaTree.js): [trunk, bark], [crown, leaves]; the leaves its own, for the light it can be made to give */
+export const LONE = [[G.loneTrunk, M.bark], [G.loneCrown, foliage(T.broad)]];
 export const STONE_MAT = M.stone; // (painted stone: the desert's arches use it too, archView.js)
 
-/** per-instance colour variation; leaf colour itself comes from the textures */
-export const TINT = {
-  pine: [0.95, 1, 0.95], broad: [1, 1, 0.95], jungle: [0.95, 1, 0.95],
-  bush: [1, 1, 0.95], palm: [1, 1, 0.95], birch: [1.02, 1, 0.92], willow: [1, 1, 0.92],
-  dry: [1.2, 0.86, 0.5], fern: [0.95, 1.05, 0.9], bigleaf: [1, 1.05, 0.95],
-};
+/** a cactus's skin, its own picture and relief (plantModels.js) */
+export function cactusSkin(own) { // (its flowers' petals are one sheet: seen from both sides)
+  const mat = vegShader(Lm(0xffffff, { ...own, side: THREE.DoubleSide }), { rim: true }), prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
+  // a white petal lets the light through: from below, as one mostly sees them, they were black against the sky. The
+  // petals are the pale corners on the picture's plain white strip (its lowest eighth)
+  mat.onBeforeCompile = (sh, r) => { prev(sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifdef USE_MAP
+  if ( vMapUv.y > .88 && vColor.b > .55 ) totalEmissiveRadiance += diffuseColor.rgb * .42;
+#endif`); };
+  mat.customProgramCacheKey = () => key() + '|petal';
+  mat.color.setScalar(1.2); // (as light as its own picture under the desert's sun)
+  return mat;
+}
+/** a trunk in its own bark, picture and relief (plantModels.js) */
+export const ownBark = (own) => vegShader(Lm(0xffffff, own));
 
 /** ground cover: low plants whose shadows are not worth the alpha-cutout pass (chunks.js leaves them out of it) */
 export const LOW_GROWTH = new Set(['bush', 'flax', 'fern', 'bigleaf', 'dryshrub', 'mushrooms', 'agarics', 'lilies']);
-/** the tall wood: throws shadows only from chunks close to you (chunks.js NEAR) */
-export const TALL = new Set(['pine', 'snowpine', 'broad', 'jungle', 'palm', 'cabbage', 'datepalm', 'pohutukawa', 'birch', 'willow', 'charred', 'charred2', 'charred3']);
-
 /** each type: list of [geometry, material, tintKey?] parts sharing one transform */
 export const TYPES = {
   pine: [[G.pineTrunk, M.bark], [G.pineLeaves, M.pine, 'pine']],
+  spire: [[G.spireTrunk, M.spireBark], [G.spireLeaves, M.spire, 'spire']], // the great meadows' firs (greatMeadows.js)
   birch: [[G.birchTrunk, M.birchBark], [G.birchCrown, M.birch, 'birch']],
   willow: [[G.willowTrunk, M.bark], [G.willowDome, M.willow, 'willow'], [G.willowCurtain, M.willow, 'willow']],
   broad: [[G.broadTrunk, M.bark], [G.broadCrown, M.broad, 'broad']],
@@ -291,7 +321,8 @@ export const TYPES = {
   flax: [[G.flax, M.cabbage, 'palm']], // harakeke, the coasts' flax, where a bush would grow there (chunks.js)
   pohutukawa: [[G.pohuTrunk, M.bark], [G.pohuCrown, M.pohutukawa, 'broad']], // the coasts' broadleaf: New Zealand's Christmas tree (chunks.js)
   datepalm: [[G.dateTrunk, M.dateBark], [G.dateFronds, M.dateFrond, 'palm']], // the oases' date palms, stiff fronds and orange dates (treeModels.js)
-  cactus: [[G.cactus, M.cact]],
+  cactus: [[G.cactus, M.cact]], // the saguaro, and its three neighbours: all four in their own shapes from plantModels.js
+  organpipe: [[G.cactus, M.cact]], mandacaru: [[G.cactus, M.cact]], bluecolumn: [[G.cactus, M.cact]],
   rock: [[G.rock, M.rock]],
   bush: [[G.bush, M.bush, 'bush']],
   fern: [[G.fern, M.fern, 'fern']],
@@ -326,11 +357,15 @@ export const TYPES = {
    first time a far chunk asks for it, once per kind. */
 const LITE = {};
 
+/** type t in other shapes from now on (plantModels.js): its parts, and lighter ones for far off (null: made here) */
+export function wear(t, parts, lite) { TYPES[t] = parts; if (lite) LITE[t] = lite; else delete LITE[t]; }
+
 /** the lighter parts of a tall tree, in TYPES[t]'s order (null: this kind has none) */
 const LITE_ROCK = { crag: 'cragLite' }; // (the sculpted rocks: a coarser sculpt, treeModels.js)
 const FROND_SEGS = { palm: 4, datepalm: 4 }; // (cards to a frond: treeModels.js; thinned frond by frond far off)
 export function liteParts(t) {
   if (LITE_ROCK[t]) return [G[LITE_ROCK[t]]];
+  if (LITE[t]) return LITE[t];
   if (!TALL.has(t) || !TYPES[t]) return null;
   if (!LITE[t]) LITE[t] = TYPES[t].map(([g, mat]) => (FROND_SEGS[t] && mat.alphaTest ? liteFronds(g, FROND_SEGS[t]) : (t === 'cabbage' || t === 'flax') && mat.alphaTest ? liteTufts(g, 3) : mat.alphaTest && !g.index && g.attributes.position.count % 6 === 0 && g.attributes.position.count > 60 ? liteCards(g) : g.index ? liteTrunk(g) : g));
   return LITE[t];
@@ -338,60 +373,3 @@ export function liteParts(t) {
 
 // made ahead, one kind at a time while the game is still loading (each takes a few tens of ms: not a frame mid-walk)
 if (typeof window !== 'undefined' && typeof setTimeout !== 'undefined') [...TALL].forEach((t, i) => setTimeout(() => liteParts(t), 1500 + i * 250));
-
-/* The hunting grounds' woods are thinned (chunks.js): the jungle, a wall of giants elsewhere, keeps 2 of its 5 tall trees
-   there, a forest 3 of 4, so there is room to see and to shoot between them; the undergrowth and the rest stay. */
-export const HUNT_THIN = { jungle: 0.6, forest: 0.25 };
-
-/** how much of the ground the tall trees' crowns cover here, 0..1, worked out from the same chances pickVegetation
- * uses (not from the trees themselves, so it runs smoothly across the chunks' seams): the far forest floor's shade */
-export function canopyAt(b, h, stand) {
-  switch (b) {
-    case 'forest': return stand < -0.18 ? 0.75 : stand > 0.28 ? 0.8 : 0.85;
-    case 'jungle': return 1;
-    case 'mountain': return h > 48 ? 0.2 : 0.35;
-    case 'snow': return 0.15;
-    case 'meadow': return 0.1;
-  }
-  return 0;
-}
-
-/** what stands in the burning ring: burnt trees where a wood once was (wood 0..1), black stones; bare up the great
- *  volcanoes (up: m), and on the dead sea's floor (dead 0..1) old bones and stranded wood; nothing in or by the lava */
-export function pickBurnt(r, h2, s, wood) {
-  if (s.lava > -2.5) return null;
-  if (s.dead > 0.45) return s.h < 0.1 ? null : r < 0.006 ? 'bones' : r < 0.011 ? 'charlog' : r < 0.03 ? 'basalt' : null;
-  const up = Math.min(1, Math.max(0, (s.h - 40) / 45)), t = (0.012 + 0.085 * wood) * (1 - up) * (1 - s.bare * 0.6);
-  return r < t ? ['charred', 'charred2', 'charred3'][Math.floor(h2 * 3)] : r < t + 0.006 * (1 - up) ? 'charlog' : r < t + 0.05 + 0.05 * s.bare ? 'basalt' : null;
-}
-/** pick a vegetation type for a biome given a random r in [0,1) */
-/**
- * stand (-1..1, slowly varying): forests grow in stands of one kind — fir woods, broadleaf
- * woods, birch groves — with only a little of anything else mixed in. Jungles stay a tangle.
- */
-/** the desert, Sahara-like (desertFields.js): saguaros only in groves, rocks mostly in rocky patches with the dry scrub
- *  only there, bones now and then; the great dunes bare (no rock towers) */
-export function pickDesert(r, grove, rocky, stand, dune) {
-  if (dune > 2.5) return r < 0.0015 ? 'bones' : null; // (the sand sea: bare but for a bleached skull now and then)
-  const a = 0.09 * grove, b = a + 0.01 + 0.1 * rocky, c = b + 0.08 * rocky, d = c + 0.003;
-  return r < a ? 'cactus' : r < b ? 'redrock' : r < c ? 'dryshrub' : r < d ? 'bones' : null; // (no rock towers: jehoon, Dec 25 "바위탑 없애줘")
-}
-/** dry: the desert's weight in the climate (world.js weights): high ground in desert country wears no snow */
-export function pickVegetation(b, r, h, stand = 0, dry = 0) {
-  // willows like the low ground by rivers and lakes
-  if ((b === 'meadow' || b === 'forest' || b === 'jungle') && h < 5 && r < 0.05) return 'willow';
-  switch (b) {
-    case 'forest':
-      if (stand < -0.18) return r < 0.3 ? 'pine' : r < 0.315 ? 'broad' : r < 0.33 ? 'rock' : r < 0.43 ? 'fern' : r < 0.434 ? 'log' : r < 0.4375 ? 'snag' : r < 0.447 ? 'agarics' : null; // fir wood (wide cones: fewer trunks)
-      if (stand > 0.28) return r < 0.34 ? 'birch' : r < 0.37 ? 'pine' : r < 0.45 ? 'bush' : r < 0.5 ? 'fern' : null; // birch grove
-      return r < 0.34 ? 'broad' : r < 0.37 ? 'birch' : r < 0.39 ? 'rock' : r < 0.47 ? 'bush' : r < 0.53 ? 'fern' : r < 0.535 ? 'log' : r < 0.548 ? 'mushrooms' : null; // broadleaf wood (and the deadwood a wood leaves on its floor)
-    case 'jungle': return r < 0.5 ? 'jungle' : r < 0.57 ? 'broad' : r < 0.67 ? 'bigleaf' : r < 0.78 ? 'fern' : r < 0.84 ? 'bush' : r < 0.86 ? 'rock' : r < 0.866 ? 'log' : null; // (and the jungle's fallen trunks, deep in moss)
-    case 'meadow': return r < 0.03 ? 'broad' : r < 0.055 ? 'birch' : r < 0.07 ? 'rock' : r < 0.16 ? 'bush' : null;
-    case 'desert': return pickDesert(r, 0, 0, stand, 0); // (chunks.js calls pickDesert with the fields)
-    case 'beach': return h > 0.8 && r < 0.07 ? 'palm' : h > 0.9 && h < 3 && r < 0.082 ? 'driftwood' : null; // (driftwood the sea left along the top of the beach)
-    case 'mountain': return h > 48 ? (dry > 0.5 ? (r < 0.05 ? 'redrock' : r < 0.1 ? 'dryshrub' : null) : r < 0.1 ? 'snowpine' : r < 0.16 ? 'snowrock' : null)
-      : r < 0.13 ? 'pine' : r < 0.21 ? 'rock' : r < 0.24 ? 'fern' : h > 18 && stand < -0.2 && r < 0.2418 ? 'crag' : r >= 0.2418 && r < 0.2435 ? 'snag' : null; // (granite tors on the hills' shoulders, a few to a stretch)
-    case 'snow': return r < 0.06 ? 'snowpine' : r < 0.1 ? 'snowrock' : r < 0.102 ? 'snag' : null;
-  }
-  return null;
-}

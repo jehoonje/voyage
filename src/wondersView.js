@@ -20,6 +20,7 @@ import {
 import { SKIN, SKIN_HALF, rimOut } from './fallsCliff.js';
 import { TREASURES } from './treasureList.js';
 import { mesaVista } from './greatMesas.js';
+import { leaVista } from './greatMeadows.js';
 
 const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 const BUILD_AT = 1150, DROP_AT = 1500; // m: made when you come this near, let go again past the second
@@ -744,7 +745,7 @@ export function createWonders(scene, env, weather, { renderer = null, camera = n
         falls = null;
       }
       // the view round the falls: the haze stands back (sky.js setVista) and the land beyond shows (farland.js)
-      vistaK = Math.max(fallsNear(px, pz, 520), mesaVista(px, pz)); // (and among the great mesas past the burning ring: greatMesas.js)
+      vistaK = Math.max(fallsNear(px, pz, 520), mesaVista(px, pz), leaVista(px, pz)); // (and among the great mesas past the burning ring: greatMesas.js)
       env.setVista(vistaK);
       if (falls) {
         light(falls.U, L); fog(falls.U);

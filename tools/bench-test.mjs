@@ -2,6 +2,7 @@
 // table shows what each costs, the full view measured again at the end; a held 30 fps and a slowed phone are named;
 // everything comes back after its turn.
 //   node tools/bench-test.mjs
+import { readSrc } from './read-src.mjs';
 import * as THREE from 'three';
 import { readFileSync } from 'fs';
 const noop = () => {};
@@ -77,7 +78,7 @@ ok('the settings\' button starts a run', /starts in/.test(el.textContent));
 ok('the button is for preview builds only, never the live game', isPreview('voyage-git-claude-x-jehoonjes-projects.vercel.app') && isPreview('localhost') && !isPreview('voyage-beta-one.vercel.app') && !isPreview(''));
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8'), ko = readFileSync(new URL('../src/i18n/ko.js', import.meta.url), 'utf8');
 ok('it sits hidden in the graphics tab, shown only on a preview, with its Korean words', html.includes('id="setBench" hidden') && main.includes('if (bench && isPreview()) { b.hidden = false;') && ko.includes("'Measure performance': '성능 측정'"));
-const tall = (f) => /TALL = new Set\(\[([^\]]*)\]/.exec(readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'))[1];
+const tall = (f) => /TALL = new Set\(\[([^\]]*)\]/.exec(readSrc(f))[1];
 ok('its list of tall trees matches vegetation.js', tall('bench.js') === tall('vegetation.js'));
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

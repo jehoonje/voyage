@@ -28,12 +28,12 @@ ok('...and their fine neighbours too', gap2 < 0.01, `${gap2.toFixed(3)} m`);
 const f = MESA_FIELDS[0], mi = Math.floor(f.x / T), mj = Math.floor(f.z / T), ri = 0, rj = Math.floor(32500 / T);
 ok('the burning ring keeps its own finer sheet either way, the mesas 6 m close by and 12 m further', sheetFor(plain, ri, rj, true) === sheetFor(plain, ri, rj, false) && sheetFor(plain, mi, mj, true).step === 6 && sheetFor(plain, mi, mj, false).step === 12);
 const flsrc = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8');
-ok('...and the mesas are laid finer close by whether you fly or not', flsrc.includes('(high || sheetFor(sh, ti, tj, false) === MESA_FAR)'));
+ok('...and the mesas are laid finer close by whether you fly or not', flsrc.includes('(high || wood || sheetFor(sh, ti, tj, false) === MESA_FAR)'));
 ok('laid finer only close by and only when high, stepped back once well past', FINE_IN < FINE_OUT && FINE_OUT < SHEETS[0].reach && FINE_DOWN < FINE_UP);
 const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 ok('the game hands the far land how high the camera is', /farland\.update\(PS\.x, PS\.z, env\.light, [^\n]*camera\.position\.y\)/.test(main));
 // and lit as the near ground's own material is (the sky's light by which way it faces, and the sun's), so from the air
 // the land just past the real ground's edge is not a dark brown band beside the pale sand
 const fl = fs.readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8'), sky = fs.readFileSync(new URL('../src/sky.js', import.meta.url), 'utf8');
-ok('the far land is lit as the near ground is', fl.includes('(mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * vSh) / .92') && fl.includes('shared.uSunL.value.copy(L.sunLin)') && sky.includes('light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI)') && sky.includes('light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI)'));
+ok('the far land is lit as the near ground is', fl.includes('(mix(uHemiG, uHemiS, n.y * .5 + .5) + uSunL * nl * shade) / .92') && fl.includes('float shade = vSh, nl = max(dot(n, uLDir), 0.);') && fl.includes('shared.uSunL.value.copy(L.sunLin)') && sky.includes('light.hemiSky.copy(hemi.color).multiplyScalar(hemi.intensity / Math.PI)') && sky.includes('light.sunLin.copy(key.color).multiplyScalar(key.intensity / Math.PI)'));
 if (failed) { console.log(`\n${failed} failed`); process.exitCode = 1; } else console.log('\nall passed');

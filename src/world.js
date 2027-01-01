@@ -8,6 +8,7 @@ import { reefField, boulderField, reefDepth, REEF_AT, meadowField } from './seaF
 import { carveOasis, oasesNear } from './oasis.js';
 import { ringAt, shapeRing } from './volcano.js';
 import { greatMesaAt } from './greatMesas.js';
+import { greatMeadowAt, makeLea, leaGold, leaDaisy, LEA_FROM } from './greatMeadows.js';
 import { bankWays } from './bankWays.js';
 import { crossings } from './plazaCrossings.js';
 import { LOOP, weave, other } from './curl/loop.js';
@@ -153,6 +154,7 @@ const rawLand = (x, z) => { const was = noOasis; noOasis = true; const s = land(
 /** the oases near (x, z) (oasis.js): { x, z, R, a, ang, L } */
 export const oasesAround = (x, z) => oasesNear(x, z, rawLand);
 const GMS = { k: 0, h: 0, rise: 0, river: 0, top: 0 }; // (greatMesas.js's answer, reused)
+const LEA = makeLea(); // (greatMeadows.js's, too)
 /** The ground at (x, z). While the blossom hills stand curled up into a ring its two ends pass into each other (curl/loop.js); `land` is
  *  the true land always: for the map, what is seen far off, and whatever keeps what it once worked out */
 export function sample(x, z) { return LOOP.on || LOOP.deep ? weave(land, x, z) : land(x, z); }
@@ -270,6 +272,7 @@ export function land(x, z) {
     way: BW.way, // 0..1 a trodden path: up out of a gorge by a plaza (bankWays.js), or to a bridge there (plazaCrossings.js)
     wet: 0, // 1 under an oasis's water (nothing grows there)
     oasisL: 0, // the height of that oasis's water
+    lea: 0, fir: 0, daisy: 0, fold: 0, wind: 0, lawn: 0, wood: 0, // 0..1 the great meadows past the mesas (greatMeadows.js), what kind of place in them this is, and (wind) how long the grass stands
   };
   out.fire = 0; out.lava = -99; out.flow = -99; out.dead = 0; out.crust = 0; out.bare = 0; out.red = 0;
   if (fire > 0) { // the burning ring (volcano.js): its own ground, in the place of all that
@@ -278,6 +281,15 @@ export function land(x, z) {
     out.lava = fire > 0.6 ? BG.lava : Math.min(BG.lava, -2 - (0.6 - fire) * 30); // m in from the lava's edge (< 0: off it)
     out.flow = BG.flow; out.dead = BG.dead; out.crust = BG.salt; out.bare = BG.rock; out.red = BG.red; // 0..1 the dead sea's floor; salt on it; bare rock; cinders burnt red
     const k = 1 - fire; out.deepen *= k; out.seaRock *= k; out.swamp *= k; out.marsh *= k; out.pond *= k; out.dune *= k; out.duneSea = 0; out.duneF = -1; if (fire > 0.5) out.riv = false;
+    return out;
+  }
+  // the great meadows past the mesas (greatMeadows.js), smooth hills in the place of all that lay there
+  if (x * x + z * z > LEA_FROM * LEA_FROM && greatMeadowAt(x, z, out.h, LEA).k > 0) {
+    const a = LEA.k, b = 1 - a;
+    out.h = LEA.h; out.lea = a * sstep(0.25, 1.1, LEA.h); out.fir = LEA.fir; out.daisy = LEA.daisy; out.fold = LEA.fold; out.wind = LEA.long; out.lawn = LEA.lawn; out.wood = LEA.wood; // (by the water the shore's own sand and the bed are the common ground's)
+    out.t = mix(t, -0.05, a); out.m = mix(m, -0.3, a); // (open meadow: neither desert nor wood)
+    out.rw *= b; out.lift *= b; out.salt *= b; out.swamp *= b; out.marsh *= b; out.deepen *= b; out.seaRock *= b; out.bed *= b; out.dune *= b; out.duneSea *= b; out.mesaRise *= b; out.gmesa *= b; out.gmTop *= b;
+    if (a > 0.5) { out.riv = LEA.river > 0.5; out.duneF = -1; }
     return out;
   }
   // the desert's oases (oasis.js), cut last. (Judging a site the first time samples the land again, which reuses this
@@ -356,11 +368,12 @@ export function weights(s) {
 /** how snowed-over a peak is (0..1), out of the mountains' height and the climate: a peak in desert country stays
  *  bare rock. The one measure for both what the ground shows (groundColor, splat) and what counts as a snowy peak
  *  (biome): so a place is never called snowy (icy footing, igloos, the cold, its name) where no snow can be seen */
-export const peakSnow = (s, d = weights(s)[0]) => (s.fire > 0 ? sstep(52, 60, s.h) * (1 - d) * (1 - sstep(0, 0.3, s.fire)) : sstep(52, 60, s.h) * (1 - d));
+export const peakSnow = (s, d = weights(s)[0]) => (s.fire > 0 ? sstep(52, 60, s.h) * (1 - d) * (1 - sstep(0, 0.3, s.fire)) : sstep(52, 60, s.h) * (1 - d) * (1 - (s.lea || 0)));
 
 export function biome(s) {
   const lh = s.lift ? s.h - s.lift : s.h; // (up on the falls' tableland: the ground it stands on)
   if (s.fire > 0.5) return 'volcano'; // the burning ring, all of it: its ash, its rock, its lava, its red pools (volcano.js)
+  if (s.lea > 0.5 && lh > 0.6) return 'meadow'; // the great meadows past the mesas, however high their hills (greatMeadows.js)
   if (((s.swamp > 0.5 && lh > -1.2) || (s.marsh > 0.5 && lh > -0.3)) && lh < 3) return 'swamp'; // (its pools too: shallow still water; its rising edge is the land round it)
   if (lh < -0.3) return s.riv ? 'river' : 'sea';
   if (s.salt > 0.5) return 'salt';
@@ -394,7 +407,7 @@ const C = {
   ash: [0.07, 0.066, 0.071], lavaRock: [0.135, 0.118, 0.117], cinder: [0.3, 0.105, 0.07], deadMud: [0.36, 0.25, 0.195], crust: [0.5, 0.43, 0.39], lava: [1.9, 0.42, 0.06],
   // the blossom hills: fresh spring grass, the colours of the wildflower drifts, petals, pale warm stone up high
   spring: [0.6, 0.74, 0.36], spring2: [0.7, 0.8, 0.42], petal: [0.95, 0.8, 0.86], stone: [0.68, 0.64, 0.58],
-  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
+  fPink: [0.88, 0.56, 0.7], fWhite: [0.92, 0.92, 0.86], fBlue: [0.52, 0.52, 0.86], fRed: [0.9, 0.5, 0.32], bank: [0.3, 0.38, 0.17], leaFir: [0.37, 0.5, 0.21], leaGold: [0.78, 0.66, 0.3], leaDaisy: [0.37, 0.495, 0.21], leaFold: [0.335, 0.485, 0.2], leaLawn: [0.36, 0.525, 0.195], leaFloor: [0.21, 0.3, 0.13], daisyWhite: [0.93, 0.93, 0.88], oMud: [0.4, 0.33, 0.21], oBank: [0.35, 0.5, 0.19], sward: [0.36, 0.52, 0.16],
 };
 
 /** how sun-dried the open meadow is here (0..1): straw-coloured patches some tens of metres wide, ragged at the edges,
@@ -417,6 +430,17 @@ function fireColor(s, x, z, o) {
     let g = mix(C.ash[k], C.lavaRock[k], Math.max(s.bare, a * 0.55));
     g = mix(g, C.cinder[k], s.red); g = mix(g, C.deadMud[k], s.dead); g = mix(g, C.crust[k], s.crust * 0.85);
     o[k] = mix(g * v, C.lava[k], lv);
+  }
+  return o;
+}
+/** the great meadows' own ground (greatMeadows.js): the grass that stands there, seen as a field of it is */
+function leaColor(s, x, z, o, step) {
+  const open = Math.max(0, 1 - s.lawn), gold = leaGold(x, z, s) * 0.8, white = step > 8 ? leaDaisy(x, z, s) * 0.3 : 0, v = 1 + vnoise(x * 0.02 + 9, z * 0.02) * 0.05; // (the daisies: from afar only a paler hillside; near by the ground's own specks, leaGround.js)
+  for (let k = 0; k < 3; k++) {
+    let g = open * C.leaFold[k] + s.lawn * C.leaLawn[k];
+    g = mix(g, C.leaFir[k], s.fir * 0.8 * open); g = mix(g, C.leaDaisy[k], s.daisy * open); g = mix(g, C.leaFloor[k], s.wood);
+    g = mix(g, C.leaGold[k], gold); g = mix(g, C.daisyWhite[k], white);
+    o[k] = g * v;
   }
   return o;
 }
@@ -589,6 +613,7 @@ function tinted(s, x, z, o, step) {
     if (dpf > 0.01) g = mix(g, mix(C.deepSilt[k], C.deepSand[k], dpS), dpf * 0.6); // the deep floor as a diver finds it (colour only): pale sand plains, dark silt in the hollows
     o[k] = g * v;
   }
+  if (s.lea > 0) { leaColor(s, x, z, FC, step); for (let k = 0; k < 3; k++) o[k] = mix(o[k], FC[k], s.lea); }
   if (s.fire > 0) { fireColor(s, x, z, FC); for (let k = 0; k < 3; k++) o[k] = mix(o[k], FC[k], s.fire); }
   return o;
 }
@@ -598,7 +623,7 @@ export function splat(s, o, k) {
   if (s.fire > 0.5) { o[k] = 0; o[k + 1] = 1 - s.bare; o[k + 2] = s.bare; o[k + 3] = 0; return; } // (sand and rock: what they look like there is the ring's own, terrainMaterial.js)
   const d = weights(s)[0], sh = s.lift ? s.h - s.lift : s.h;
   const sn = Math.max(peakSnow(s, d), sstep(0.15, 0.6, winterAt(s.x, s.z)) * sstep(1.6, 3, sh) * (1 - d) * (1 - 0.85 * (s.way || 0)), s.salt || 0); // (salt: white as snow)
-  const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d), s.seaRock || 0, (s.gmesa || 0) * sstep(8, 30, s.mesaRise || 0)); // (the great mesas: bare red rock, tops and walls: greatMesas.js)
+  const rk = Math.max(sstep(30, 40, sh) * (1 - sn) * (1 - d) * (1 - (s.lea || 0)), s.seaRock || 0, (s.gmesa || 0) * sstep(8, 30, s.mesaRise || 0)); // (the great mesas: bare red rock, tops and walls: greatMesas.js)
   const sd = clamp(Math.max(1 - sstep(1.4, 3, sh), d, (s.bed || 0) * 0.85, (s.way || 0) * 0.8) * (1 - rk - sn) * (1 - Math.max(s.swamp || 0, s.marsh || 0)) * (1 - (s.bloom || 0) * sstep(0.4, 1.6, sh)) * (1 - Math.max(s.pond || 0, (s.oasis || 0) * 0.85)), 0, 1); // (a swamp's low ground is mud and moss, not sand; a lens' bed is bare clay; the blossom hills are green to the water)
   o[k] = Math.max(0, 1 - sn - rk - sd);
   o[k + 1] = sd;

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2, sstep, vnoise } from './noise.js';
 import { meshRaw, ellipsoid, roundBox, cone, smin, smax } from './character/sculpt.js';
+import { SPIRE_SIZE } from './greatMeadows.js';
 
 /* ---------- seeded helpers ---------- */
 let s = 1;
@@ -214,6 +215,40 @@ function firCrown(cards, { y0 = 0.5, y1 = 8.7, whorls = 14, maxLen = 2.4 } = {})
     const side = V(Math.cos(a), 0, Math.sin(a)), e = b.clone().addScaledVector(dir, 1.1), n = V(Math.cos(a + 1.57), 0.3, Math.sin(a + 1.57)).normalize();
     cards.quad(b.clone().addScaledVector(side, -0.18), e.clone().addScaledVector(side, -0.02), e.clone().addScaledVector(side, 0.02), b.clone().addScaledVector(side, 0.18),
       [[0, 0.3], [1, 0.45], [1, 0.55], [0, 0.7]], [n, n, n, n], [0.85, 1.1, 1.1, 0.85]);
+  }
+  return limbs;
+}
+
+/**
+ * The great meadows' firs (greatMeadows.js), that stand out in the open in close small groups: a spire, narrow, pointed and so thick
+ * from the ground up that no light comes through it. Whorls of boughs as firCrown's, shorter, and over each whorl a skirt of sprays
+ * hanging down along the cone. Giants, some 35 to 45 m, so a wood of them stands like a wall (jehoon, Jan 1: "나무군락은 나무가 크고높아야 웅장하지"): a
+ * bare foot of trunk to walk in under, and twice the whorls, or their sprays would be as large as sails. SPIRE: size: how much larger than the other woods' trees they stand; and how wide it is (m) at a part t of its height, for the far ones cut to the same shape (leaFirs.js).
+ */
+export const SPIRE = { size: SPIRE_SIZE, foot: 0.85, top: 10.1, wide: (t) => 1.62 * Math.pow(1 - t, 0.9) * (0.66 + 0.34 * Math.min(1, t * 7)) + 0.03 };
+function spireCrown(cards) {
+  const limbs = [], N = 27, up = V(0, 1, 0);
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.25) / N, y = SPIRE.foot + 0.5 + (SPIRE.top - SPIRE.foot - 1.1) * Math.pow(t, 0.94), L = SPIRE.wide(t) * (0.92 + rnd() * 0.2) + 0.08, nb = t > 0.78 ? 4 : t > 0.5 ? 5 : t > 0.2 ? 6 : 7, a0 = i * 2.4;
+    const sh = (d) => (0.36 + 0.64 * Math.min(1, d / L)) * (0.74 + 0.36 * t);
+    for (let k = 0; k < nb; k++) {
+      const a = a0 + (k / nb) * 6.283 + (rnd() - 0.5) * 0.4, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-out.z, 0, out.x);
+      const len = L * (0.86 + rnd() * 0.28), dip = 0.1 + 0.12 * (1 - t), tip = V(out.x * len, y - len * dip, out.z * len), base = V(0, y + 0.05, 0);
+      if (len > 1.05 && i < 14) limbs.push(limb(base, tip, 0.012 + len * 0.006));
+      const flat = (b, d, l, w, roll, s0, s1) => { const n0 = up.clone().addScaledVector(d, -up.dot(d)).normalize().applyAxisAngle(d, roll), sd = V().crossVectors(n0, d).normalize(), e = b.clone().addScaledVector(d, l), n = n0.clone().addScaledVector(out, 0.8).normalize();
+        cards.quad(b.clone().addScaledVector(sd, -w * 0.25), e.clone().addScaledVector(sd, -w * 0.5), e.clone().addScaledVector(sd, w * 0.5), b.clone().addScaledVector(sd, w * 0.25), [[0, 0.38], [1, 0], [1, 1], [0, 0.62]], [n, n, n, n], [s0, s1, s1, s0]); };
+      const way = tip.clone().sub(base).normalize(), l1 = Math.min(0.82, len * 0.62 + 0.14);
+      flat(tip.clone().addScaledVector(way, -l1 * 0.8), way, l1, l1 * 0.62, (0.35 + rnd() * 0.4) * (rnd() < 0.5 ? -1 : 1), sh(len - l1), sh(len) * 1.05);
+      if (len > 0.95) for (const lr of [-1, 1]) flat(base.clone().lerp(tip, 0.42), way.clone().applyAxisAngle(up, lr * (0.6 + rnd() * 0.2)), Math.min(0.78, len * 0.58), Math.min(0.5, len * 0.36), (0.4 + rnd() * 0.5) * lr, sh(len * 0.42), sh(len * 0.9));
+      // the skirt: a wide spray lying down along the cone from just over this whorl to a little under it
+      const w = Math.min(1.2, (6.283 * L * 0.8) / nb + 0.12), hi = V(out.x * L * 0.34, y + 0.3, out.z * L * 0.34), lo = V(out.x * L * 0.94, y - 0.36 - rnd() * 0.16, out.z * L * 0.94), n = out.clone().multiplyScalar(0.86).add(V(0, 0.5, 0)).normalize(), tw = side.clone().add(V(0, (rnd() - 0.5) * 0.3, 0)).normalize();
+      const nl = n.clone().addScaledVector(side, -0.4).normalize(), nr = n.clone().addScaledVector(side, 0.4).normalize();
+      cards.quad(hi.clone().addScaledVector(tw, -w * 0.36), lo.clone().addScaledVector(tw, -w * 0.5), lo.clone().addScaledVector(tw, w * 0.5), hi.clone().addScaledVector(tw, w * 0.36), [[0.05, 0.2], [1, 0], [1, 1], [0.05, 0.8]], [nl, nl, nr, nr], [sh(L * 0.25), sh(L * 0.86), sh(L * 0.86), sh(L * 0.25)]);
+    }
+  }
+  for (const a of [0.4, 1.97]) { // the leader
+    const b = V(0, SPIRE.top - 1.25, 0), side = V(Math.cos(a), 0, Math.sin(a)), e = V(0.02, SPIRE.top + 0.25, 0), n = V(Math.cos(a + 1.57), 0.3, Math.sin(a + 1.57)).normalize();
+    cards.quad(b.clone().addScaledVector(side, -0.24), e.clone().addScaledVector(side, -0.03), e.clone().addScaledVector(side, 0.03), b.clone().addScaledVector(side, 0.24), [[0, 0.25], [1, 0.42], [1, 0.58], [0, 0.75]], [n, n, n, n], [0.85, 1.08, 1.08, 0.85]);
   }
   return limbs;
 }
@@ -544,6 +579,32 @@ export function buildModels() {
     const boughs = firCrown(cards, {});
     M.pineTrunk = barkGeometry([trunk(9.4, 0.2, 0.03, { flare: 1.35, roots: 6, gnarl: 0.025, wander: 0.002, seg: 10, hs: 8 }), ...boughs], [0.45, 0.95]);
     M.pineLeaves = cards.geometry();
+  }
+
+  seed(33);
+  {
+    const cards = new Cards(), boughs = spireCrown(cards);
+    M.spireTrunk = barkGeometry([trunk(9.4, 0.19, 0.03, { flare: 1.3, roots: 5, gnarl: 0.025, wander: 0.002, seg: 8, hs: 6 }), ...boughs], [0.45, 0.95]);
+    M.spireLeaves = cards.geometry();
+  }
+
+  // the lone tree of the great meadows' basins (leaTree.js): a short thick trunk that soon parts, and one broad, low, close
+  // dome of leaves, wider than it is tall, made as large as it stands
+  seed(77);
+  {
+    const cards = new Cards(), limbs = [], c = V(0.15, 7.1, 0), R = V(6.3, 3.5, 6.0);
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4 + rnd() * 0.4, out = k < 3 ? 0.25 : 0.62 + rnd() * 0.16, from = V(0.1 * Math.cos(a), 1.7 + rnd() * 0.7, 0.1 * Math.sin(a));
+      const knee = V(Math.cos(a) * R.x * out * 0.5, 3.6 + rnd() * 0.7, Math.sin(a) * R.z * out * 0.5), tip = V(Math.cos(a) * R.x * out, 5.7 + rnd() * 1.5 + (k < 3 ? 1.6 : 0), Math.sin(a) * R.z * out);
+      limbs.push(limb(from, knee, 0.26, true), limb(knee, tip, 0.15, true), limb(knee, tip.clone().add(V(rnd() * 2 - 1, 0.8, rnd() * 2 - 1)), 0.1, true));
+    }
+    M.loneTrunk = barkGeometry([trunk(3.4, 0.62, 0.3, { bend: 0.03, flare: 1.7, roots: 7, gnarl: 0.08, wander: 0.02, seg: 14 }), ...surfaceRoots(0.62, 6, 1.9, 0.15), ...limbs]);
+    crown(cards, c, V(R.x * 0.9, R.y * 0.86, R.z * 0.9), 240, 2.3, { ao: [0.3, 0.8] });
+    for (let k = 0; k < 24; k++) { // billows all over the dome, close together, and round its lower rim
+      const y = k < 8 ? -0.35 + rnd() * 0.12 : 1 - ((k - 8) / 16) * 1.15, r = Math.sqrt(Math.max(0, 1 - y * y)), a = k * 2.4;
+      crown(cards, V(c.x + Math.cos(a) * R.x * r * 0.84, c.y + y * R.y * 0.82, c.z + Math.sin(a) * R.z * r * 0.84), V(1.9, 1.3, 1.9), 17, 1.75, { ao: [0.5, 1.05] });
+    }
+    M.loneCrown = cards.geometry();
   }
 
   // jungle: very tall trunk with buttresses, broad flat canopy and hanging vines

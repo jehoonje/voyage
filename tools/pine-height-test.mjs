@@ -1,9 +1,10 @@
 // Up a mountain the firs grow a darker, bluer green (chunks.js pineHeightShade): unchanged in the lowland woods, a
 // gradual change with height (no line), never darker than a deep green, and only the plain firs (the snowy ones keep theirs).
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
-const src = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
+const src = readSrc('chunks.js');
 const i = src.indexOf('export function pineHeightShade'), body = src.slice(i, src.indexOf('\n}\n', i) + 2);
 const f = new Function(body.replace('export function pineHeightShade', 'return function'))();
 const lum = (k) => 0.3 * k[0] + 0.59 * k[1] + 0.11 * k[2];

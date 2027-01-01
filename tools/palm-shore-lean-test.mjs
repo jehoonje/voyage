@@ -1,10 +1,11 @@
 // A coconut palm at the top of the tide leans out further over the water (chunks.js palmLean): up to half as much again
 // on the lowest sand, as the sea undercuts it and it grows toward the open light; still out toward the water; on
 // higher sand as before; no steeper than the bowed trunk keeps its bow (the hook and what you bump into follow it).
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
-const chunks = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
+const chunks = readSrc('chunks.js');
 const WOOD_LEAN = new Function(`return ${chunks.match(/const WOOD_LEAN = ({[^}]*})/)[1]}`)();
 const body = chunks.slice(chunks.indexOf('export function palmLean'), chunks.indexOf('\n}\n', chunks.indexOf('export function palmLean')) + 2);
 const palmLean = new Function('WOOD_LEAN', body.replace('export function palmLean', 'return function'))(WOOD_LEAN);

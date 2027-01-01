@@ -2389,9 +2389,13 @@ body:not(.other,.roll) #callBtn{display:none!important}
 }
 
 /* ---------- the rolled land (src/roll/): no making, hook or ride in there yet, and one way out, on foot; the white between it and home (flash.js) ---------- */
-body.roll :is(#campBtn,#hookBtn,#viewBtn,#raftSeats,#rideBtn,#travelBtn,#mapQuest,#goalSpot,#folk,#goal){display:none!important}
+body.roll:not(.hooks) #hookBtn{display:none!important} /* (the whorled meadow has a tree for it: src/whorl/) */
+body.roll :is(#campBtn,#viewBtn,#raftSeats,#rideBtn,#travelBtn,#mapQuest,#goalSpot,#folk,#goal){display:none!important}
 /* going over: all that lies on the picture goes before the white comes, and is back once it has cleared */
 body.hushed :is(.hud,#gameTip,#seaMenu,#folk,#goalSpot,#mapHead){opacity:0!important;transition:opacity .13s linear!important}
 body.hushed .hud:not(#joy){pointer-events:none!important}
 body.unhush :is(.hud,#gameTip){transition:opacity .5s ease!important}
+/* standing still in the great meadows (src/leaStill.js): nothing on the picture; the stick stays live, and any touch brings all of it back */
+body.lea-still :is(.hud,#gameTip,#seaMenu,#folk,#goalSpot,#mapHead,#names){opacity:0!important;transition:opacity 1.2s ease!important}
+body.lea-still .hud:not(#joy){pointer-events:none!important}
 #rollVeil{position:fixed;inset:0;z-index:3;pointer-events:none;background:#fffdf8;opacity:0}

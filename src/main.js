@@ -6,7 +6,7 @@ import { clamp, mix } from './noise.js';
 import { sample, land, biome, weights, winterAt, WATER_LEVEL } from './world.js';
 import { ChunkManager } from './chunks.js';
 import { createEnvironment } from './sky.js';
-import { shadesIn } from './layers.js';
+import { freshShadows } from './moverShade.js';
 import { groundUp } from './lowShade.js';
 import { createCharacter, loadSpec, saveSpec, setLodEye, FIGURES } from './character/character.js';
 import { DEFAULT_SPEC } from './character/parts.js';
@@ -31,7 +31,9 @@ const SALT_SHOW = 20000; // m: the map marks the salt flats and the great falls 
 import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
+import { createLeaView } from './leaView.js';
 import { createWonderFlora } from './wonderFlora.js';
+import { loadPlants } from './plantModels.js';
 import { createOases } from './oasisView.js';
 import { createArches } from './archView.js';
 import { archRoofsAt } from './arches.js';
@@ -67,6 +69,8 @@ import { createPhysics, SWIM_Y, RUN, JUMP_V, GRAVITY, jumpFor, jumpReach } from 
 import { createPost } from './post.js';
 import { createCloudSea } from './cloudSea.js';
 import { createFarland } from './farland.js';
+import { createFarWood } from './farWood.js';
+import { createLandMap, LAND_MAP, SEA_SHUT } from './landMap.js';
 import { createEchoes, placeFor, pitchOf } from './echoes.js';
 import { createTreasures, spotOf, placeOf } from './treasures.js';
 import { TREASURES } from './treasureList.js';
@@ -106,7 +110,12 @@ import { createEmotes, EMOTES } from './emotes.js';
 import { createEmojiPops, EMOJI, EMOJI_GAP } from './emoji.js';
 import { createWheel } from './wheel.js';
 import { createOtherSide } from './other/side.js';
-import { createRollSide, FLEET, LEAP, LIGHT_G, either, rollStart } from './roll/side.js';
+import { FLEET, LEAP, LIGHT_G, either } from './roll/side.js';
+import { createRollSide, rollStart } from './roll/autumn.js';
+import { createWhorlSide, whorlStart } from './whorl/way.js';
+import { basinTree } from './greatMeadows.js';
+import { createLeaStill, TOP_EYE } from './leaStill.js';
+import { nearestTree } from './leaTree.js';
 import { createCurl } from './curl/index.js';
 import { LOOP, beside as ringBeside, across, rounds } from './curl/loop.js';
 import { createMelt } from './curl/melt.js';
@@ -202,7 +211,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, Q.pixelRatio)); // (Settings → Graphics)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap; // soft edges: no crawling texels as the sun turns
-shadesIn(renderer); // (the figures' shadows: layers.js)
+freshShadows(renderer); // (the figures' shadows, and whatever moves: moverShade.js)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 3600);
 let post = null;
@@ -250,7 +259,7 @@ const draw = (now) => {
   post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, fog ? fog.far * 0.85 * mist + 900 * (1 - mist) : 150, mist);
   dazeTick(now);
   if (map.open && !(bench && bench.active)) return; // the map covers the whole screen: nothing of the world shows, so none of it is drawn (the world goes on)
-  grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
+  leaView.view(camera, env.light); grass.view(camera); // (only the meadow grass in view is drawn, blade by blade near by: meadowBlades.js)
   if (benchPlain) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; } // (?bench: without the picture passes)
   if (LOOP.on) for (const r of FIGURES) { const m = r.visible ? rounds(r.position.x, r.position.z, P.x + LOOP.dx, P.z + LOOP.dz) : 0; if (m) { r.position.x += m * LOOP.Vx; r.position.z += m * LOOP.Vz; moved.push(r, m); } } // (and everyone about one)
   const little = LOOP.lap && pets.body ? pets.body.root.position : null; if (little) { little.x += LOOP.dx; little.z += LOOP.dz; }
@@ -289,7 +298,7 @@ const env = createEnvironment(scene);
 const clouds = createCloudSea(renderer, env); // the clouds, worked out into a map of the sky (cloudSea.js)
 const ocean = createOcean(env, scene);
 const underwater = createUnderwater(scene, env, post, ocean);
-const world = new ChunkManager(scene);
+const world = new ChunkManager(scene); loadPlants((types) => world.refit(types)); // (the cacti in their own shapes)
 const DEBUG = new URLSearchParams(location.search); const curl = createCurl({ renderer, scene, camera, params: DEBUG, tt, time: worldTime, target: () => post.target }); // (of an afternoon the blossom hills' land curls up overhead; ?curl: anywhere, a trial: curl/)
 // testing aid: ?at=x,z  &t=0..1 (clock)  &w=weather  &net=local (tabs see each other)  &as=<id> (stand in for an account)
 // a preview build (voyage-git-…, or ?errors): what goes wrong is written on the screen, so a phone can show us
@@ -346,7 +355,7 @@ function updateBio(dt, x, z, snap = false) {
       bioT.sea += b === 'sea' ? 1 : 0;
       const wa = winterAt(x + ox, z + oz) * (1 - d) * land; // December round the plazas: cold, its rain falls as snow
       bioT.snow += Math.max(b === 'snow' ? 1 : 0, wa * 0.6);
-      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d), wa);
+      bioT.cold += Math.max(b === 'snow' ? 1 : 0, Math.min(1, Math.max(0, (s.h - 42) / 12)) * (1 - d) * (1 - s.lea), wa);
     }
     for (const k in bioT) bioT[k] /= RING.length;
   }
@@ -388,8 +397,11 @@ const flora = createWonderFlora(scene, world, camera); // their plants: the fall
 const oases = createOases(scene); // the desert's oases: their water (oasisView.js; the pools themselves: oasis.js)
 const arches = createArches(scene); // the desert's rock arches (archView.js; where they stand: arches.js)
 const bridges = createBridges(scene, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the rope bridges over the gorges (bridges.js; where they hang: bridgeSites.js)
-const melt = createMelt(canvas); const farland = createFarland(scene, env, world); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
-const volcanoes = createVolcanoView(scene, env); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
+const melt = createMelt(canvas); const farland = createFarland(scene, env, world); const landMap = createLandMap(renderer); { const q = farland.shared; Object.assign(env.waterUniforms, LAND_MAP, { tReady: q.tReady, uHemiS: q.uHemiS, uSunL: q.uSunL, uLDir: q.uLDir, uCloudA: q.uCloudA, uCloudB: q.uCloudB }); } const farwood = createFarWood({ renderer, scene, camera, farland, target: () => post.target }); curl.meet(farland, env, flora, { world, melt: () => melt.taken(), foot: () => { const h = Math.max(world.groundAt(P.x, P.z) ?? sample(P.x, P.z).h, SWIM_Y); if (P.grounded && !P.swim && !P.deck && !vehicles.riding && !raft.aboard && Math.abs(P.y - h) < 14 || P.y < h) P.y = h; }, post, buzz: (k) => buzz(k), aloft: () => glider.active, land: () => comeDown(), move: (dx, dz) => putOver(dx, dz), settled: () => !world.queue.length && !world.job && farland.state.waiting < 4 }); // the land beyond, out to the horizon (farland.js)
+const LEA_SIGHT = [[1, 2.5], [0.7, 1.9], [0.45, 1.5]]; let leaLift = 0; // how far toward the eye, and how high over the ground there its line to you has to pass (m)
+const leaStill = createLeaStill((x, z) => sample(x, z).h); // (standing still there: the eye draws far back)
+const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and clouds (greatMeadows.js)
+const volcanoes = createVolcanoView(scene, env, farland, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
 let mire = 1; // how much a swamp slows you on foot (1: not at all), eased in and out
 const wading = createWading(scene); // splashing through shallow water
@@ -563,6 +575,7 @@ const map = createMap(progress, () => P, {
   getStorms: () => twister.marks(worldDay()), // the great sandstorms standing within 6 km of you, for as long as they stand (tornado.js)
   getBridges: () => bridgeList(), // the rope bridges, once the ground by one is charted (bridgeSites.js)
   getRolled: () => (progress.knows('ow:roll') ? hiddenGate() : null), // the hidden way into the rolled land, once one has been in by it (roll/gate.js)
+  getWhorled: () => (progress.knows('ow:whorl') ? basinTree(nearestTree(P.x, P.z)) : null), // and the tree in the nearest basin, once it has taken one over (whorl/way.js)
   getBlossom: () => BLOSSOM, // the blossom hills, always marked: the one place it is always spring (blossom.js)
   getBeacons: () => beacons.mapList, // (lit beacons, their links, the land round them: beacons.js)
   getVisits: () => visitsToday,
@@ -680,7 +693,7 @@ const props = createBiomeProps({ scene, world, P, progress: gathering, fx, onPic
 // bot explorers (?bots=N to change how many, 0 for none): they walk to what grows nearby, the water, a fire
 const bots = createBots({ scene, camera, world, fx, props, count: DEBUG.has('bots') ? Math.max(0, Math.min(12, parseInt(DEBUG.get('bots'), 10) || 0)) : 5,
   plain: tt('Explorer'), plainLang: isKo ? 'ko' : 'en', keepOut: (x, z) => !!homes.occupied(x, z, 0.5) }); // (nobody strolls through a house)
-if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, bridges, physics, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
+if (NET_LOCAL) setTimeout(() => { window.__bots = bots.list; window.__botsApi = bots; window.__props = props; window.__THREE = THREE; window.__renderer = renderer; window.__vehicles = vehicles; window.__mines = mines; window.__farwood = farwood; window.__landmap = landMap; window.__ruins = ruins; window.__lookouts = lookouts; window.__sfx = sfx; window.__soundscape = soundscape; window.__hero = hero; window.__crafting = crafting; window.__automaton = automaton; window.__models = models; window.__g = { side, bridges, physics, blossomView, lenses, meteors, lightning, devils, farland, clouds, AIR, echoes, treasures, spotOf, placeOf, placeFor, beacons, museum, ocean, underwater, dive, seaLife, dolphins, seaFlora, seaModels, seasons, wonders, flora, swampWater, swampLife, wading, grapple, work, fishing, fires, progress, actions, P, raft, props, vehicles, mines, ruins, lookouts, crafting, automaton, camp, cam, scene, camera, hero, bots, emotes, weather, env, world, placeAt, holdTime, serverNow, mineSites, ruinSites, sample, biome, tour, glider, turnLamp, crafting, animals, hunting, radio, nearestZone, zoneAt, vehicles, autoRes: AUTO_RES, autoResTick: autoRes, post, coffee, openCoffee, trade, playerCard, askBar, cook, eatFruit, inventory, friends, net, driverView, camPrefs, bottles, diary, feedback, letter, signs, input, lookbook, creator, homes, iglooGame, openIgloo, claimPlot, wdb, safety, readLetter, renderMe }; window.__map = map; window.__tipsNow = () => gameTips.showNow(); }); // testing aid (and tools/showcase-shots.py)
 const fishing = createFishing({
   scene, P, hero, progress, fx, getWeather: () => weather.state, onPickup: (txt) => inventory.flash(txt),
   gifts: { bite: () => rewards.value('bite', 1), strain: () => rewards.value('strain', 1), glow: () => (rewards.on('glowfloat') ? env.light.night : 0) },
@@ -714,7 +727,7 @@ function wearGrapple(on) {
   progress.setGrappleWorn(!!on);
   try { localStorage.setItem(GRAPPLE_WORN, on ? '1' : ''); } catch { /* not kept */ }
   const grappleWorn = !!on;
-  if (!grappleWorn) { grapple.reset(); if (lensSide.hook) lensSide.hook.reset(); }
+  if (!grappleWorn) { grapple.reset(); if (lensSide.hook) lensSide.hook.reset(); if (whorlSide.hook) whorlSide.hook.reset(); }
   progress.toast('Grapple Hook', tt(grappleWorn ? 'On · its button is over Run' : 'Taken off'), '');
 }
 const FIST = [0, -0.06, 0];
@@ -2043,7 +2056,7 @@ travelMenu.addEventListener('click', (e) => {
 function askLens() {
   if (side.held) return;
   travelPick = { kind: 'lens' }; document.getElementById('travelCall').hidden = true;
-  travelDlg.querySelector('b').textContent = tt(side.trial ? 'Go back to the autumn walk?' : 'Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt(side.trial ? 'You will leave this place and arrive at the end of the walk.' : 'You will leave this place and arrive before the silver lens.');
+  travelDlg.querySelector('b').textContent = tt(side.back ? side.back[0] : 'Travel to the sky lens?'); travelDlg.querySelector('small').textContent = tt(side.back ? side.back[1] : 'You will leave this place and arrive before the silver lens.');
   travelDlg.hidden = false; travelDlg.querySelector('.ok').focus();
 }
 /** ask before going (kind: camp | tent | friend) */
@@ -2176,7 +2189,7 @@ function emote(name) {
   if (side.held || side.riding) return;
   if (name === 'call') {
     if (!(side.on ? side.call(pitchOf(net.myId || '')) : echoes.call(indoorsNow() || !!mines.inside() || museum.inside))) { inventory.flash(tt('Wait for the echo to die away')); return; }
-    side.passage.called(); // (a sky lens hears it: other/passage.js)
+    side.passage.called(); whorlSide.called(); // (a sky lens hears it: other/passage.js; so does the lone tree in a basin of the great meadows: whorl/way.js)
   }
   P.vx = P.vz = 0;
   emotes.play(name);
@@ -2449,7 +2462,7 @@ function netEvent(m) {
     if (!f) fires.spawn(m.x, sample(m.x, m.z).h, m.z, { id: m.id, from: m.from, ownerName: m.by, mine: false, litUntil: lu }, true);
     else if (byOwner(f) && lu > serverNow() && !fires.isLit(f)) fires.relight(f, lu);
   } else if (m.type === 'call') { // someone calls out over the land, and you hear it from where they stand
-    if (!safety.peerBlocked(m.from) && !indoorsNow() && !underwater.under) echoes.hear(m.from, m.x, m.y, m.z);
+    if (!safety.peerBlocked(m.from) && !indoorsNow() && !underwater.under) { echoes.hear(m.from, m.x, m.y, m.z); whorlSide.heard(m.x, m.z); }
   } else if (m.type === 'fireOut') {
     const f = fires.list.find((q) => q.id === m.id); if (byOwner(f)) fires.douse(f);
   } else if (m.type === 'sign' && typeof m.id === 'string' && near(m.x, m.z) && typeof m.tx === 'string') {
@@ -2991,6 +3004,7 @@ const grappleOk = (onFoot) => onFoot && started && !P.swim && !actions.busy && !
   && !tour.active && !homes.cabin.placed && !fishing.active && !feedback.active;
 function fireGrapple() {
   if (lensSide.on) { if (!lensSide.fireHook()) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } return; } // (over there it takes the great mushrooms: other/hook.js)
+  if (whorlSide.on) { if (!whorlSide.fireHook()) { sfx.play('menuDenied', { jitter: 0 }); buzz('light'); } return; } // (and in the whorled meadow its one tree)
   if (side.busy) return;
   if (glider.active) { // on the wing (Lv.20): let go of it, and fall
     if ((glider.suit || progress.state.lvl >= DROP_LVL) && glider.drop()) { falls.startAt(P.y); wingFall = P.y - sample(P.x, P.z).h > WING_FALL; refreshContext(); }
@@ -3065,6 +3079,7 @@ function putAllAway(walking = false) {
 const SIDE_NEEDS = {
   renderer, scene, camera, post, hero, P, cam, tt, buzz, models, net, progress, map, dive, env, clouds, world, weather, bio, emotes, radarCv: document.getElementById('radarCv'),
   input: () => input, camPrefs: () => camPrefs, save: () => saveAll(), toast: (k, t, x) => progress.toast(k, t, x),
+  leaTree: () => leaView.tree, // (the tree in the nearest basin of the great meadows: leaTree.js)
   suited: () => suited(), pets, petStep: (dt) => petStep(dt, 0, true),
   winged: () => winged(), saw: () => camera.position,
   gotWing() { progress.setWing(true); saveAll(); progress.toast('Treasure', tt('Wingsuit'), tt('Leap from somewhere high, then press Jump once more')); progress.gain(80); buzz('heavy'); inventory.refresh(); },
@@ -3100,8 +3115,8 @@ const SIDE_NEEDS = {
 };
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
-const rollSide = createRollSide(SIDE_NEEDS), side = either(lensSide, rollSide);
-if (NET_LOCAL) Object.assign(window, { __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+const rollSide = createRollSide(SIDE_NEEDS), whorlSide = createWhorlSide(SIDE_NEEDS), side = either(lensSide, rollSide, whorlSide); // (and the whorled meadow, by a call beside the tree in a basin: src/whorl/)
+if (NET_LOCAL) Object.assign(window, { __lea: leaView, __still: leaStill, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3124,8 +3139,8 @@ const twister = createTornado({ early: () => (progress.state.lvl || 1) < SCENE_L
     setTimeout(() => progress.toast('Sandstorm', tt('The sandstorm carried you {km} km', { km }), tt('Look round: this is where it let go')), 900);
   },
 });
-/** may it take you now? Not out of a room, a mine, the sea, a boat, or in the middle of something with a screen of its own */
-const canBeTaken = () => !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy && !dolphins.riding
+/** may it take you now? Not out of a room, a mine, the sea, a boat, a conversation, or in the middle of something with a screen of its own */
+const canBeTaken = () => !folk.talking && !side.busy && !indoorsNow() && !mines.inside() && !museum.inside && !underwater.under && !P.dive && !P.swim && !tour.active && !decor.on && !decorFade && !raft.aboard && !raft.busy && !dolphins.riding
   && !camp.observing && !camp.building && !camp.busy && !homes.busy && !homes.holding && !iglooGame.active && !coffee.active && !drinking.on && !hunting.down && !echoes.reading && !treasures.busy && !feedback.active
   && !bottles.busy && !bottles.writing && !hero.edging && !dive.fainting && !driverView.locked && !(actions.busy && !actions.sitting) && !props.busy && !mines.busy && !ruins.busy && !map.open;
 /** nothing answers a finger or a key while it has you (the letting go of one still gets through) */
@@ -3204,7 +3219,8 @@ function stepInner(now) {
 
   folk.setAwake(!side.busy && !twister.on);
   lensSide.tick(dt); // a sky lens called to: it answers, and takes you (other/)
-  rollSide.tick(dt, tour.active || lensSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
+  rollSide.tick(dt, tour.active || lensSide.busy || whorlSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
+  whorlSide.tick(dt, tour.active || lensSide.busy || rollSide.busy || twister.on); // (and the tree in a basin of the great meadows, called to: whorl/)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
   if (twister.on) { curl.lay(); pets.away(); try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
@@ -3415,6 +3431,8 @@ function stepInner(now) {
   let distNow = cam.dist + (Math.max(cam.dist, homes.placing === 'igloo' ? 11 : 17) - cam.dist) * placeView;
   { const e = Math.min(1, dt * 2.6); wingK += ((glider.suit ? 1 : 0) - wingK) * e; wingRush += (glider.rush - wingRush) * e; if (wingK < 0.004 && !glider.suit) wingK = wingRush = 0; // on the wingsuit the eye stands back, and sees wider the faster it goes
     if (wingK > 0) distNow += (Math.max(cam.dist, 5.6) + 2.6 * wingRush - distNow) * wingK; const z = 1 / (1 + 0.3 * wingRush); if (Math.abs(camera.zoom - z) > 5e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
+  leaStill.update(dt, P.x, P.z, leaView.near, P.grounded && !(inp.mag > 0.06) && Math.abs(P.vx) + Math.abs(P.vz) < 0.15 && !P.swim && !map.open && !homes.placing && !homes.inIgloo && !tour.active && !folk.talking && !side.busy && !side.held && !hunting.scoped && !hunting.down && !driverView.on && !vehicles.riding && !raft.aboard && !grapple.busy && !actions.busy && !camp.busy && !camp.observing && !curl.held);
+  if (leaStill.k > 0) { const e = leaStill.k, w = leaStill.eye || TOP_EYE; pitchNow += (w.pitch - pitchNow) * e; distNow += (Math.max(cam.dist, w.dist) - distNow) * e; } // (still in the great meadows: leaStill.js)
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
   distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
@@ -3431,12 +3449,16 @@ function stepInner(now) {
     const camWant = Math.min(distNow, mines.cameraMax(), lookouts.cameraMax(), homes.cameraMax(P.x, P.z, ox, oz), museum.cameraMax(P.x, P.z, ox, oz)) * (1 - 0.45 * up);
     cam.cur += (camWant - cam.cur) * (iglooSnap ? 1 : Math.min(1, dt * 10)); iglooSnap = false; // (behind the dark: there at once)
     if (homes.inIgloo && !homes.inCabin && camWant < cam.cur) cam.cur = camWant; // (in an igloo's snow walls: never a frame inside them)
-    const cx = P.x + ox * cam.cur, cz = P.z + oz * cam.cur;
+    const sx = leaStill.dx * leaStill.k, sz = leaStill.dz * leaStill.k, cx = P.x + sx + ox * cam.cur, cz = P.z + sz + oz * cam.cur;
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
+    if (leaView.near > 0.01 && !homes.inIgloo && !P.dive) { // the great meadows are steep, and their grass stands high: the eye keeps clear of it, and of the hill between it and you
+      let up = cy; const tall = 0.35 + 0.65 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, headY + (g - headY) / t); }
+      leaLift += (Math.min(up - cy, 26) - leaLift) * Math.min(1, dt * 7); cy += leaLift * leaView.near;
+    } else leaLift = 0;
     cy = bridges.eye(cx, cz, cy); // (on a rope bridge: over its planks)
     camera.position.set(cx, cy, cz);
-    drinkV.set(P.x, headY + Math.tan(up * 1.15) * cam.cur, P.z);
+    drinkV.set(P.x + sx, headY + Math.tan(up * 1.15) * cam.cur + (leaStill.k > 0 && leaStill.eye ? leaStill.eye.lift * leaStill.k : 0), P.z + sz);
     drinkCam(camera.position, drinkV); // drinking a cup by the fire: in close
     { const ex = camera.position.x - P.x, ey = camera.position.y - headY, ez = camera.position.z - P.z, ek = (Math.hypot(ex, ey, ez) + 1) / (Math.hypot(ex, ey, ez) || 1);
       forestry.occlude(dt, P.x, headY, P.z, P.x + ex * ek, headY + ey * ek, P.z + ez * ek); }
@@ -3477,7 +3499,7 @@ function stepInner(now) {
   updateLamp(dt);
   rimLight.value = 0.06 + 0.3 * env.light.day;
   grass.part(driverView.on ? 1.5 : 0); // from the driver's seat the grass under and round the buggy lies flat
-  grass.update(PS.x, PS.z);
+  if (leaStill.k > 0.02) grass.update(PS.x + (camera.position.x - PS.x) * leaStill.k * 0.8, PS.z + (camera.position.z - PS.z) * leaStill.k * 0.8); else grass.update(PS.x, PS.z); // (it stands thick where the eye is)
   animals.warm(renderer, camera, post.target);
   world.warm(renderer, camera, post.target);
   modelWarmer.tick(dt); sceneWarmer.tick(dt);
@@ -3497,6 +3519,7 @@ function stepInner(now) {
   if (seasons) seasons.update(dt, P.x, standY, P.z, camera, env.shadowBox); // (camera: the season trees well behind the view are left out; the sun's box: only trees that can shadow it go into the shadow map)
   updateBio(dt, P.x, P.z);
   blossomView.update(dt, P.x, P.z, now * 0.001); // (the blossom hills keep a fair sky)
+  leaView.update(dt, P.x, P.z, now * 0.001, camera, wait.on); // (and so do the great meadows)
   wonders.update(dt, now, P.x, P.z, worldTime(), weather.last, env.light); // (its weather first: the salt flat keeps its own)
   flora.treesTo = curl.treesTo; flora.update(dt, PS.x, PS.z, now * 0.001);
   oases.update(dt, P.x, P.z);
@@ -3510,7 +3533,7 @@ function stepInner(now) {
   dusty(sky); sky.aurora = tonightK;
   const lensLit = side.answer();
   if (lensLit.k > 0.01) sky.flash = Math.max(sky.flash || 0, lensLit.k * 0.3); // (its flash falls on the land as lightning does)
-  env.update(dt, now, PS.x, PS.z, P.y, camera, bio, sky);
+  env.update(dt, now, PS.x, PS.z, P.y, camera, bio, sky); farwood.air(scene.fog);
   volcanoes.update(dt, now, camera, P.x, P.y, P.z, bio, renderer.domElement.height, indoors);
   lenses.update(dt, now, camera, P.x, P.y, P.z);
   for (const L of LENSES) lenses.flash(L, L === lensLit.L ? lensLit.k : 0);
@@ -3567,6 +3590,8 @@ function stepInner(now) {
   underwater.update(dt, now, camera, env.light, hunting.scoped ? Math.max(4, hunting.range || 15) : Math.max(2, camera.position.distanceTo(focusV.set(PS.x, P.y + 1, PS.z)))); // (the soft focus: on the diver, or through the scope on what it rests on)
   // (plain fog down there, and in the little scenes with their own light: coffee, the igloo; else the air of the land)
   AIR.uAirHalo.value.w = underwater.under || coffee.active || iglooGame.active ? 0 : 1;
+  landMap.update(PS.x, PS.z, !underwater.under && !indoors, wait.on); // (how the coast runs and how deep the sea is, for the far land and the water)
+  farwood.update(dt, PS.x, PS.z, !underwater.under && !indoors && !side.on, wait.on); // (the woods out to the horizon, tree by tree: a trial in one place, farWoodAt.js)
   farland.setOn(!underwater.under && !indoors); farland.update(PS.x, PS.z, env.light, wait.on ? 14 : curl.held ? 10 : dolphins.speed > 15 || glider.suit ? 4 : bio.fire > 0.3 ? 2 : undefined, camera.position.y); // (up in the air: the nearest far land finer)
   // what the ring plays back: the whales, the walkers, a call and its echo (echoes.js)
   echoCtx.indoors = indoors || homes.inIgloo || !!mines.inside() || museum.inside; echoCtx.under = underwater.under;
@@ -3575,7 +3600,7 @@ function stepInner(now) {
   treasures.update(dt); petStep(dt, sky.rain || 0);
   { const seaOn = ocean.seaNear > 0.02;
     const here = sample(P.x, P.z), seaZn = zoneAt(P.x, P.z), racing = dolphins.speed > 15;
-    seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9), env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
+    seaFlora.sharp = curl.trial || curl.closed > 0; seaFlora.update(P.x, P.z, seaOn && !(racing && here.h < -9) && camera.position.y < SEA_SHUT[1], env.light.night, underwater.under, camera); // (racing over the deep on a dolphin: its floor is not made out from up there)
     seaLife.update(dt, now, P.x, P.z, {
       py: P.y, swimming: P.swim && !P.dive, diving: !!P.dive, atSea: (P.swim || raft.aboard || dolphins.riding) && biome(here) === 'sea', camera, under: underwater.under, see: scene.fog ? scene.fog.far : 60, face: P.face, speed: hs, fast: racing,
       inSeaZone: seaZn && seaZn.kind === 'sea' && progress.state.lvl >= 6 ? seaZn : null, harpoon: hunting.has() && progress.state.lvl >= 6 && !noHunt(P.x, P.z),
@@ -3690,7 +3715,7 @@ async function wearSaved() {
 let landAt = 0; const MODELS_FOR = 6000; // ms: and for the models no longer than this once the rest stands (over a slow line they can be a long while)
 const landReady = () => { if (world.queue.length || farland.state.waiting >= 4 || !hero.ready) { landAt = 0; return false; } landAt = landAt || performance.now(); return models.wanted === 0 || performance.now() - landAt > MODELS_FOR; };
 /** and whichever world one is going into stands */
-const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
+const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : whorlSide.busy ? whorlSide.on && !whorlSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
 /** all that there is to see made ready behind the sheet (it is drawn there all the while, so its shaders are built too), and the frames even again */
 async function standReady(test, most) { landAt = 0; await wait.until(test, most); await wait.calm(8); }
 /** into the world: the sheet up, then all the work of it, and the sheet down once it can be looked at */
@@ -3801,6 +3826,8 @@ function begin(cont) {
   // you left the game on the other side of a sky lens: back there (testing aid: ?other or ?other=x,z)
   if (DEBUG.has('other')) { const [x, z] = (DEBUG.get('other') || '').split(',').map(Number); side.resume(isFinite(x) && isFinite(z) ? { x, z, id: '' } : { x: 0, z: 114, id: '' }); }
   else if (rollSide.resumeIn(P.x, P.z, DEBUG.has('at') || DEBUG.has('roll'))) { /* the game was shut in the rolled land: back in it, just as it was (roll/kept.js) */ }
+  else if (whorlSide.resumeIn(P.x, P.z, DEBUG.has('at') || DEBUG.has('whorl'))) { /* and so in the whorled meadow */ }
+  else if (DEBUG.has('whorl')) whorlSide.startAt(whorlStart(DEBUG.get('whorl'), P.x, P.z)); // (testing aid: ?whorl, ?whorl=u,z: straight into the whorled meadow, before its tree)
   else if (DEBUG.has('roll')) rollSide.startAt(rollStart(DEBUG.get('roll'))); // (testing aid: ?roll, ?roll=u,z, ?roll=in: straight into the rolled land; one's place at home stays as it was)
   else if (pos && progress.state.other && !DEBUG.has('at')) side.resume(progress.state.other);
 }
@@ -3954,7 +3981,7 @@ contBtn.addEventListener('click', () => {
 
 function saveAll() {
   if (!started || !onTrip) return; // (the first walk is no trip of yours: kept, it stood there afterwards as a trip to go on with, far from any plaza and some levels up)
-  if (side.on) { progress.setOther(side.where()); rollSide.keep(); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
+  if (side.on) { progress.setOther(side.where()); rollSide.keep(); whorlSide.keep(); progress.save(side.base.x, side.base.z); return; } // (at home you are at the lens you went in by)
   if (twister.on && twister.to) { progress.save(twister.to.x, twister.to.z); return; } // (carried off by a tornado: if the game stops on the way, you go on from where you would have come down)
   if (dolphins.landing) { progress.save(dolphins.landing.x, dolphins.landing.z); return; } // (on a dolphin's back: you go on from the shore it is bound for)
   progress.save(P.x, P.z);

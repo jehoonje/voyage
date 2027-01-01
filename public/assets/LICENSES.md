@@ -53,7 +53,6 @@ lives at `tools/fetch-assets.py`.
 | `clover.glb` | Clover Patch (Dense Temperate Forest Flora) | — | 704 | Clover patch |
 | `berry-bush.glb` | Stylized Berry Bush (Stylized Trees and Rocks Kit) | — | 456 | Berry bush |
 | `mushroom-group.glb` | Stylized Mushroom Group (Stylized Trees and Rocks Kit) | — | 1177 | Glow caps |
-| `prickly-pear.glb` | Prickly pear pad cluster (Desert Canyons and Oases) | — | 1208 | Cactus with fruit |
 | `cairn.glb` | Stone Marker Cairn (Lighthouse and Rocky Coast) | — | 276 | Cairn on the mountain |
 | `ice-crystal.glb` | Ice Crystal Cluster (Alpine Snow Village) | — | 180 | Crystal in the snow |
 | `stela.glb` | Carved Stela (Jungle Temple and Stone City) | — | 12420 | Carved stone in the jungle |
@@ -213,14 +212,14 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   author with ElevenLabs' sound-effects generator (trimmed, levelled and looped here).
 - `sfx/23_underwater_stroke.mp3`, `sfx/24_plunge_under.mp3`, `sfx/25_break_surface.mp3` and `sfx/amb/underwater.mp3` — made for
   this game by its author with ElevenLabs' sound-effects generator (trimmed, and the bed looped, here).
-- `models/wonder-flora.glb`, `models/swamp-flora.glb`, `models/blossom-flora.glb` and `models/desert-flora.glb` — plants (and a few rocks) generated with TreeGen Studio
+- `models/wonder-flora.glb`, `models/swamp-flora.glb`, `models/blossom-flora.glb`, `models/desert-flora.glb`, `models/cacti.glb`, `models/fruit-cactus.glb`, `models/fall-trees.glb` and `models/meadow-flora.glb` — plants (and a few rocks) generated with TreeGen Studio
   (https://github.com/SamG-Coder/ProcThreeTree), MIT License, Copyright (c) 2026 SamG-Coder and contributors: its
   presets Black Alder, River Birch, Red Osier Dogwood, Salmonberry, Western Sword Fern, Ostrich Fern, Lady Fern,
   Old Man Saltbush, Big Sagebrush, Seashore Dropseed, Bald Cypress, Black Tupelo, Buttonbush, Broadleaf Cattail,
   Common Reed, White Water Lily, and for the blossom hills Cherry Bloom (in three shades of pink, and its old variant), Tibetan Cherry, Peach Tree, Almond Tree, Eastern Redbud,
   Satsuki Azalea, Japanese Spirea, Garden Cosmos, Common Poppy, Cornflower, Oxeye Daisy, Large-leaved Lupine,
   California Poppy, Pink Muhly, Purple Coneflower, Common Yarrow, Royal Bluebell, Black-eyed Susan, Treasure Flower,
-  Yellow Flag Iris, Marsh Marigold, White Water Lily and the rocks Glacial Erratic and Limestone Outcrop, for the deserts Joshua Tree, Golden Barrel Cactus, Blue Agave, Creosote Bush, Brittlebush and Madagascar Ocotillo (desert-flora.glb, baked in node by `tools/flora-bake/bake-node.mjs`), baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
+  Yellow Flag Iris, Marsh Marigold, White Water Lily and the rocks Glacial Erratic and Limestone Outcrop, for the deserts Joshua Tree, Golden Barrel Cactus, Blue Agave, Creosote Bush, Brittlebush and Madagascar Ocotillo (desert-flora.glb, baked in node by `tools/flora-bake/bake-node.mjs`), for the autumn woods Japanese Maple, Sugar Maple and Tamarack, for the deserts Saguaro, Organ Pipe Cactus, Mandacaru and Blue Column Cactus, and all about the meadows Oxeye Daisy, Black-eyed Susan and Garden Cosmos (these with their own full-size pictures and relief), baked to reduced meshes with small textures by `tools/flora-bake/`. The MIT
   notice: "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
   associated documentation files (the "Software"), to deal in the Software without restriction, including without
   limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the

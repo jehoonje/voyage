@@ -1,9 +1,10 @@
 // Each palm's crown its own green (chunks.js palmShade): deeper or fresher, about one in six gone a sun-tired yellow-green,
 // and no paler on the whole (pale-toned plants are not wanted). Colour only: the palms' instance colour was already there.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
-const src = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
+const src = readSrc('chunks.js');
 const i = src.indexOf('export function palmShade'), body = src.slice(i, src.indexOf('\n}\n', i) + 2);
 const palmShade = new Function(body.replace('export function palmShade', 'return function'))();
 const N = 6000; let lum = 0, yellow = 0, deep = 0, fresh = 0;

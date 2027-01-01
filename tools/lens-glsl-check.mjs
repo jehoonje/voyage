@@ -44,6 +44,8 @@ const tsh = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, 
 createTerrainMaterial().onBeforeCompile(tsh);
 const tfire = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
 createTerrainMaterial({ fire: true }).onBeforeCompile(tfire); // (the burning ring's: volcanoGround.js)
+const tlea = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+createTerrainMaterial({ lea: true }).onBeforeCompile(tlea); // (the great meadows': leaGround.js)
 const DEFS = `#define average three_average
 #define USE_COLOR
 #define NUM_DIR_LIGHTS 2
@@ -101,6 +103,17 @@ const SHADOWED = DEFS.replace('#define NUM_DIR_LIGHT_SHADOWS 0', '#define NUM_DI
 const unroll = (src) => src.replace(/#pragma unroll_loop_start\s+for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*NUM_DIR_LIGHT_SHADOWS\s*;\s*i\s*\+\+\s*\)\s*{([\s\S]+?)}\s+#pragma unroll_loop_end/g, (_, body) => [0, 1].map((k) => body.replace(/\[\s*i\s*\]/g, `[ ${k} ]`).replace(/UNROLLED_LOOP_INDEX/g, k)).join('\n'));
 GRASS['grass-shadowed'] = [SHADOWED + lit('VERT'), SHADOWED + lit('FRAG')];
 for (const [k, [v, f]] of Object.entries(BLADE_SHADERS)) GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f];
+// the far grass, looked up from a picture of the land (sheetBlades.js; leaSheet.js)
+const { sheetShaders } = await import('../src/meadowBlades.js'), { leaSheetGlsl } = await import('../src/leaSheet.js');
+{ const [v, f] = sheetShaders(leaSheetGlsl('168.0')); GRASS['sheet-blades'] = [DEFS + v, DEFS + f]; GRASS['sheet-blades-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
+{ // and in the curled meadow, near and far (whorl/grassView.js)
+  const cx = new Proxy({}, { get: (t, k) => (k === 'getImageData' || k === 'createImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray((w || 1) * (h || 1) * 4) }) : /^create/.test(String(k)) ? () => ({ addColorStop() {} }) : k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  globalThis.matchMedia ??= () => ({ matches: false }); globalThis.document ??= { createElement: () => ({ getContext: () => cx, style: {} }) };
+  const { createMeadowGrass } = await import('../src/whorl/grassView.js'), sc = new THREE.Scene(), seen = new Set(); createMeadowGrass(sc); sc.traverse((o) => { const m = o.material; if (!m || seen.has(m.vertexShader)) return; seen.add(m.vertexShader); const k = 'whorl-blades' + (seen.size - 1); GRASS[k] = [DEFS + m.vertexShader, DEFS + m.fragmentShader]; GRASS[k + '-shadowed'] = [SHADOWED + m.vertexShader, SHADOWED + m.fragmentShader]; }); }
+// the great meadows' flowers and clouds (leaFlowers.js, leaClouds.js)
+const { FLOWER_SHADERS } = await import('../src/leaFlowers.js'), { CLOUD_SHADERS } = await import('../src/leaClouds.js');
+for (const [k, [v, f]] of Object.entries(FLOWER_SHADERS)) { GRASS[k] = [DEFS + v, DEFS + f]; GRASS[k + '-shadowed'] = [SHADOWED + v, SHADOWED + f]; }
+Object.assign(GRASS, CLOUD_SHADERS);
 // the water, as a phone draws it and as a computer does (the whole sky mirrored)
 const { WATER_SHADERS } = await import('../src/sky.js');
 const WATER = { water: [DEFS + WATER_SHADERS.vert(), DEFS + WATER_SHADERS.frag()], 'water-fullsky': [DEFS + '#define FULL_SKY\n' + WATER_SHADERS.vert(), DEFS + '#define FULL_SKY\n' + WATER_SHADERS.frag()] };
@@ -112,9 +125,10 @@ else { WATER.ocean = [DEFS + seaVertex(), DEFS + seaFragment(WATER_SHADERS.frag(
 const { FAR_SHADERS } = await import('../src/farland.js');
 const SMV = 'uniform mat4 modelMatrix, modelViewMatrix, projectionMatrix, viewMatrix; uniform mat3 normalMatrix; uniform vec3 cameraPosition;\n';
 const FAR = { farland: [DEFS + '#include <common>\n#include <fog_pars_vertex>\n' + FAR_SHADERS.vert().replace('uniform mat4 modelMatrix', '//'), DEFS + '#include <common>\n' + FAR_SHADERS.frag()] };
+FAR['farland-cone'] = FAR.farland.map((t) => '#define CONE\n' + t); // (a great volcano's own mountain: volcanoFar.js)
 const { OASIS_SHADERS } = await import('../src/oasisView.js');
 FAR.oasis = [DEFS + '#include <common>\n' + OASIS_SHADERS.vert(), DEFS + '#include <common>\n' + OASIS_SHADERS.frag()];
-const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader], 'terrain-fire': [DEFS + 'in vec3 color;\n' + tfire.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tfire.fragmentShader] };
+const TERRAIN = { terrain: [DEFS + 'in vec3 color;\n' + tsh.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tsh.fragmentShader], 'terrain-fire': [DEFS + 'in vec3 color;\n' + tfire.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tfire.fragmentShader], 'terrain-lea': [DEFS + 'in vec3 color;\n' + tlea.vertexShader, DEFS + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + tlea.fragmentShader] };
 // what swims in the sea (seaSwim.js): each way of swimming, one by one and in schools
 const { swimMaterial, swimU } = await import('../src/seaSwim.js'), SWIM = {};
 const LIMBS = { rig: true, front: [-0.2, 0, 0.1], rear: [0.2, 0, 0.1], root: [0, 0.05] };
@@ -130,7 +144,11 @@ for (const [name, lib, fat, defs] of [['bridge', 'lambert', true, '#define USE_M
   const m = bend({}, {}, fat), sh = { uniforms: {}, vertexShader: THREE.ShaderLib[lib].vertexShader, fragmentShader: THREE.ShaderLib[lib].fragmentShader }; m.onBeforeCompile(sh);
   BRIDGE[name] = [DEFS + defs + sh.vertexShader, DEFS + defs.replace('in vec3 color;\n', '') + (lib === 'lambert' ? 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' : '') + sh.fragmentShader];
 }
-for (const [name, [v, f]] of Object.entries({ ...BRIDGE, ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
+// the meadows' far firs: the pictures of the real one, and what is drawn from them (firPicture.js, firGlsl.js)
+const { PICTURE_SHADERS } = await import('../src/firPicture.js'), { firPatch } = await import('../src/firGlsl.js'), FIRS = Object.fromEntries(Object.entries(PICTURE_SHADERS).map(([k, [v, f]]) => [k, ['in vec3 color;\n' + v, f]]));
+{ const sh = { vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader }, D = DEFS + '#define USE_COLOR\n#define USE_INSTANCING\n#define USE_INSTANCING_COLOR\n#define USE_ALPHATEST\n#define ALPHA_TO_COVERAGE\n'; firPatch(sh, LEAF_LIGHT);
+  FIRS['lea-firs'] = [D + 'in mat4 instanceMatrix;\nin vec3 instanceColor;\nin vec3 color;\n' + sh.vertexShader, D + 'vec4 linearToOutputTexel(vec4 v){ return v; }\n' + sh.fragmentShader]; }
+for (const [name, [v, f]] of Object.entries({ ...FIRS, ...BRIDGE, ...SWIM, ...WATER, ...FAR, ...TERRAIN, ...STONES, ...DRESSED, ...VEG, ...FOLIAGE, ...GRASS, ...LENS_SHADERS, ...VOLCANO_SHADERS, ...METEOR_SHADERS, ...LIGHTNING_SHADERS, ...DEVIL_SHADERS, ...TORNADO_SHADERS, ...SANDWIND_SHADERS, ...PRECIP_SHADERS, ...OTHER, ...Object.fromEntries(Object.entries(POST_SHADERS).map(([k, x]) => ['post-' + k, x])) })) {
   for (const [kind, src, pre] of [['vert', v, VP], ['frag', f, FP]]) {
     const file = `${DIR}/${name}.${kind}`;
     const body0 = kind === 'frag' ? incF(src) : inc(src), body = name.endsWith('-shadowed') ? unroll(body0) : body0;

@@ -16,6 +16,9 @@ import * as THREE from 'three';
 import { sample, biome } from './world.js';
 import { ATMOS } from './atmos.js';
 import { SURF_GLSL, SURF_T, SURF_FAR } from './surf.js';
+import { LAND_MAP_GLSL, SEA_GLSL, SEA_SHUT } from './landMap.js';
+import { CLOUD_FIELD } from './airlight.js';
+import { CHUNK } from './reach.js';
 
 export const FFT_N = 64, PATCH = 64;
 const GRAV = 9.81, CHOP = 1.25, RMS = 0.12; // the calm sea's height spread (m): crests ±0.2 or so; a storm about doubles it
@@ -137,7 +140,8 @@ uniform vec4 uCalm;
 uniform float uL, uAmp;
 varying vec3 vWorld;
 varying float vAmp, vShoal, vSurfE, vSeaD;
-varying vec2 vSl;
+varying vec2 vSl; varying float vShade; uniform vec4 uCloudA, uCloudB; uniform sampler2D uAirNoise;
+${CLOUD_FIELD}
 ${SURF_GLSL}
 vec2 rot2(vec2 p){ return vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); }
 void main(){
@@ -171,7 +175,7 @@ void main(){
     // the water's triangles stuck up out of the bank in a row of blue teeth)
     wp.y += vShoal;
   }
-  vWorld = wp.xyz; vAmp = a;
+  vWorld = wp.xyz; vAmp = a; vShade = 1. - uCloudA.w * smoothstep(0., .13, cloudField(wp.xz + uCloudB.xy * (uCloudB.z - wp.y)) - uCloudA.z - .02); // (the clouds' shade, as farland.js vSh)
   vec4 mvPosition = viewMatrix * wp;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -180,8 +184,11 @@ void main(){
 const FRAG_HEAD = /* glsl */ `
 uniform sampler2D tWave;
 uniform float uL, uSeaGlow; // (uSeaGlow: the glowing sea, glowSea.js; not the sky's own uGlow, which the whole-sky reflection reads)
-uniform vec3 uDeep;
-varying float vAmp, vShoal, vSurfE, vSeaD;
+uniform vec3 uDeep, uHemiS, uSunL, uLDir; uniform sampler2D tReady;
+${LAND_MAP_GLSL}
+/** does the real ground stand there (farland.js tReady)? */
+float standing(vec2 xz){ return texelFetch(tReady, ivec2(floor(xz / ${CHUNK}.)) & 15, 0).r * step(max(abs(xz.x - cameraPosition.x), abs(xz.y - cameraPosition.z)), ${CHUNK * 7}.); }
+varying float vAmp, vShoal, vSurfE, vSeaD, vShade;
 varying vec2 vSl;
 ${SURF_GLSL}
 vec2 rot2(vec2 p){ return vec2(p.x * .8 - p.y * .6, p.x * .6 + p.y * .8); }
@@ -234,6 +241,17 @@ export function patchWater(fs) {
   const ok = fs.includes('varying vec3 vWorld;') && fs.includes('vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07));') && fs.includes('gl_FragColor = vec4(c, mix(.4, .95, fres));');
   if (!ok) return null;
   return fs.replace('varying vec3 vWorld;', 'varying vec3 vWorld;\n' + FRAG_HEAD)
+        .replace('// the water\'s skin: small waves', SEA_GLSL + '\n// the water\'s skin: small waves')
+        // (past the real ground the far land draws its own water, as clear and as deep: farland.js. This sheet went on over it, a second sea on the first)
+        .replace('vec2 p = vWorld.xz; float t = uTime;', `vec2 p = vWorld.xz; float t = uTime, farK = 0., farD = 0.;
+  if (uLandMap.w > .5 && gl_FrontFacing) {
+    float up = cameraPosition.y; if (standing(up > 1. + vWorld.y ? mix(cameraPosition.xz, p, up / (up - vWorld.y)) : p) < .5) discard; // (by where the look meets the level of the sea, waves or none: as farland.js has it)
+    vec2 hB = landNear(p); farD = max(-hB.x, 0.);
+    farK = step(.99, hB.y) * max(smoothstep(62., 84., distance(p, cameraPosition.xz) * (1. + farD / max(up, 1.) * smoothstep(10., 30., up))), smoothstep(${SEA_SHUT[0]}., ${SEA_SHUT[1]}., up)) * smoothstep(.03, .3, farD); // (by where the look comes out on the floor: that is what ends)
+    if (farK > .998) { vec3 vf = vWorld - cameraPosition; float df = length(vf); gl_FragColor = vec4(farSea(p, vf / df, df, farD, vec3(.74, .69, .5), vShade), 1.);
+      #include <fog_fragment>
+      return; }
+  }`)
         .replace('vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07));', `${UNDERSIDE}
   vec2 sl = waveSlope(p) * vAmp;
   vec2 dtF = seaDT(p); float dF = dtF.x; // (worked out here, not carried from the corners: smooth, with no grid in it)
@@ -265,7 +283,10 @@ export function patchWater(fs) {
   // and thin water is clear: where the sheet of water over the sand is only a few centimetres it fades out, so the water
   // meets the sand softly instead of in a hard line where the two surfaces cross
   float thick = mix(9., dF + vWorld.y, smoothstep(-1.95, -1.7, dF)); // (off the fine map: deep enough)
-  gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85) * smoothstep(-.02, .35, thick));`);
+  gl_FragColor = vec4(c, mix(mix(.4, .95, fresA), .92, fo * .85) * smoothstep(-.02, .35, thick));
+  // further off it goes over into the far water, floor and all (landMap.js farSea), before the real sea floor ends: looked through past that end
+  // there was nothing behind it, a pale band all along
+  if (farK > 0.) { vec3 fs = farSea(p, -v, eye, farD, vec3(.74, .69, .5), vShade); float a1 = gl_FragColor.a * (1. - farK) + farK; gl_FragColor = vec4((gl_FragColor.rgb * gl_FragColor.a * (1. - farK) + fs * farK) / a1, a1); }`);
 }
 /** the shaders as the water uses them (tools/lens-glsl-check.mjs builds them) */
 export const OCEAN_SHADERS = { vert: OCEAN_VERT, patchWater };

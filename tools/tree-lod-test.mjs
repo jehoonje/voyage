@@ -38,7 +38,7 @@ ok('on a phone a far chunk\'s ground cover is left out', chunks.includes('if (m.
 ok('both geometries are disposed with the chunk', chunks.includes('for (const g of new Set([m.geometry, ...(m.userData.lod || [])]))'));
 ok('?lod=0 turns it off to compare', chunks.includes('lod=0'));
 ok('a trunk\'s shadow comes from its lighter copy, sharing the trees\' places, seen only by the shadow cameras', chunks.includes('sh.instanceMatrix = im.instanceMatrix;') && chunks.includes('sh.layers.set(SHADOW_ONLY)') && chunks.includes('m.userData.shadowBy.castShadow = cast;'));
-ok('the crowns keep their own shadow (the dappled light through the leaves)', chunks.includes('if (lg.index && TALL.has(t))'));
+ok('the crowns keep their own shadow (the dappled light through the leaves), but the meadows\' giants', chunks.includes("if ((lg.index || t === 'spire') && TALL.has(t))"));
 const hud = readFileSync(new URL('../src/perfHud.js', import.meta.url), 'utf8');
 ok('?perf counts real draws (main pass and shadows) per scene group, by triangles', hud.includes('renderer.renderBufferDirect = (camera, sc, geometry, material, object, group) =>') && hud.includes("'veg ' + o.name"));
 console.log(failed ? `${failed} failed` : 'all passed');

@@ -1,6 +1,7 @@
 // A forest from afar takes the colour of the wood that grows there (farland.js woodTone): fir woods darker and bluer,
 // birch groves lighter and yellower, broadleaf woods as before, the change soft across the woods' edges. The same stand
 // field that picks the near trees (chunks.js → vegetation.js pickVegetation), so the far colour matches the trees you reach.
+import { readSrc } from './read-src.mjs';
 import { readFileSync } from 'node:fs';
 import { vnoise } from '../src/noise.js';
 import { woodTone } from '../src/farland.js';
@@ -27,7 +28,7 @@ const med = steps[steps.length >> 1], p95 = steps[Math.floor(steps.length * 0.95
 // over a few corners: most steps a small part of the whole difference, only where the field is steepest more)
 ok(med < 0.04 && p95 < 0.12, `soft across the woods' edges: steps between far corners  median ${(med * 100).toFixed(1)}% · 95th ${(p95 * 100).toFixed(1)}%`);
 // the near trees: the same field and thresholds decide (fir wood below -0.18, birch grove above 0.28)
-const veg = readFileSync(new URL('../src/vegetation.js', import.meta.url), 'utf8'), chunks = readFileSync(new URL('../src/chunks.js', import.meta.url), 'utf8');
+const veg = readSrc('vegetation.js'), chunks = readSrc('chunks.js');
 ok(veg.includes("if (stand < -0.18) return r < 0.3 ? 'pine'") && veg.includes("if (stand > 0.28) return r < 0.34 ? 'birch'"), 'the near woods pick firs and birches by the same stand');
 ok(chunks.includes('vnoise(x * 0.0035 + 61, z * 0.0035 - 14)'), 'from the same field');
 const src = readFileSync(new URL('../src/farland.js', import.meta.url), 'utf8');

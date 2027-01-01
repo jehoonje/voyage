@@ -9,7 +9,7 @@
 // The walk's autumn (world.js SEASON hooks) turns the ground, grass and trees along it; seasons.js draws its
 // trees, the 3D straw and reed clumps up close and the falling leaves.
 import { land as sample, biome, SEASON } from './world.js';
-import { hash2, sstep } from './noise.js';
+import { hash2, sstep, vnoise } from './noise.js';
 import { sitesWithin } from './landmarks.js';
 import { winterZone, nearWinter } from './winter.js';
 import { blossomField } from './blossom.js';
@@ -37,14 +37,14 @@ function good(x, z, nx, nz, half, loose = false) {
   if (nearWinter(x, z, half + 60)) return false;
   if (blossomField(x, z) > 0) return false; // nor into the blossom hills' spring (blossom.js)
   const s = sample(x, z);
-  if (s.riv || s.h < 2.6 || s.h > 30) return false;
+  if (s.riv || s.h < 2.6 || s.h > 30 || s.lea) return false; // (nor across the great meadows' open green: greatMeadows.js)
   const b = biome(s);
   if (b !== 'meadow' && b !== 'forest' && !(loose && b === 'jungle')) return false;
   if (slope(x, z) > (loose ? 0.22 : 0.17)) return false;
   const side = Math.min(half, 30) * 0.7;
   for (const k of [-1, 1]) {
     const q = sample(x + nx * side * k, z + nz * side * k);
-    if (q.riv || q.h < 1.4 || q.h > 34) return false;
+    if (q.riv || q.h < 1.4 || q.h > 34 || q.lea) return false;
   }
   return true;
 }
@@ -158,7 +158,17 @@ function along(w, u) {
   return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, hd: Math.atan2(bx - ax, bz - az) };
 }
 
-const TREE_R = { seqA: 0.5, seqB: 0.45, mapleA: 0.4, mapleB: 0.38, ginkgo: 0.32 };
+const TREE_R = { seqA: 0.5, seqB: 0.45, mapleA: 0.4, mapleB: 0.38, ginkgo: 0.32, acerP: 0.3, acerQ: 0.3, acerS: 0.36, acerT: 0.38, larch: 0.32 };
+/** which tree stands at a maple wood's spot (jehoon, Dec 31): Japanese maples low along the path, sugar maples behind and
+ *  over them, tamaracks in stands of their own, a few of the old maples and ginkgos still among them. off: m from the
+ *  path's edge. (Out of the place itself, not the wood's own dice: every tree stands where it always did) */
+function fallKind(was, x, z, off) {
+  const q = hash2(Math.round(x * 3) + 7, Math.round(z * 5) - 3), v = hash2(Math.round(x * 5) - 11, Math.round(z * 3) + 9) < 0.5;
+  if (was === 'ginkgo' && q < 0.6) return was;
+  if (vnoise(x * 0.045 + 71, z * 0.045 - 29) > 0.3 && off > 5 && q < 0.8) return 'larch';
+  if (off < 4.5 ? q < 0.7 : q < 0.3) return v ? 'acerP' : 'acerQ';
+  return q < 0.9 ? (v ? 'acerS' : 'acerT') : was;
+}
 function layTrees(w) {
   const R = rng(w.seed * 7 + 3), out = [], K = w.K;
   const add = (kind, x, z, sc) => {
@@ -194,7 +204,8 @@ function layTrees(w) {
         for (let d = K.path + 2 + R() * 1.2; d < K.half + 4; d += gap * (0.85 + R() * 0.3)) {
           if (R() > 0.86 - 0.3 * Math.max(0, (d - K.half * 0.7) / (K.half * 0.4))) continue;
           const kind = R() < 0.14 ? 'ginkgo' : R() < 0.55 ? 'mapleA' : 'mapleB';
-          add(kind, p.x + nx * d * k + (R() - 0.5) * 2.2, p.z + nz * d * k + (R() - 0.5) * 2.2, 0.85 + R() * 0.45);
+          const x = p.x + nx * d * k + (R() - 0.5) * 2.2, z = p.z + nz * d * k + (R() - 0.5) * 2.2;
+          add(fallKind(kind, x, z, d - K.path), x, z, 0.85 + R() * 0.45);
         }
       }
     }
@@ -202,7 +213,8 @@ function layTrees(w) {
     // the silver-grass field: open, with a lone maple or ginkgo standing out in it now and then
     for (let u = 20; u < w.length - 10; u += 45 + R() * 40) {
       const p = along(w, u), nx = Math.cos(p.hd), nz = -Math.sin(p.hd), k = R() < 0.5 ? -1 : 1, d = 9 + R() * (K.half - 12);
-      add(R() < 0.3 ? 'ginkgo' : 'mapleA', p.x + nx * d * k, p.z + nz * d * k, 1 + R() * 0.3);
+      const kind = R() < 0.3 ? 'ginkgo' : 'mapleA', x = p.x + nx * d * k, z = p.z + nz * d * k;
+      add(kind === 'ginkgo' ? kind : hash2(Math.round(x * 3), Math.round(z * 5)) < 0.5 ? 'acerS' : 'acerT', x, z, 1 + R() * 0.3);
     }
   }
   // keep clear of each other
