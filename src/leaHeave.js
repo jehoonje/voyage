@@ -65,5 +65,7 @@ float heaveSum(vec2 q, vec4 A, vec4 B, out vec2 g){
 export const HEAVE_LIGHT = /* glsl */ `
 uniform vec4 uHvA, uHvB;
 ${HEAVE_GLSL}
-float heaveLight(vec2 p, vec3 sun){ if (uHvA.w <= 0.) return 1.; vec2 g; float h = heaveSum(p - cameraPosition.xz, uHvA, uHvB, g); return clamp(1. + h * .045 - dot(g, sun.xz) * .95, .45, 1.5); }
+float heaveLit(float h, vec2 g, vec3 sun){ return clamp(1. + h * .045 - dot(g, sun.xz) * .95, .45, 1.5); }
+/** (for the ground: and on a slope that stands up to the eye one looks in between the blades, where it is dark) */
+float heaveLight(vec2 p, vec3 sun){ if (uHvA.w <= 0.) return 1.; vec2 g, q = p - cameraPosition.xz; float h = heaveSum(q, uHvA, uHvB, g); return heaveLit(h, g, sun) * (1. - .55 * smoothstep(.04, .34, dot(g, normalize(q + 1e-3)))); }
 `;

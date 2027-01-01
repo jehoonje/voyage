@@ -117,8 +117,9 @@ void main(){
 #endif
   // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
   // old leaves under them spread
-  float steep = smoothstep(.4, .92, eye.y / d);
-  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old)) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
+  float steep = smoothstep(.4, .92, eye.y / d), hvL = 1., up2 = 0.;
+  if (fine > .5 && uHvA.w > 0.) { vec2 hg; float hh = heaveSum(root.xz - cameraPosition.xz, uHvA, uHvB, hg); hvL = heaveLit(hh, hg, uSunWay); up2 = smoothstep(.04, .42, -dot(hg, eye.xz) / d); steep = max(steep, up2 * .8); } // (on the great meadows' waves a slope stands up to the eye, and is looked down on like level ground from above)
+  float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old) + up2 * .55) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through
   float gust = gustAt(root.xz, uTime);
@@ -134,7 +135,7 @@ void main(){
 #endif
     mound = leaMound(lf); len *= .74 + .6 * mound;
     float sw = leaSwirl(gs) * (.85 + .7 * wave), cs = cos(sw), sn = sin(sw); LD = vec2(LD.x * cs - LD.y * sn, LD.x * sn + LD.y * cs);
-    b = f * aF.z * .26 + LD * (.72 + 1.0 * wave + .28 * r1) + vec2(-LD.y, LD.x) * (shake * .5 + (r2 - .5) * .3) + LD * shake * .4;
+    b = f * (aF.z * .26 + up2 * .8) + LD * (.72 + 1.0 * wave + .28 * r1) + vec2(-LD.y, LD.x) * (shake * .5 + (r2 - .5) * .3) + LD * shake * .4;
   }
   vec2 away = root.xz - uPlayer.xz; float ad = length(away);
   float push = 1. - smoothstep(.25, max(1.25, uPart * 1.7), ad);
@@ -177,7 +178,7 @@ void main(){
   col = mix(col, mix(vec3(.64, .57, .33), r1 > .6 ? vec3(.57, .36, .19) : vec3(.8, .71, .47), straw), max(step(.95 - .05 * straw, r2) * .75, step(.78, r2) * smoothstep(.7, 1., t) * .5) * (1. - old) * (1. - .8 * fine)); // (autumn's: some rust, some bleached)
   col *= mix(mix(mix(mix(.3, .44, max(straw, steep)), .66, fine * (1. - tall * .55)), 1., smoothstep(0., .55, t)) * (1. + .16 * t * t), .5 + .5 * t * r2 + .3 * fine * (1. - tall), old);
   vCol = col * abs(aCol) * (1. + .15 * gust * t * t) * (1. + (.44 - .12 * tall) * fine); // (bowed, it shows its paler side)
-  if (fine > .5) vCol *= heaveLight(root.xz, uSunWay);
+  vCol *= hvL;
   if (tall > .5) vCol *= (.64 + .66 * wave) * (.64 + .48 * t) * (.74 + .4 * mound); // (and so a whole wave of it does: light and dark run over the field)
 #ifdef SHEET
   { float far = smoothstep(40., 260., d); vCol *= mix(1., (1. + .9 * (1. - t)) * .92, far * .8); vCol *= 1. + comb * .85; } // (its dark foot is lost to the eye with distance)
