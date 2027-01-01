@@ -118,7 +118,7 @@ void main(){
   // looked down on, blades are only their tips and the soil shows: there they splay out wider and lie lower, and the
   // old leaves under them spread
   float steep = smoothstep(.4, .92, eye.y / d), hvL = 1., up2 = 0.;
-  if (fine > .5 && uHvA.w > 0.) { vec2 hg; float hh = heaveSum(root.xz - cameraPosition.xz, uHvA, uHvB, hg); hvL = heaveLit(hh, hg, uSunWay); up2 = smoothstep(.04, .42, -dot(hg, eye.xz) / d); steep = max(steep, up2 * .8); } // (on the great meadows' waves a slope stands up to the eye, and is looked down on like level ground from above)
+  if (fine > .5 && uHvA.w > 0.) { vec2 hg; float hh = heaveSum(root.xz - cameraPosition.xz, uHvA, uHvB, uHvC, hg); hvL = heaveLit(hh, hg, uSunWay); up2 = smoothstep(.04, .42, -dot(hg, eye.xz) / d); up2 *= 1. - old; steep = max(steep, up2 * .8); } // (on the great meadows' waves a slope stands up to the eye, and is looked down on like level ground from above)
   float w = aF.w * (.9 + d * mix(.2, .11, old)) * show * (1. + steep * mix(.45, .7, old) + up2 * .55) * (1. - fine * mix(.4, .5, tall) * smoothstep(9., 2., d));
   float len = aOff.w * aB.w * (.8 + .4 * r2);
   // how it bends: its own hang, the gust, the tremble, and whoever walks (or drives) through

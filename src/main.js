@@ -32,7 +32,7 @@ import { gate as hiddenGate } from './roll/gate.js';
 import { BLOSSOM } from './blossom.js';
 import { createBlossomView } from './blossomView.js';
 import { createLeaView } from './leaView.js';
-import { HEAVE, heave, heaveAt, setHeave, tellHeave } from './leaHeave.js';
+import { HEAVE, TALL, BODIES, heave, heaveAt, setHeave, tellHeave, carry } from './leaHeave.js';
 import { createLeaRide } from './leaRide.js';
 import { createWonderFlora } from './wonderFlora.js';
 import { loadPlants } from './plantModels.js';
@@ -411,10 +411,22 @@ function heaveStep(dt, calm) {
   const k = leaView.near > 0.5 ? (leaView.sky.waves ? 1 : heaveAt(worldTime())) * heaveCalm : 0; setHeave(serverNow() / 1000, k, P.x, P.z);
   if (k > 0.05 && !heaveTold && started && !tour.active) { heaveTold = true; progress.toast('The meadow', tt('The land is heaving'), tt('Jump as the ground comes up, and you fly far')); }
 }
-/** how far the eye goes up with it: as you do, and over whatever crest comes between it and you */
+/** Where the eye goes while the land heaves. It stands still above the waves and lets them, and you, go up and down before it: only a little of that, and
+ *  slowly, does it go along with (jehoon: "카메라도 흔들리지않게"). In the air P.y goes by the land's own waves (leaRide.js), and is taken out again here */
+const heaveSee = { k: 0, a: 0, b: 0, lift: 0, wing: 0 }, heaveWho = [];
 function heaveEye(dt) {
-  if (HEAVE.amp > 0) { const c = camera.position, h0 = heave(P.x, P.z).h; let up = h0; for (const [t] of LEA_SIGHT) up = Math.max(up, (heave(P.x + (c.x - P.x) * t, P.z + (c.z - P.z) * t).h - (1 - t) * h0) / t); HEAVE.eye += (up - HEAVE.eye) * Math.min(1, dt * 9); } else HEAVE.eye = 0;
-  tellHeave(camera.position.x, camera.position.z);
+  const S = heaveSee, c = camera.position; tellHeave(c.x, c.z);
+  if (!(HEAVE.amp > 0)) { HEAVE.eye = S.k = S.a = S.b = S.lift = 0; return; }
+  S.k = HEAVE.amp / TALL; const h0 = heave(P.x, P.z).h, g = Math.max(sample(P.x, P.z).h, SWIM_Y), over = P.y + h0 - g, go = Math.min(1, dt * 3.2);
+  S.a += (0.16 * Math.max(-5, Math.min(5, over)) + 0.5 * Math.max(0, over - 5) - S.a) * go; S.b += (S.a - S.b) * go; // (smoothed twice: no step in how fast it goes either)
+  const clear = heave(c.x, c.z).h + 1.5 - (c.y - P.y + g + S.b - Math.max(0, sample(c.x, c.z).h)); S.lift += (Math.max(0, clear) - S.lift) * Math.min(1, dt * 3.5); // (a crest under it)
+  S.wing += ((glider.active ? 1 : 0) - S.wing) * Math.min(1, dt * 3);
+  const foot = S.k * (g + S.b + S.lift - P.y); HEAVE.eye = foot + (h0 - foot) * S.wing;
+  heaveWho.length = 0; heaveWho.push([P.x, P.z, vehicles.riding ? 2.4 : 1.5]); if (pets.body && pets.body.root.visible) heaveWho.push([pets.body.root.position.x, pets.body.root.position.z, 0.8]);
+  for (const p of net.peers.values()) if (p.char && p.char.root.visible) heaveWho.push([p.char.root.position.x, p.char.root.position.z, 1.4]);
+  for (const a of animals.list) if (a.x !== undefined && Math.hypot(a.x - c.x, a.z - c.z) < 60) heaveWho.push([a.x, a.z, 1.6]);
+  if (heaveWho.length > BODIES) { const near = (w) => Math.hypot(w[0] - c.x, w[1] - c.z), rest = heaveWho.splice(1).sort((u, v) => near(u) - near(v)); heaveWho.push(...rest); }
+  carry(heaveWho);
 }
 const volcanoes = createVolcanoView(scene, env, farland, { warm: (g) => compileFor(renderer, g, camera, scene, post.target) }); // the burning ring's smoke, fountains and embers (volcanoView.js), thirty kilometres out
 const swampWater = createSwampWater(scene); // the swamps' murky pools (swamp.js), far out
@@ -3130,7 +3142,7 @@ const SIDE_NEEDS = {
 const lensSide = createOtherSide(SIDE_NEEDS);
 /* the rolled land (말려 올라간 단풍 세계: src/roll/), over the end of an autumn walk: another scene of its own, stepped the same way */
 const rollSide = createRollSide(SIDE_NEEDS), whorlSide = createWhorlSide(SIDE_NEEDS), side = either(lensSide, rollSide, whorlSide); // (and the whorled meadow, by a call beside the tree in a basin: src/whorl/)
-if (NET_LOCAL) Object.assign(window, { __lea: leaView, __heave: heave, __still: leaStill, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
+if (NET_LOCAL) Object.assign(window, { __lea: leaView, __heave: heave, __hv: HEAVE, __still: leaStill, __wear: wearGrapple, __hook: grapple, __wing: glider, __put: placeAt, __roll: rollSide, __whorl: whorlSide, __me: P, __cam: cam, __curl: curl, __gl: renderer }); // (for looking at it from outside)
 document.getElementById('callBtn').addEventListener('click', () => { wheel.close(); emote('call'); });
 
 /* ---------- the tornado (토네이도: tornado.js, tornadoView.js, tornadoRide.js) ----------
@@ -3450,6 +3462,7 @@ function stepInner(now) {
     if (wingK > 0) distNow += (Math.max(cam.dist, 5.6) + 2.6 * wingRush - distNow) * wingK; const z = 1 / (1 + 0.3 * wingRush); if (Math.abs(camera.zoom - z) > 5e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
   leaStill.update(dt, P.x, P.z, leaView.near, P.grounded && !(inp.mag > 0.06) && Math.abs(P.vx) + Math.abs(P.vz) < 0.15 && !P.swim && !map.open && !homes.placing && !homes.inIgloo && !tour.active && !folk.talking && !side.busy && !side.held && !hunting.scoped && !hunting.down && !driverView.on && !vehicles.riding && !raft.aboard && !grapple.busy && !actions.busy && !camp.busy && !camp.observing && !curl.held);
   if (leaStill.k > 0) { const e = leaStill.k, w = leaStill.eye || TOP_EYE; pitchNow += (w.pitch - pitchNow) * e; distNow += (Math.max(cam.dist, w.dist) - distNow) * e; } // (still in the great meadows: leaStill.js)
+  if (HEAVE.amp > 0) { const k = HEAVE.amp / TALL; pitchNow += (Math.max(pitchNow, 0.4) - pitchNow) * k * Math.min(1, Math.max(0, (pitchNow + 0.15) / 0.25)); distNow += (Math.max(distNow, 10.5) - distNow) * k; } // (the meadows heaving: from a little further back and higher, over the waves: heaveEye)
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
   distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
@@ -3470,8 +3483,8 @@ function stepInner(now) {
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
     if (leaView.near > 0.01 && !homes.inIgloo && !P.dive) { // the great meadows are steep, and their grass stands high: the eye keeps clear of it, and of the hill between it and you
-      let up = cy; const tall = 0.4 + 0.85 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, headY + (g - headY) / t); }
-      leaLift += (Math.min(up - cy, 26) - leaLift) * Math.min(1, dt * 7); cy += leaLift * leaView.near;
+      const sunk = HEAVE.amp > 0 ? Math.max(sample(P.x, P.z).h, SWIM_Y) - P.y : 0, hy = headY + sunk, cy0 = cy + sunk; /* (in the air over the waves P.y goes up and down by them: heaveEye) */ let up = cy0; const tall = 0.4 + 0.85 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, hy + (g - hy) / t); }
+      leaLift += (Math.min(up - cy0, 26) - leaLift) * Math.min(1, dt * 7); cy += leaLift * leaView.near;
     } else leaLift = 0;
     cy = bridges.eye(cx, cz, cy); // (on a rope bridge: over its planks)
     camera.position.set(cx, cy, cz);
