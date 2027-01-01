@@ -7,7 +7,7 @@ body.racing{overflow:hidden;overscroll-behavior:none}
 #racer button{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #racer button:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
 .r-w{font-family:Michroma,var(--ui);font-weight:400;text-transform:uppercase;letter-spacing:.04em}
-:lang(ko) .r-w,:lang(ko) :is(.r-btn,.r-menu button,.r-act span){font-weight:800!important;letter-spacing:0!important}
+:is(.r-w,.r-btn,.r-menu button,.r-act span):lang(ko){font-weight:800!important;letter-spacing:0!important}
 .r-n{font-variant-numeric:tabular-nums}
 .r-px{font-family:"Press Start 2P",var(--ui);font-weight:400;letter-spacing:0;line-height:1.5}
 .r-s{position:absolute;inset:0}
