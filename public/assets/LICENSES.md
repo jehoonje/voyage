@@ -254,6 +254,11 @@ Played quietly by `src/sfx.js`. From the project's pack "voyage-sfx v3" except w
   for this game, sculpted by script (`tools/pets.blend.py`), moved by our own code (`src/pets/`), no outside source.
 - The type of the book's pages — **Gowun Batang** by Yang Heeryu (https://github.com/yangheeryu/Gowun-Batang),
   SIL Open Font License 1.1, unmodified, through `@fontsource/gowun-batang`.
+- `racer/film.mp4`, `racer/film.jpg`, `racer/crafts.webp` — ECHO RACER (`src/racer/`): the film behind its title (six moments of a race between
+  eight of the crew, drawn by the game itself and kept frame by frame), a still of it, and its twenty craft in small. The craft, the course, the
+  mark, the sounds and the two pieces of music (`src/racer/sound.js`) are all made for this game, in code: no outside source.
+- The type of ECHO RACER — **Michroma** by The Michroma Project Authors, **Oxanium** by Severin Meyer, **Press Start 2P** by CodeMan38,
+  SIL Open Font License 1.1, unmodified, through `@fontsource/michroma`, `@fontsource/oxanium`, `@fontsource/press-start-2p`.
 - Techniques, no code or files taken: the ring, the clouds, the air and the far land (`src/heavens.js`, `src/cloudSea.js`,
   `src/airlight.js`, `src/farland.js`) are our own; the clouds' noise packs two heights of a volume into one texture as
   Inigo Quilez describes (https://iquilezles.org/articles/).
@@ -358,4 +363,7 @@ Full licence texts: `public/credits/licenses/`. The page players see: `public/cr
 | Anton <https://github.com/googlefonts/AntonFont> | OFL-1.1 |
 | Black Han Sans <https://github.com/zesstype/Black-Han-Sans> | OFL-1.1 |
 | Gowun Batang <https://github.com/yangheeryu/Gowun-Batang> | OFL-1.1 |
+| Michroma <https://github.com/googlefonts/Michroma-font> | OFL-1.1 |
+| Oxanium <https://github.com/sevmeyer/oxanium> | OFL-1.1 |
+| Press Start 2P <https://fonts.google.com/specimen/Press+Start+2P> | OFL-1.1 |
 | Noto Sans KR (served by Google Fonts, not in the build) | OFL-1.1 |

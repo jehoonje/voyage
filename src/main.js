@@ -1421,6 +1421,7 @@ function sideContext() {
     if (side.opening) { /* hands full */ }
     else if (side.riding) { if (side.flying) { mode = 'ufoOff'; label = tt('Get off'); } }
     else if (side.chestNear) { mode = 'chest'; label = tt('Open the chest'); }
+    else if (lensSide.racerNear) { mode = 'racer'; label = tt('Talk'); } // (who runs ECHO RACER: racer/door.js)
     else if (side.wing.active) { mode = 'wingOff'; label = tt('Fold the wingsuit'); }
     else if (side.canWing || side.canLeap) { mode = 'wingOn'; label = tt('Wingsuit'); }
     else if (P.swim && !side.trial) { if (P.dive) { mode = 'surface'; label = tt('Surface'); } else if (dive.canDive()) { mode = 'dive'; label = tt('Dive'); } }
@@ -1593,6 +1594,7 @@ function doContext(e, which = ctxBtn) {
   const mode = which.dataset.mode;
   if (mode === 'lensCall') { emote('call'); return; }
   if (mode === 'chest') { side.openChest(); refreshContext(); return; }
+  if (mode === 'racer') { lensSide.racerTalk(); refreshContext(); return; }
   if (mode === 'ufoOff') { side.ufoOff(); refreshContext(); return; }
   if (mode === 'wingOn') { side.openWing(); refreshContext(); return; }
   if (mode === 'wingOff') { side.foldWing(); refreshContext(); return; }
@@ -3103,7 +3105,7 @@ const SIDE_NEEDS = {
   },
   leftGround: () => falls.reset(), // (come down from somewhere that was no fall)
   falls: (dt) => falls.update(dt, true, true), // (legs that jump so high land from anywhere)
-  context: () => refreshContext(), radio: () => radio.update(),
+  context: () => refreshContext(), radio: () => radio.update(), radioOn: () => radio.on, name: () => myName(), local: NET_LOCAL,
   landing(ph) { if (grClip === 'grLand' && hero.clipDone) { grClip = null; hero.play(null); } if (ph.impact > 5) buzz(ph.impact > 11 ? 'medium' : 'light'); },
   lookIdle: () => !input.touching.look && performance.now() / 1000 - lookedAt > FOLLOW.wait,
   lamp: (dt) => { rimLight.value = 0.26; updateLamp(dt); }, emoji: (dt) => placeMyEmoji(dt), daze: (now) => dazeTick(now), autoRes: (now) => autoRes(now),

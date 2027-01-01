@@ -8,6 +8,7 @@ import { grovesNear, bedsNear } from './growth.js';
 import { islesNear } from './drift.js';
 import { fieldsNear, choirsNear } from './wild.js';
 import { CELL, OVER_CELLS } from '../progress.js';
+import { NOVA } from '../racer/spot.js';
 
 export const SAND = [92, 82, 176], ROCK = [40, 32, 74], MINT = [104, 232, 204], DEEP = [10, 88, 100], VIOLET = [158, 128, 240];
 const S = {}, S2 = {};
@@ -51,6 +52,8 @@ export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
   function whale(g, x, y, r, yaw) { g.save(); g.translate(x, y); g.rotate(-yaw); g.lineJoin = 'round'; g.strokeStyle = DARK; g.fillStyle = CURL; g.lineWidth = 2; g.beginPath(); g.moveTo(0, r); g.quadraticCurveTo(r * 0.5, r * 0.5, r * 0.14, -r * 0.6); g.lineTo(r * 0.5, -r); g.lineTo(0, -r * 0.8); g.lineTo(-r * 0.5, -r); g.lineTo(-r * 0.14, -r * 0.6); g.quadraticCurveTo(-r * 0.5, r * 0.5, 0, r); g.stroke(); g.fill(); g.restore(); }
   /** a ring of five stones; a flower */
   function low(g, kind, x, y, r) { g.strokeStyle = DARK; g.lineWidth = Math.max(1.2, r * 0.18); for (let k = 0; k < 5; k++) { const a = k * 1.2566 - 1.57, X = x + Math.cos(a) * r * 0.72, Y = y + Math.sin(a) * r * 0.72; g.beginPath(); if (kind === 'choir') g.rect(X - r * 0.16, Y - r * 0.32, r * 0.32, r * 0.64); else g.arc(X - Math.cos(a) * r * 0.2, Y - Math.sin(a) * r * 0.2, r * 0.36, 0, 6.3); g.fillStyle = kind === 'choir' ? STONE : ROSE; g.stroke(); g.fill(); } if (kind !== 'choir') { g.beginPath(); g.arc(x, y, r * 0.24, 0, 6.3); g.fillStyle = GOLD; g.fill(); } }
+  /** ECHO RACER: a chequered flag */
+  function flag(g, x, y, r) { const q = r * 0.34; g.lineJoin = 'round'; g.strokeStyle = DARK; g.lineWidth = r * 0.5; g.strokeRect(x - q * 1.5, y - r, q * 4, q * 3); g.fillStyle = PALE; g.fillRect(x - q * 1.5, y - r, q * 4, q * 3); g.fillStyle = DARK; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if ((i + j) & 1) g.fillRect(x - q * 1.5 + i * q, y - r + j * q, q, q); g.fillStyle = GOLD; g.fillRect(x - q * 1.5 - r * 0.16, y - r * 1.1, r * 0.2, r * 2.1); }
   const met = (q, charted) => charted(q.x, q.z) || [0, 1, 2, 3].some((a) => charted(q.x + Math.cos(a * 1.571) * q.r * 0.7, q.z + Math.sin(a * 1.571) * q.r * 0.7));
   /** the hollow hill under the sea: a dark mouth in a mound, once one has been there; till then a mark that asks */
   /** has any of a canyon been seen: along its gorge */
@@ -95,6 +98,7 @@ export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
       if (zoom > 1.2) for (const q of fieldsNear(cx, cz, near, fs)) if (met(q, charted)) { const [x, y] = toScreen(q.x, q.z); low(g, 'bloom', x, y, 7); if (zoom >= 4) pinLabel(tt('Sleeping flowers'), x, y + 17, ROSE); }
       if (zoom > 0.25) for (const q of choirsNear(cx, cz, near, ch)) { const known = met(q, charted), [x, y] = toScreen(q.x, q.z); if (known) { low(g, 'choir', x, y, 9); if (zoom >= 1.6) pinLabel(tt('Singing stones'), x, y + 19, STONE); } else if (Math.hypot(P.x - q.x, P.z - q.z) < 1000) hollow(g, x, y, 7.5, false); }
       for (const q of whales()) { const [x, y] = toScreen(q.solid.x, q.solid.z); whale(g, x, y, 9, q.solid.yaw - Math.PI / 2); if (zoom >= 1.6) pinLabel(tt('Sky whale'), x, y + 19, CURL); } // (seen in the sky; the last but one, so that a name on the land does not come and go as one drifts by)
+      { const [x, y] = toScreen(NOVA.x, NOVA.z); flag(g, x, y, 9); if (zoom >= 1.6) pinLabel('ECHO RACER', x, y + 20, GOLD); }
       // the lens, always: the way home
       if (ox < -10 || oy < -10 || ox > w + 10 || oy > h + 10) edgeArrow(ox, oy, w, h, SILVERY, tt('Sky lens') + ' ' + away(Math.hypot(P.x, P.z)), true);
       else { lens(g, ox, oy, Math.max(8, (SILVER.r / cell) * zoom * 0.7)); pinLabel(tt('Sky lens'), ox, oy + Math.max(8, (SILVER.r / cell) * zoom * 0.7) + 13, SILVERY, true); }
@@ -112,6 +116,7 @@ export function createOtherMap({ P, tt, peers = () => [], whales = () => [] }) {
       for (const q of fieldsNear(P.x, P.z, R / z, fs)) if (met(q, charted)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 8) low(g, 'bloom', x, y, 8); }
       for (const q of choirsNear(P.x, P.z, R / z, ch)) { const [x, y] = toR(q.x, q.z); if (Math.hypot(x - R, y - R) < R - 9) { if (met(q, charted)) low(g, 'choir', x, y, 10); else hollow(g, x, y, 10, false); } }
       for (const q of whales()) { const [x, y] = toR(q.solid.x, q.solid.z); if (Math.hypot(x - R, y - R) < R - 8) whale(g, x, y, 11, q.solid.yaw - Math.PI / 2); }
+      { const [x, y] = toR(NOVA.x, NOVA.z); if (Math.hypot(x - R, y - R) < R - 10) flag(g, x, y, 11); }
       let [x, y] = toR(SILVER.x, SILVER.z); const d = Math.hypot(x - R, y - R), far = d > R - 15; if (far) { x = R + ((x - R) / d) * (R - 15); y = R + ((y - R) / d) * (R - 15); }
       lens(g, x, y, far ? 9 : 12);
     },
