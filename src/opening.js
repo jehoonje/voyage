@@ -128,7 +128,7 @@ export function createOpening(doc = typeof document === 'undefined' ? null : doc
         const ink = mark.querySelector('.eo-f'), glow = mark.querySelector('.eo-l');
         fade(ink, [{ opacity: 0 }, { opacity: 1 }], 200); fade(glow, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], 560, { easing: 'ease-in-out' }); await pause(520);
         parting = true; W.style.visibility = 'visible'; mark.style.visibility = 'hidden'; boot.style.background = 'none'; boot.style.pointerEvents = 'none';
-        [...W.children].forEach((s, i) => { s.style.borderLeft = '2px solid #f2b53c'; s.animate([{ transform: 'none' }, { transform: fall(i) }], { ...AWAY, delay: i * EACH, fill: 'forwards' }); });
+        [...W.children].forEach((s, i) => { if (!coasting) s.style.borderLeft = '2px solid #f2b53c'; /* (the page's own first opening alone: what came in without an edge goes without) */ s.animate([{ transform: 'none' }, { transform: fall(i) }], { ...AWAY, delay: i * EACH, fill: 'forwards' }); });
         await pause(AWAY.duration + EACH * (SLICES - 1) + 40); W.style.display = 'none';
       } catch (e) { console.warn('opening', e); } // (then it only goes)
     },
