@@ -7,6 +7,7 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
+    "test:radar": "node tools/radar-shape-test.mjs",
     "test:bridges": "node tools/bridges-test.mjs && node tools/plaza-bridges-test.mjs",
     "test:raft": "node tools/raft-test.mjs && node tools/raft-launch-test.mjs",
     "test:props": "node tools/biome-props-test.mjs",

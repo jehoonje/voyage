@@ -4,6 +4,7 @@
 // on the land you have charted (or have spotted through a lookout's spyglass), so "where was that mine?" has an answer. A landmark still standing in the dark is
 // not given away, but the nearest few show as a faint dashed pin, and while they are off the edge of
 // the map a small arrow on the rim says which way to walk.
+import { within, toRim } from './radarShape.js';
 import { clamp, mix, sstep } from './noise.js';
 import { land as sample, trueColor as groundColor, LAVA_LOOK } from './world.js';
 import { CELL, OVER_CELLS } from './progress.js';
@@ -864,7 +865,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     const p = getPlayer(), pi = p.x / CELL, pj = p.z / CELL;
     rc.save();
     rc.clearRect(0, 0, S, S);
-    rc.beginPath(); rc.arc(R, R, R, 0, Math.PI * 2); rc.clip();
+    // (its outline is cut out by the page: style.css #radar, radarShape.js)
     rc.fillStyle = hatch; rc.fillRect(0, 0, S, S);
     const n = Math.ceil(R / z) + 1, ci = Math.floor(pi), cj = Math.floor(pj);
     for (let j = cj - n; j <= cj + n; j++) {
@@ -879,18 +880,18 @@ export function createMap(progress, getPlayer, extra = {}) {
     const toR = (x, y) => [R + (x / CELL - pi) * z, R + (y / CELL - pj) * z];
     if (over) over.radar(rc, { toR, R, z: z / CELL, charted }); else {
     // hunting grounds within reach: their red edge
-    for (const zn of zonesNear(p.x, p.z, R / z * CELL)) {
+    for (const zn of zonesNear(p.x, p.z, R / z * CELL * 1.42)) {
       const [sx, sy] = toR(zn.x, zn.z), rr = zn.r / CELL * z;
       rc.beginPath(); rc.arc(sx, sy, rr, 0, Math.PI * 2);
       rc.fillStyle = 'rgba(216,68,46,.14)'; rc.fill();
       rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]);
     }
-    { const [ox, oy] = toR(0, 0); for (const q of FIRE_ZONE.ring) { const rr = q / CELL * z; if (Math.abs(Math.hypot(ox - R, oy - R) - rr) > R) continue; rc.beginPath(); rc.arc(ox, oy, rr, 0, Math.PI * 2); rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]); } } // (the burning ring's two edges)
+    { const [ox, oy] = toR(0, 0); for (const q of FIRE_ZONE.ring) { const rr = q / CELL * z; if (Math.abs(Math.hypot(ox - R, oy - R) - rr) > R * 1.42) continue; rc.beginPath(); rc.arc(ox, oy, rr, 0, Math.PI * 2); rc.setLineDash([5, 4]); rc.lineWidth = 2.5; rc.strokeStyle = ZONE_INK; rc.stroke(); rc.setLineDash([]); } } // (the burning ring's two edges)
     // in a hunting ground, the game round you: prey as pale dots, wolves and bears red, a fallen one as a ring
     for (const a of (extra.getGame ? extra.getGame() : [])) {
       if (a.butchered) continue;
       const [sx, sy] = toR(a.x, a.z);
-      if (Math.hypot(sx - R, sy - R) > R - 6) continue;
+      if (within(sx - R, sy - R, R) < 6) continue;
       rc.beginPath(); rc.arc(sx, sy, 5, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
       rc.beginPath(); rc.arc(sx, sy, a.dead ? 2.6 : 3.2, 0, Math.PI * 2);
       if (a.dead) { rc.lineWidth = 1.6; rc.strokeStyle = GAME_INK; rc.stroke(); }
@@ -899,24 +900,24 @@ export function createMap(progress, getPlayer, extra = {}) {
     // the nearest great sandstorm: where it stands, or on the rim the way to it (as far as it is seen)
     { const s = extra.getStorms ? extra.getStorms()[0] : null;
       if (s && s.d < 3300) {
-        let [sx, sy] = toR(s.x, s.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 17; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+        const [sx, sy] = toRim(...toR(s.x, s.z), R, 17);
         rc.save(); rc.globalAlpha = 0.35 + 0.65 * s.k; stormIcon(rc, sx, sy, 8.5); rc.restore();
       } }
     // whoever comes next in a story you have begun: where they are, or on the rim the way to them
     for (const f of (extra.getFolk ? extra.getFolk() : [])) {
-      let [sx, sy] = toR(f.x, f.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 14; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+      const [sx, sy] = toRim(...toR(f.x, f.z), R, 14);
       folkPin(rc, sx, sy, 10);
     }
     // the one to go to now: where it is, or on the rim the way to it
     { const q = extra.getHead ? extra.getHead() : null;
-      if (q) { let [sx, sy] = toR(q.x, q.z); const d = Math.hypot(sx - R, sy - R), in_ = R - 16; if (d > in_) { sx = R + (sx - R) * in_ / d; sy = R + (sy - R) * in_ / d; }
+      if (q) { const [sx, sy] = toRim(...toR(q.x, q.z), R, 16);
         folkPin(rc, sx, sy, 11); } }
-    { const q = extra.getRolled ? extra.getRolled() : null; if (q) { const [sx, sy] = toR(q.x, q.z); if (Math.hypot(sx - R, sy - R) < R - 9) rolledIcon(rc, sx, sy, 9); } }
-    { const q = extra.getWhorled ? extra.getWhorled() : null; if (q) { const [sx, sy] = toR(q.x, q.z); if (Math.hypot(sx - R, sy - R) < R - 9) whorlIcon(rc, sx, sy, 9); } }
+    { const q = extra.getRolled ? extra.getRolled() : null; if (q) { const [sx, sy] = toR(q.x, q.z); if (within(sx - R, sy - R, R) > 9) rolledIcon(rc, sx, sy, 9); } }
+    { const q = extra.getWhorled ? extra.getWhorled() : null; if (q) { const [sx, sy] = toR(q.x, q.z); if (within(sx - R, sy - R, R) > 9) whorlIcon(rc, sx, sy, 9); } }
     // your camps
     for (const c of (extra.getCamps ? extra.getCamps() : [])) {
       const [sx, sy] = toR(c.x, c.z);
-      if (Math.hypot(sx - R, sy - R) > R - 8) continue;
+      if (within(sx - R, sy - R, R) < 8) continue;
       rc.beginPath(); rc.arc(sx, sy, 9, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
       rc.beginPath(); rc.moveTo(sx, sy - 6); rc.quadraticCurveTo(sx + 5, sy, sx, sy + 5); rc.quadraticCurveTo(sx - 5, sy, sx, sy - 6);
       rc.fillStyle = c.lit ? '#f2b53c' : '#7a7a7a'; rc.fill();
@@ -925,7 +926,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     for (const hm of (extra.getHomes ? extra.getHomes() : [])) {
       if (!hm.mine) continue;
       const [sx, sy] = toR(hm.x, hm.z);
-      if (Math.hypot(sx - R, sy - R) > R - 8) continue;
+      if (within(sx - R, sy - R, R) < 8) continue;
       rc.beginPath(); rc.arc(sx, sy, 9, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
       homeIcon(rc, sx, sy, 5.5, '#f2b53c', hm.kind, false);
     }
@@ -934,9 +935,9 @@ export function createMap(progress, getPlayer, extra = {}) {
       let hinted = false;
       for (const s of sitesWithin(kind, p.x, p.z, HINT_M)) {
         let [sx, sy] = toR(s.x, s.z);
-        const d = Math.hypot(sx - R, sy - R), isKnown = known(s);
+        const isKnown = known(s);
         if (isKnown) {
-          if (d > R - 8) continue;
+          if (within(sx - R, sy - R, R) < 8) continue;
           rc.beginPath(); rc.arc(sx, sy, 7, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
           rc.beginPath(); rc.arc(sx, sy, 4, 0, Math.PI * 2); rc.fillStyle = inkOf(kind); rc.fill();
           if (beenThere(s)) paintTick(rc, sx, sy, 6, s.key);
@@ -944,7 +945,7 @@ export function createMap(progress, getPlayer, extra = {}) {
         }
         if (hinted) continue;
         hinted = true;
-        if (d > R - 14) { const k = (R - 14) / d; sx = R + (sx - R) * k; sy = R + (sy - R) * k; }
+        [sx, sy] = toRim(sx, sy, R, 14);
         rc.beginPath(); rc.arc(sx, sy, 11, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
         rc.setLineDash([3, 3]); rc.lineWidth = 2.5; rc.strokeStyle = '#f2b53c'; rc.stroke(); rc.setLineDash([]);
         rc.font = '400 15px Anton, Impact, sans-serif'; rc.textAlign = 'center'; rc.textBaseline = 'middle';
@@ -955,7 +956,7 @@ export function createMap(progress, getPlayer, extra = {}) {
     // the other explorers online: a small dot each, wherever they are on the continent
     for (const o of (over ? over.peers() : extra.getOnline ? extra.getOnline() : [])) {
       const [sx, sy] = toR(o.x, o.z);
-      if (Math.hypot(sx - R, sy - R) > R - 6) continue;
+      if (within(sx - R, sy - R, R) < 6) continue;
       rc.beginPath(); rc.arc(sx, sy, 5.5, 0, Math.PI * 2); rc.fillStyle = '#0a0a0a'; rc.fill();
       rc.beginPath(); rc.arc(sx, sy, 3.4, 0, Math.PI * 2); rc.fillStyle = ONLINE_INK; rc.fill();
     }
