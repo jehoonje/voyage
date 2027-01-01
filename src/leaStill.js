@@ -18,16 +18,18 @@ export function placeFor(x, z, h) {
 }
 
 export function createLeaStill(h, body = typeof document === 'undefined' ? null : document.body, on = typeof window === 'undefined' ? null : window) {
-  let dx = 0, dz = 0, k = 0, still = 0, wait = WAIT, at = null, asked = false, touched = false, hid = false;
+  let dx = 0, dz = 0, k = 0, still = 0, wait = WAIT, at = null, asked = false, touched = false, hid = false, kept = false;
   const hide = (v) => { if (v === hid) return; hid = v; if (body) body.classList.toggle('lea-still', v); };
   const stir = () => { touched = true; if (hid) hide(false); };
   if (on) for (const e of ['pointerdown', 'keydown', 'wheel', 'touchstart']) on.addEventListener(e, stir, { capture: true, passive: true });
   return {
     /** 0..1: how far back the eye has gone (eased) */ get k() { return k * k * (3 - 2 * k); }, get eye() { return at; }, /** m: from you to what the eye turns about (the basin's tree, or yourself) */ get dx() { return dx; }, get dz() { return dz; }, get hidden() { return hid; },
+    /** one has set how far off the eye stands: it stays there, till one has gone on */
+    keep() { kept = true; },
     /** near: 0..1 how much of a meadow is about; free: on foot, on the ground, moving nothing and with nothing open */
     update(dt, x, z, near, free) {
       if (near < 0.5 && k <= 0) { still = 0; touched = false; hide(false); return; }
-      if (touched || !free) { still = 0; wait = free ? AGAIN : WAIT; touched = asked = false; } else still += dt;
+      if (touched || !free) { still = 0; wait = free ? AGAIN : WAIT; touched = asked = false; if (!free) kept = false; } else if (!kept) still += dt;
       if (still > wait && !asked) { asked = true; at = placeFor(x, z, h); const T = at === BOWL_EYE ? bowlBy(x, z) : null; dx = T ? T.x - x : 0; dz = T ? T.z - z : 0; } // (asked once each time one comes to stand)
       const to = asked && !!at && near >= 0.5;
       k = to ? Math.min(1, k + dt / OUT) : Math.max(0, k - dt / BACK);

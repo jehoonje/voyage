@@ -66,6 +66,10 @@ ${keys.join('\n')}
 /** from p (going at v a second) on toward goal: how much is drawn every STEP s from now, never less than before. It eases in, and past the
  *  goal creeps on a little, so that a page too busy to say more does not leave it standing */
 export const STEP = 0.08, LAY = 60;
+/** how the mark is drawn when the sheet comes back: all of its way laid out at once, quick at first and ever slower, and never there by itself. It is
+ *  the browser's from then on: the page may be as busy as it likes, the line does not stand still */
+export const COAST = { step: 0.2, n: 200, most: 0.94, tau: 4.2 };
+export const coast = () => Array.from({ length: COAST.n + 1 }, (_, i) => COAST.most * (1 - Math.exp((-i * COAST.step) / COAST.tau)));
 export function curve(p, v, goal, { most = 0.8, pull = 5, creep = 0.012, top = 0.97 } = {}) {
   const out = [p], dt = STEP / 8; let g = goal;
   for (let k = 1; k <= LAY; k++) { for (let s = 0; s < 8; s++) { g = Math.max(goal, Math.min(top, g + creep * dt)); v = Math.max(0, Math.min(most, v + (pull * pull * (g - p) - 2 * pull * v) * dt)); p = Math.max(p, Math.min(Math.max(g, p), p + v * dt)); } out.push(p); }
@@ -82,13 +86,13 @@ export function createOpening(doc = typeof document === 'undefined' ? null : doc
   let bar, halves, rounds;
   const take = () => { bar = mark.querySelector('.eo-u i'); halves = Array.from({ length: HALVES }, (_, i) => { const h = mark.querySelector('.eo-h' + i); return [h.querySelector('.eo-r'), h.querySelector('.eo-i')]; }); rounds = GLYPHS.map((_, j) => mark.querySelector('.eo-g' + j)); };
   take();
-  let line = null, led = null, anims = [], goal = 0, ended = false;
+  let line = null, led = null, anims = [], goal = 0, ended = false, step = STEP, coasting = false, parting = false;
   const at = () => { // [drawn, how fast]
     if (!line) { const a = bar.getAnimations && bar.getAnimations()[0], t = (a && typeof a.currentTime === 'number' ? a.currentTime : performance.now()) / 1000; return [creepAt(t), (creepAt(t + 0.1) - creepAt(t)) * 10]; }
-    const u = Math.max(0, (Number(led.currentTime) || 0) / 1000 / STEP), i = Math.min(line.length - 2, Math.floor(u)), f = Math.min(1, u - i); return [line[i] + (line[i + 1] - line[i]) * f, f < 1 ? (line[i + 1] - line[i]) / STEP : 0];
+    const u = Math.max(0, (Number(led.currentTime) || 0) / 1000 / step), i = Math.min(line.length - 2, Math.floor(u)), f = Math.min(1, u - i); return [line[i] + (line[i + 1] - line[i]) * f, f < 1 ? (line[i + 1] - line[i]) / step : 0];
   };
-  function lay(next) {
-    const old = anims, o = { duration: (next.length - 1) * STEP * 1000, easing: 'linear', fill: 'forwards' }; anims = [];
+  function lay(next, every = STEP) {
+    step = every; const old = anims, o = { duration: (next.length - 1) * every * 1000, easing: 'linear', fill: 'forwards' }; anims = [];
     const run = (el, f, of = 'transform') => { const k = next.map(f); el.style.animation = 'none'; if (k.every((q) => q === k[0])) { el.style[of] = k[0]; return; } anims.push(el.animate(k.map((q) => ({ [of]: q })), o)); };
     line = next; halves.forEach(([r, i], j) => { run(r, (p) => `rotate(${turnAt(p, j).toFixed(2)}deg)`); run(i, (p) => `rotate(${(-turnAt(p, j)).toFixed(2)}deg)`); }); rounds.forEach((el, j) => run(el, (p) => litAt(p, j).toFixed(3), 'opacity'));
     bar.style.animation = 'none'; led = bar.animate(next.map((p) => ({ transform: `scaleX(${p.toFixed(4)})` })), o); anims.push(led);
@@ -108,20 +112,22 @@ export function createOpening(doc = typeof document === 'undefined' ? null : doc
   const bare = () => { for (const e of [...boot.children]) e.remove(); mark = null; };
   /** the mark as the page first had it, made anew, with the stylesheet drawing it on from nothing. Never the old one shown again: iPhones do not
    *  paint the letters (SVG) of one that had been out of sight, and there was only its bar */
-  function anew() { bare(); for (const a of anims) a.cancel(); anims = []; goal = 0; ended = false; line = led = null; boot.insertAdjacentHTML('beforeend', markup().html); mark = boot.querySelector('.eo'); take(); }
+  function anew() { bare(); for (const a of anims) a.cancel(); anims = []; goal = 0; ended = coasting = parting = false; line = led = null; boot.insertAdjacentHTML('beforeend', markup().html); mark = boot.querySelector('.eo'); take(); }
   const fall = (i) => `translateY(${i % 2 ? 102 : -102}%)`, AWAY = { duration: 560, easing: 'cubic-bezier(.7,0,.25,1)' }, EACH = 70;
   return {
+    /** the sheet begins to let through what is behind it */
+    get parting() { return parting; },
     soft: still, get drawn() { return at()[0]; },
-    to(k) { if (ended || !mark) return; const g = 0.36 + 0.58 * Math.max(0, Math.min(1, k)); if (line && g < goal + 0.012 && led.playState !== 'finished') return; goal = Math.max(goal, g); const [p, v] = at(); lay(curve(p, v, Math.max(goal, p))); },
+    to(k) { if (ended || coasting || !mark) return; const g = 0.36 + 0.58 * Math.max(0, Math.min(1, k)); if (line && g < goal + 0.012 && led.playState !== 'finished') return; goal = Math.max(goal, g); const [p, v] = at(); lay(curve(p, v, Math.max(goal, p))); },
     async close() {
-      if (ended) return; ended = true;
+      if (ended) return; ended = true; parting = still;
       try {
         const [p, v] = at(), next = curve(p, v, 1, { most: 1.15, pull: 11, top: 1 }).map((q) => (q > 0.995 ? 1 : q)), end = next.indexOf(1); lay(end < 0 ? next : next.slice(0, Math.max(2, end + 1)));
         const W = still ? null : slices(); await pause(led.effect.getTiming().duration + 20);
         if (still) return;
         const ink = mark.querySelector('.eo-f'), glow = mark.querySelector('.eo-l');
         fade(ink, [{ opacity: 0 }, { opacity: 1 }], 200); fade(glow, [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], 560, { easing: 'ease-in-out' }); await pause(520);
-        W.style.visibility = 'visible'; mark.style.visibility = 'hidden'; boot.style.background = 'none'; boot.style.pointerEvents = 'none';
+        parting = true; W.style.visibility = 'visible'; mark.style.visibility = 'hidden'; boot.style.background = 'none'; boot.style.pointerEvents = 'none';
         [...W.children].forEach((s, i) => { s.style.borderLeft = '2px solid #f2b53c'; s.animate([{ transform: 'none' }, { transform: fall(i) }], { ...AWAY, delay: i * EACH, fill: 'forwards' }); });
         await pause(AWAY.duration + EACH * (SLICES - 1) + 40); W.style.display = 'none';
       } catch (e) { console.warn('opening', e); } // (then it only goes)
@@ -131,11 +137,11 @@ export function createOpening(doc = typeof document === 'undefined' ? null : doc
       try {
         if (still) { anew(); return; }
         bare(); boot.style.background = 'none'; boot.style.pointerEvents = ''; const W = slices(true); W.style.visibility = 'visible';
-        [...W.children].forEach((s, i) => { s.style.borderLeft = '2px solid #f2b53c'; s.animate([{ transform: fall(i) }, { transform: 'none' }], { ...AWAY, delay: (SLICES - 1 - i) * EACH, fill: 'both' }); });
+        [...W.children].forEach((s, i) => { s.animate([{ transform: fall(i) }, { transform: 'none' }], { ...AWAY, delay: (SLICES - 1 - i) * EACH, fill: 'both' }); });
         await pause(AWAY.duration + EACH * (SLICES - 1) + 40);
       } catch (e) { console.warn('opening', e); }
       if (still) return;
-      boot.style.background = ''; anew(); mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); await pause(200); // (what comes now may keep the page busy: the mark is to be on its way by then)
+      boot.style.background = ''; anew(); lay(coast(), COAST.step); coasting = true; mark.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); await pause(200); // (what comes now may keep the page busy: the mark is to be on its way by then)
     },
     /** the sheet is down: nothing is left on it */
     clear() { bare(); boot.style.background = boot.style.pointerEvents = ''; },

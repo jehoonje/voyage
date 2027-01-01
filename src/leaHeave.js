@@ -1,5 +1,5 @@
-// The great meadows heave (초원이 파도친다; jehoon, Jan 1): by day, at every full hour of the game's clock and for half an hour of it (twenty
-// seconds), the whole land there goes in great waves like the sea, the grass, the trees and whoever stands on it with it. Then it lies still again.
+// The great meadows heave (초원이 파도친다; jehoon, Jan 1): by day, two hours of the game's clock on and two off (eighty
+// seconds each), the whole land there goes in great waves like the sea, the grass, the trees and whoever stands on it with it. Then it lies still again.
 //
 // Nothing is moved on the map: the ground's own height stays what it was, for walking, walls and everyone's places. Each thing is drawn so much
 // higher or lower by where it stands (curl/bend.js, the one door all shaders go through), and the eye goes along (HEAVE.eye). What the
@@ -14,12 +14,12 @@ const WINDS = [[0.8, 0.6], [-0.42, 0.907], [0.94, -0.341], [-0.7, -0.714]]; // (
 const INNER = 1600, OUTER = 2080, NEAR = 330, FAR = 640; // m: from a field's middle, where they die away; and from the eye: the land out there is drawn too coarse for them
 /** m from the lone tree in its basin: its hill lies still, and the waves begin round its foot (jehoon: "나무 한그루 있는 분지는 계속 그대로") */
 export const STILL = [215, 360];
-export const SWELL = 3.5, LASTS = 20, HOUR = 40; // s: how long they take to rise (and to lie down); how long it goes on; an hour of the game's clock
+export const SWELL = 3.5, HOUR = 40, LASTS = 2 * HOUR; // s: how long they take to rise (and to lie down); an hour of the game's clock; how long it goes on, and then is still
 
-/** 0..1: how high they go at a time of day (0..1) */
+/** 0..1: how high they go at a time of day (0..1): from six to eight, ten to twelve and two to four, and never by night */
 export function heaveAt(tod) {
   const h = tod * 24; if (h < 6 || h >= 18) return 0;
-  const s = (h - Math.floor(h)) * HOUR; return sstep(0, SWELL, s) * (1 - sstep(LASTS - SWELL, LASTS, s));
+  const s = ((h - 6) % 4) * HOUR; return sstep(0, SWELL, s) * (1 - sstep(LASTS - SWELL, LASTS, s));
 }
 
 const v4 = () => ({ x: 0, y: 0, z: 0, w: 0 });

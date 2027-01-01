@@ -250,7 +250,11 @@ function dazeTick(now) { // the hard landing's soft view: sharpens over the daze
   if (u >= 1) dazeAt = -1;
 }
 const moved = [];
+let drawnAt = 0, drawAll = false;
+/** behind the waiting sheet (wait.js) the picture is drawn now and then only, for its shaders: drawn all the time it took the graphics card from the mark, which stuttered */
+const unseen = (now) => { if (drawAll || !wait.seen) return false; if (wait.coming) return true; if (!wait.dark) return false; if (now - drawnAt < 140) return true; drawnAt = now; return false; };
 const draw = (now) => {
+  if (unseen(now)) return;
   if (side.on) { side.draw(now); return; } // (the other side of a sky lens has a scene of its own: other/side.js)
   if (!benchNoSky) clouds.tick(now, weather.last);
   twister.veil = Math.min(1, curl.closed * 4);
@@ -404,7 +408,7 @@ const LEA_SIGHT = [[1, 2.5], [0.7, 1.9], [0.45, 1.5]]; let leaLift = 0; // how f
 const leaStill = createLeaStill((x, z) => sample(x, z).h); // (standing still there: the eye draws far back)
 const leaView = createLeaView(scene, env, weather, { farland, renderer, ground: () => world.leaGround(), target: () => post.target }); // the great meadows past the mesas: their long shadows, flowers, far firs and weather (greatMeadows.js)
 if (DEBUG.has('lea')) leaView.sky.force(DEBUG.get('lea')); // (testing aid: ?lea=shower, storm, fog, cloudy, gale, rainbow, fair; wave: the land heaving all the time)
-// the meadows' land heaves by day (leaHeave.js), and takes you along (leaRide.js)
+// the meadows' land heaves by day, two hours on and two off (leaHeave.js), and takes you along (leaRide.js)
 let heaveCalm = 1, heaveTold = false;
 /** calm: you are at something that wants a land lying still (an eye at a scope, a plot being chosen): for you alone it does */
 function heaveStep(dt, calm) {
@@ -417,10 +421,12 @@ function heaveStep(dt, calm) {
 const heaveSee = { k: 0, a: 0, b: 0, lift: 0, wing: 0, g: null, gs: 0, x: 0, z: 0, xs: 0, zs: 0, fx: 0, fz: 0 }, heaveWho = [];
 /** from v (going at s) to `to`, in some `t` seconds, without a jolt */
 function soft(v, s, to, t, dt) { const w = 2 / t, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), c = v - to, m = (s + w * c) * dt; return [to + (c + m) * e, (s - w * m) * e]; }
+/** 0 … 1: how far it goes along with one whole: drawn in close one would be out of the picture with every wave, further off it stands still */
+const heaveBy = () => 1 - THREE.MathUtils.smoothstep(cam.cur, 4.5, 11.5);
 /** and along the ground it comes after one softly: thrown, or off on a leap, one is faster all at once, the eye is not. Sets fx, fz: how far behind */
 function heaveTrail(dt) {
   const S = heaveSee; if (!(HEAVE.amp > 0) || Math.hypot(P.x - S.x, P.z - S.z) > 12) { S.x = P.x; S.z = P.z; S.xs = P.vx; S.zs = P.vz; S.fx = S.fz = 0; return; }
-  const a = soft(S.x, S.xs, P.x, 0.3, dt), b = soft(S.z, S.zs, P.z, 0.3, dt), k = HEAVE.amp / TALL; S.x = a[0]; S.xs = a[1]; S.z = b[0]; S.zs = b[1]; S.fx = (S.x - P.x) * k; S.fz = (S.z - P.z) * k;
+  if (glider.active) { S.x = P.x; S.z = P.z; S.xs = P.vx; S.zs = P.vz; } const a = soft(S.x, S.xs, P.x, 0.3, dt), b = soft(S.z, S.zs, P.z, 0.3, dt), k = (HEAVE.amp / TALL) * (1 - heaveBy()) * (glider.active ? 0 : 1); S.x = a[0]; S.xs = a[1]; S.z = b[0]; S.zs = b[1]; S.fx = (S.x - P.x) * k; S.fz = (S.z - P.z) * k;
 }
 function heaveEye(dt) {
   const S = heaveSee, c = camera.position; tellHeave(c.x, c.z);
@@ -430,7 +436,7 @@ function heaveEye(dt) {
   S.a += (0.16 * Math.max(-5, Math.min(2.5, over)) + 0.9 * Math.max(0, over - 2.5) - S.a) * go; S.b += (S.a - S.b) * go; // (smoothed twice: no step in how fast it goes either)
   const clear = heave(c.x, c.z).h + 2.8 - (c.y - P.y + S.g + S.b - Math.max(0, sample(c.x, c.z).h)); S.lift += (Math.max(0, clear) - S.lift) * Math.min(1, dt * 3.5); // (a crest under it)
   S.wing += ((glider.active ? 1 : 0) - S.wing) * Math.min(1, dt * 3);
-  const foot = S.k * (S.g + S.b + S.lift + 1.2 - P.y); HEAVE.eye = foot + (h0 - foot) * S.wing;
+  const foot = S.k * (S.g + S.b + S.lift + 1.2 - P.y); HEAVE.eye = Math.max(foot + (h0 - foot) * Math.max(S.wing, heaveBy()), heave(c.x, c.z).h + Math.max(0, sample(c.x, c.z).h) + 0.8 - c.y); // (and never in a crest)
   heaveWho.length = 0; heaveWho.push([P.x, P.z, vehicles.riding ? 2.4 : 1.5]); if (pets.body && pets.body.root.visible) heaveWho.push([pets.body.root.position.x, pets.body.root.position.z, 0.8]);
   for (const p of net.peers.values()) if (p.char && p.char.root.visible) heaveWho.push([p.char.root.position.x, p.char.root.position.z, 1.4]);
   for (const a of animals.list) if (a.x !== undefined && Math.hypot(a.x - c.x, a.z - c.z) < 60) heaveWho.push([a.x, a.z, 1.6]);
@@ -1304,7 +1310,7 @@ const input = createInput({
   // look the way you push: right turns the view right, up looks up (and the camera stops following for a moment)
   onLook(dx, dy) { if (driverView.locked || feedback.active || side.held) return; if (hunting.scoped) { hunting.look(dx, dy); return; } if (camp.observing && !watcher.active) { camp.pan(dx, dy); return; } if (!tour.allows('look')) return; cam.yaw -= dx * 0.006; cam.pitch = driverView.on ? driverView.clampPitch(cam.pitch + dy * 0.004) : clamp(cam.pitch + dy * 0.004, PITCH_MIN, PITCH_MAX); lookedAt = performance.now() / 1000; tour.look(dx, dy); },
   // d > 0 zooms out; multiplicative so it feels the same near and far
-  onZoom(d) { if (side.held || !tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); }, // (at the great falls: further back, to take it all in)
+  onZoom(d) { if (side.held || !tour.allows('look') || hunting.scoped || driverView.on || driverView.locked) return; cam.dist = clamp(cam.dist * Math.exp(d * 0.0015), DIST_MIN, DIST_MAX + 26 * wonders.vista); leaStill.keep(); }, // (at the great falls: further back, to take it all in)
   allow: (k) => tour.allows(k),
   // a tap on someone passing by: a small bubble over them to befriend them (trade.js)
   onTap(x, y) {
@@ -2162,7 +2168,7 @@ function teleport(x, z, face, title, text = '') {
 }
 /** from one world into the other without a lens, behind the waiting sheet: go() sets it off, and the sheet lifts once that world stands */
 async function acrossTo(go, title) {
-  wait.raise('across', 30000, () => (lensSide.passage.on ? 0.3 : 0.9));
+  wait.raise('across', 30000);
   let gone = false;
   try { await wait.covered(); gone = go(); if (gone) { await wait.painted(); await standReady(() => !lensSide.passage.on && (lensSide.on || landReady()), 25000); } } finally { wait.drop('across'); }
   await wait.gone(); if (gone) progress.toast('Travel', title, '');
@@ -3481,6 +3487,7 @@ function stepInner(now) {
   }
   // third-person camera, kept above terrain
   // trees between hero and camera dissolve (see forestry.occlude)
+  leaRide.after(glider.active); // (on the wing the waves go by beneath, and one flies as if there were none)
   const headY = P.y + 1.3 - mask.eye - dolphins.lift * 0.6 - bridges.bob * 0.6; // (on a dolphin's leap the eye goes up only a part of the way: you are seen to fly)
   // choosing a plot for a home: the camera stands back and looks down a little, so the whole plot is in view
   placeView += ((homes.placing ? 1 : 0) - placeView) * Math.min(1, dt * 2.5);
@@ -3501,7 +3508,6 @@ function stepInner(now) {
     if (wingK > 0) distNow += (Math.max(cam.dist, 5.6) + 2.6 * wingRush - distNow) * wingK; const z = 1 / (1 + 0.3 * wingRush); if (Math.abs(camera.zoom - z) > 5e-4) { camera.zoom = z; camera.updateProjectionMatrix(); } }
   leaStill.update(dt, P.x, P.z, leaView.near, P.grounded && !(inp.mag > 0.06) && Math.abs(P.vx) + Math.abs(P.vz) < 0.15 && !P.swim && !map.open && !homes.placing && !homes.inIgloo && !tour.active && !folk.talking && !side.busy && !side.held && !hunting.scoped && !hunting.down && !driverView.on && !vehicles.riding && !raft.aboard && !grapple.busy && !actions.busy && !camp.busy && !camp.observing && !curl.held);
   if (leaStill.k > 0) { const e = leaStill.k, w = leaStill.eye || TOP_EYE; pitchNow += (w.pitch - pitchNow) * e; distNow += (Math.max(cam.dist, w.dist) - distNow) * e; } // (still in the great meadows: leaStill.js)
-  if (HEAVE.amp > 0) { const k = HEAVE.amp / TALL; pitchNow += (Math.max(pitchNow, 0.42) - pitchNow) * k * Math.min(1, Math.max(0, (pitchNow + 0.15) / 0.25)); distNow += (Math.max(distNow, 11.5) - distNow) * k; } // (the meadows heaving: from a little further back and higher, over the waves: heaveEye)
   if (homes.roomSnap) { iglooSnap = true; const y = homes.cabin.snapYaw; if (y !== null) cam.yaw = y; } // (stood in the house's room behind the dark, or back out of it)
   pitchNow += (Math.min(Math.max(pitchNow, -0.05), roomWide ? 0.7 : 0.38) - pitchNow) * iglooView; // (the house's room is bigger: a little further back, a little higher)
   distNow += (Math.min(Math.max(distNow, roomWide ? 2.2 : 1.5), roomWide ? 5.0 : 2.3) - distNow) * iglooView;
@@ -3522,7 +3528,7 @@ function stepInner(now) {
     let cy = Math.max(Math.min(headY + oy * cam.cur, homes.roomCeil(cx, cz), museum.roomCeil(cx, cz)), (P.dive ? sample(cx, cz).h + 0.5 : Math.max(sample(cx, cz).h, 0) + 0.6));
     if (P.dive && headY < -0.9) cy = Math.min(cy, ocean.heightAt(cx, cz) - 0.3); // under the sea: the eye stays under with the diver
     if (leaView.near > 0.01 && !homes.inIgloo && !P.dive) { // the great meadows are steep, and their grass stands high: the eye keeps clear of it, and of the hill between it and you
-      const sunk = HEAVE.amp > 0 ? Math.max(sample(P.x, P.z).h, SWIM_Y) - P.y : 0, hy = headY + sunk, cy0 = cy + sunk; /* (in the air over the waves P.y goes up and down by them: heaveEye) */ let up = cy0; const tall = 0.4 + 0.85 * Math.min(1, sample(P.x, P.z).wind || 0); for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, hy + (g - hy) / t); }
+      const close = Math.min(1, 0.3 + 0.7 * Math.max(0, cam.cur - DIST_MIN) / 7), sunk = HEAVE.amp > 0 && !glider.active ? Math.max(sample(P.x, P.z).h, SWIM_Y) - P.y : 0, hy = headY + sunk, cy0 = cy + sunk; /* (in the air over the waves P.y goes up and down by them: heaveEye) */ let up = cy0; const tall = (0.4 + 0.85 * Math.min(1, sample(P.x, P.z).wind || 0)) * close; /* (drawn in close it stays down by one) */ for (const [t, over] of LEA_SIGHT) { const g = Math.max(0, sample(P.x + sx + ox * cam.cur * t, P.z + sz + oz * cam.cur * t).h) + over * tall; up = Math.max(up, hy + (g - hy) / t); }
       leaLift += (Math.min(up - cy0, 26) - leaLift) * Math.min(1, dt * 7); cy += leaLift * leaView.near;
     } else leaLift = 0;
     cy = bridges.eye(cx, cz, cy); // (on a rope bridge: over its planks)
@@ -3792,14 +3798,14 @@ function landDrawn() {
 /** and whichever world one is going into stands */
 const placeReady = () => (rollSide.busy ? rollSide.on && !rollSide.flash.busy : whorlSide.busy ? whorlSide.on && !whorlSide.flash.busy : lensSide.busy ? lensSide.on && !lensSide.passage.on : landReady());
 /** all that there is to see made ready behind the sheet (it is drawn there all the while, so its shaders are built too), and the frames even again */
-async function standReady(test, most) { landAt = 0; await wait.until(test, most); await wait.calm(8); }
+async function standReady(test, most) { landAt = 0; await wait.until(test, most); drawAll = true; try { await wait.calm(8); } finally { drawAll = false; } } // (the last of it with every frame drawn, as it will be)
 /** into the world: the sheet up, then all the work of it, and the sheet down once it can be looked at */
 async function goIn(how, cont = false) {
   if (wait.has('world')) return;
-  let set = null; wait.raise('world', 45000, () => (!set ? 0 : rollSide.busy || whorlSide.busy || lensSide.busy ? (placeReady() ? 1 : 0.35) : set()));
+  wait.raise('world');
   try {
     await wait.covered(); await wait.painted(); await Promise.race([wearSaved(), sleep(12000)]);
-    how(); set = landDrawn(); await wait.painted(); await standReady(placeReady, 25000);
+    how(); await wait.painted(); await standReady(placeReady, 25000);
   } catch (e) { showError('start: ' + ((e && e.stack) || e)); } finally { wait.drop('world'); await wait.gone(); const f = onShown; onShown = null; if (f) f(); }
   if (JSON.stringify(hero.spec) !== JSON.stringify(loadSpec())) wearSaved(); // (still not dressed: go on trying)
 }
@@ -4172,5 +4178,5 @@ const fontsIn = Promise.race([webFont.then(() => (document.fonts ? document.font
 wait.painted().then(appBooted); // (the app: its launch picture gives way to the sheet, whose mark is drawn on)
 // (the mark on it is drawn on as they come in: opening.js)
 const opening = createOpening();
-if (opening) { const got = { font: 0, card: 0 }, set = landDrawn(); fontsIn.then(() => { got.font = 1; }); cardIn.then(() => { got.card = 1; }); wait.bear(opening, 'page', () => 0.8 * set() + 0.1 * got.font + 0.1 * got.card); }
+if (opening) { const got = { font: 0, card: 0 }, set = landDrawn(); fontsIn.then(() => { got.font = 1; }); cardIn.then(() => { got.card = 1; }); wait.bear(opening, () => 0.8 * set() + 0.1 * got.font + 0.1 * got.card); }
 Promise.all([fontsIn, Promise.race([cardIn, sleep(8000)]), standReady(landReady, 14000)]).then(async () => { wait.drop('page'); await wait.gone(); revealStart(); watchForUpdate(); });
