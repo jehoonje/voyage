@@ -21,6 +21,8 @@ import { createRace, clock } from './race.js';
 import { createRaceView } from './raceView.js';
 import { createHud, nth, esc, css } from './hud.js';
 import { createSound } from './sound.js';
+import { LOUNGE, createShuffle } from './tracks.js';
+const shuffle = createShuffle(); // (goes on where it was, when one comes back to race)
 import { SHIPS, SHIP, STATS, CHIP, shipOf } from './ships.js';
 import { rivals, skills, PACE, SOFT, LAPS, ghost as ghosts, crew, cleanRacer } from './save.js';
 import { submit, top, board } from './ranks.js';
@@ -72,7 +74,10 @@ export function createGame(d) {
   const wiped = (fn) => { wipe.classList.remove('run'); void wipe.offsetWidth; wipe.classList.add('run'); sound.play('swap'); after = fn; wipeT = 0.34; };
   /** which screen */
   function show(s) { if (state === 'pick' && s !== 'pick' && hangar) hangar.rest(); state = s; title.hidden = s !== 'title'; film.hidden = s !== 'title'; pickS.hidden = s !== 'pick'; brief.hidden = s !== 'brief'; roomS.hidden = s !== 'room'; boardS.hidden = s !== 'board'; end.hidden = s !== 'end'; load.hidden = s !== 'load'; won.hidden = true; if (s === 'title') { film.play?.().catch?.(() => {}); } else film.pause(); if (s !== 'race') hud.root.hidden = true; tune(); }
-  const tune = () => { const radio = d.radioOn(); sound.loud = d.sfx.bgEnabled ? Math.min(1.1, 0.25 + 0.85 * d.sfx.bgVolume) : 0; sound.music(radio || !d.sfx.bgEnabled || !sideways && state !== 'race' ? null : state === 'race' || state === 'end' ? 'race' : 'menu'); };
+  let song = null, songWas = null, nextSong = shuffle(); // (the race's piece; what was last asked for; the one after, on its way beforehand)
+  const tune = () => { const radio = d.radioOn(); sound.loud = d.sfx.bgEnabled ? Math.min(1.1, 0.25 + 0.85 * d.sfx.bgVolume) : 0; const quiet = radio || !d.sfx.bgEnabled || !sideways && state !== 'race'; // the title and the board: the band; from the hangar to the grid the lounge; a race and its end: a piece for each
+    const at = state === 'race' || state === 'end' ? 'race' : state === 'title' || state === 'board' ? 'title' : 'lounge'; sound.music(!quiet && at === 'title'); if (at === 'race') { if (!song) { song = nextSong; nextSong = shuffle(); } } else { song = null; d.sfx.cue(nextSong); if (at === 'title') d.sfx.cue(LOUNGE); }
+    const name = quiet || at === 'title' ? null : at === 'race' ? song : LOUNGE; if (name !== songWas) { songWas = name; d.sfx.music(name, 0.85, at === 'race' ? 0.35 : 0.8); } };
 
   /* ---------- the title ---------- */
   const items = $$('.r-menu button'); const aim = (i, quiet) => { const n = (i + items.length) % items.length; if (n !== menuAt && !quiet) sound.play('move'); menuAt = n; items.forEach((b, k) => b.classList.toggle('on', k === n)); };
@@ -219,7 +224,7 @@ export function createGame(d) {
   const onHide = () => { if (document.hidden) { sound.hush(); hud.letGo(); if (state === 'race' && !room) halt(true); } else if (state === 'title') film.play?.().catch?.(() => {}); }; document.addEventListener('visibilitychange', onHide);
   film.addEventListener('error', () => { film.removeAttribute('src'); }, true);
 
-  function leave() { if (gone) return; gone = true; const fin = () => { leaveRoom(); drop(); sound.stop(); if (hangar) { hangar.dispose(); hangar = null; } riders.dispose(); removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onHide); film.pause(); film.removeAttribute('src'); film.load?.(); root.remove(); document.body.classList.remove('racing'); d.leave(); }; fadeIn = null; fin(); }
+  function leave() { if (gone) return; gone = true; const fin = () => { leaveRoom(); drop(); sound.stop(); d.sfx.music(null, 0, 0.8); if (hangar) { hangar.dispose(); hangar = null; } riders.dispose(); removeEventListener('keydown', onKey, true); removeEventListener('keyup', onKey, true); document.removeEventListener('visibilitychange', onHide); film.pause(); film.removeAttribute('src'); film.load?.(); root.remove(); document.body.classList.remove('racing'); d.leave(); }; fadeIn = null; fin(); }
   const api = {
     get state() { return state; }, get race() { return race; }, get view() { return view; }, get hangar() { return hangar; }, get gone() { return gone; }, get room() { return room; }, hud, home, select, start, choose, off, leave, halt, toPick, toBoard, newCup, toBrief, finish, get cup() { return cup; }, draw: d.draw,
     step(dt, now) {

@@ -1,11 +1,11 @@
 // How ECHO RACER sounds (소리): all of it made on the spot, note by note, through the effects' bus (sfx.make) — the engine under you,
-// those that go by, what you hit and what you pick up, the lamps of the start; and two pieces of music, one for the menus
-// and one for the race, played by a small band of oscillators a bar ahead of time.
+// those that go by, what you hit and what you pick up, the lamps of the start; and the music of its title, played by
+// a small band of oscillators a bar ahead of time (the hangar's and the races' are files: tracks.js).
 import { noiseSource } from '../noiseLoop.js';
 
 const hz = (n) => 440 * 2 ** ((n - 69) / 12);
 export function createSound(sfx) {
-  let bus = null, tries = 0, eng = null, band = null, want = null, level = 1;
+  let bus = null, tries = 0, eng = null, band = null, want = false, level = 1;
   /** the bus of its own, made when sound can first be heard; null till then */
   function open() {
     if (bus && bus.ctx.state !== 'closed') return bus; if (tries-- > 0) return null; tries = 20; let b = null;
@@ -65,37 +65,30 @@ export function createSound(sfx) {
   }
 
   /* ---------- the band ---------- */
-  const CH = { menu: [[57, 64, 67, 71, 72], [53, 60, 64, 67, 69], [48, 55, 64, 67, 71], [52, 59, 62, 67, 71]], race: [[45, 57, 60, 64, 67], [41, 53, 57, 60, 64], [48, 55, 60, 64, 67], [43, 55, 59, 62, 67], [45, 57, 60, 64, 69], [50, 57, 62, 65, 69], [41, 53, 57, 60, 65], [40, 52, 56, 59, 64]] };
-  const LEAD = [[0, 76], [3, 79], [6, 81], [8, 84], [11, 83], [14, 79], [16, 76], [19, 77], [22, 79], [24, 81], [27, 79], [30, 76], [32, 74], [35, 76], [38, 79], [40, 83], [43, 81], [46, 79], [48, 76], [54, 74], [56, 72], [60, 71]];
-  function play(kind) {
-    const B = open(); if (!B) return null; const race = kind === 'race', bpm = race ? 166 : 112, six = 60 / bpm / 4, out = B.ctx.createGain(); out.gain.value = 0; out.gain.setTargetAtTime(race ? 0.62 : 0.72, B.ctx.currentTime, race ? 0.15 : 0.6); out.connect(B.mu); const send = B.ctx.createGain(); send.gain.value = 0.32; out.connect(send); send.connect(B.echo); B.echo.delayTime.setTargetAtTime(six * 3, B.ctx.currentTime, 0.05);
+  const CH = [[57, 64, 67, 71, 72], [53, 60, 64, 67, 69], [48, 55, 64, 67, 71], [52, 59, 62, 67, 71]];
+  function play() {
+    const B = open(); if (!B) return null; const six = 60 / 112 / 4, out = B.ctx.createGain(); out.gain.value = 0; out.gain.setTargetAtTime(0.72, B.ctx.currentTime, 0.6); out.connect(B.mu); const send = B.ctx.createGain(); send.gain.value = 0.32; out.connect(send); send.connect(B.echo); B.echo.delayTime.setTargetAtTime(six * 3, B.ctx.currentTime, 0.05);
     let next = B.ctx.currentTime + 0.06, step = 0, gone = false;
-    const kick = (t, v = 1) => tone(B, out, t, 'sine', 150, 0.85 * v, 0.002, 0.2, 44, 0.09), snare = (t, v = 1) => { hiss(B, out, t, 'bandpass', 1900, 0.7, 0.5 * v, 0.002, 0.13); tone(B, out, t, 'triangle', 210, 0.3 * v, 0.002, 0.09, 140); }, hat = (t, v, d = 0.03) => hiss(B, out, t, 'highpass', 8200, 0.7, 0.16 * v, 0.001, d);
-    const bass = (t, n, d, v = 0.34) => { const f = B.ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 5; f.frequency.setValueAtTime(race ? 1100 : 480, t); f.frequency.exponentialRampToValueAtTime(140, t + d); const g = env(B, out, t, v, 0.006, d); f.connect(g); for (const k of [0, 0.12]) { const o = B.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + k); o.connect(f); o.start(t); o.stop(t + d + 0.08); } };
-    const pad = (t, ns, d, v) => { const f = B.ctx.createBiquadFilter(), g = B.ctx.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(race ? 1500 : 1900, t + d * 0.6); f.frequency.linearRampToValueAtTime(600, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + d * 0.25); g.gain.linearRampToValueAtTime(0.0001, t + d * 1.08); f.connect(g).connect(out); for (const n of ns) for (const k of [-0.07, 0.07]) { const o = B.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + k); o.connect(f); o.start(t); o.stop(t + d * 1.1); } };
+    const kick = (t, v = 1) => tone(B, out, t, 'sine', 150, 0.85 * v, 0.002, 0.2, 44, 0.09), hat = (t, v, d = 0.03) => hiss(B, out, t, 'highpass', 8200, 0.7, 0.16 * v, 0.001, d);
+    const bass = (t, n, d, v = 0.34) => { const f = B.ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 5; f.frequency.setValueAtTime(480, t); f.frequency.exponentialRampToValueAtTime(140, t + d); const g = env(B, out, t, v, 0.006, d); f.connect(g); for (const k of [0, 0.12]) { const o = B.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + k); o.connect(f); o.start(t); o.stop(t + d + 0.08); } };
+    const pad = (t, ns, d, v) => { const f = B.ctx.createBiquadFilter(), g = B.ctx.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(1900, t + d * 0.6); f.frequency.linearRampToValueAtTime(600, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + d * 0.25); g.gain.linearRampToValueAtTime(0.0001, t + d * 1.08); f.connect(g).connect(out); for (const n of ns) for (const k of [-0.07, 0.07]) { const o = B.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n + k); o.connect(f); o.start(t); o.stop(t + d * 1.1); } };
     function beat(t, s) {
-      const C = CH[race ? 'race' : 'menu'], bar = Math.floor(s / 16), c = C[bar % C.length], k = s % 16, part = Math.floor(bar / 8) % 4;
-      if (race) {
-        if (k === 0 || k === 10 || (k === 7 && bar % 2)) kick(t); if (k === 4 || k === 12) snare(t); if (bar % 4 === 3 && (k === 14 || k === 15)) snare(t, 0.5); if (part !== 2 || bar % 8 > 3) { if (k % 2 === 0) hat(t, k % 4 === 2 ? 1 : 0.5); if (k === 14) hat(t, 0.8, 0.12); }
-        if ([0, 3, 6, 8, 11, 14].includes(k)) bass(t, c[0] - (k === 11 ? -12 : 0) - 0, six * (k === 0 ? 2.6 : 1.7)); const a = c[1 + ((k * 3 + (k >> 2)) % 4)] + 12 * (1 + ((k >> 1) % 2)); if (part !== 0 || bar % 8 > 3) tone(B, out, t, 'square', hz(a), 0.045, 0.002, 0.09); if (k === 0) pad(t, c.slice(1, 4), six * 16, 0.05);
-        if (part === 1 || part === 3) { const q = s % 64; for (const [at, n] of LEAD) if (at === q) { tone(B, out, t, 'sawtooth', hz(n), 0.07, 0.01, six * 2.6); tone(B, out, t, 'square', hz(n + 0.08), 0.045, 0.01, six * 2.6); } }
-      } else {
-        if (k === 0) pad(t, c.slice(1), six * 16, 0.075); if (k === 0 || k === 8) kick(t, 0.6); if (bar > 1 && (k === 4 || k === 12)) hiss(B, out, t, 'bandpass', 1500, 0.9, 0.2, 0.002, 0.16); if (bar > 1 && k % 2 === 0) hat(t, k % 4 === 2 ? 0.55 : 0.25); if (k === 0 || k === 6 || k === 10) bass(t, c[0] - 12, six * 2.6, 0.26);
-        const a = c[1 + [0, 2, 1, 3, 2, 3, 1, 2][(k >> 0) % 8]] + 12; if (k % 2 === 0 || bar % 4 === 3) tone(B, out, t, 'triangle', hz(a), 0.12, 0.004, 0.24); if (bar % 8 > 3 && (k === 0 || k === 6 || k === 12)) tone(B, out, t, 'sine', hz(c[3] + 24 - (k === 6 ? 0 : 0)), 0.07, 0.01, 0.6);
-      }
+      const bar = Math.floor(s / 16), c = CH[bar % CH.length], k = s % 16;
+      if (k === 0) pad(t, c.slice(1), six * 16, 0.075); if (k === 0 || k === 8) kick(t, 0.6); if (bar > 1 && (k === 4 || k === 12)) hiss(B, out, t, 'bandpass', 1500, 0.9, 0.2, 0.002, 0.16); if (bar > 1 && k % 2 === 0) hat(t, k % 4 === 2 ? 0.55 : 0.25); if (k === 0 || k === 6 || k === 10) bass(t, c[0] - 12, six * 2.6, 0.26);
+      const a = c[1 + [0, 2, 1, 3, 2, 3, 1, 2][k % 8]] + 12; if (k % 2 === 0 || bar % 4 === 3) tone(B, out, t, 'triangle', hz(a), 0.12, 0.004, 0.24); if (bar % 8 > 3 && (k === 0 || k === 6 || k === 12)) tone(B, out, t, 'sine', hz(c[3] + 24), 0.07, 0.01, 0.6);
     }
-    return { kind, tick() { if (gone) return; const T = B.ctx.currentTime; if (next < T - 0.3) next = T + 0.04; while (next < T + 0.32) { beat(next, step++); next += six; } }, stop() { gone = true; out.gain.setTargetAtTime(0, B.ctx.currentTime, 0.25); setTimeout(() => { out.disconnect(); send.disconnect(); }, 2200); } };
+    return { tick() { if (gone) return; const T = B.ctx.currentTime; if (next < T - 0.3) next = T + 0.04; while (next < T + 0.32) { beat(next, step++); next += six; } }, stop() { gone = true; out.gain.setTargetAtTime(0, B.ctx.currentTime, 0.25); setTimeout(() => { out.disconnect(); send.disconnect(); }, 2200); } };
   }
-  let timer = 0; const tick = () => { if (want && (!band || band.kind !== want)) { if (band) band.stop(); band = play(want); } if (!want && band) { band.stop(); band = null; } if (band) band.tick(); };
+  let timer = 0; const tick = () => { if (want && !band) band = play(); if (!want && band) { band.stop(); band = null; } if (band) band.tick(); };
   return {
     /** once, now: what, how hard */
     play(what, k = 1) { const B = open(); if (!B || !ONE[what]) return; try { ONE[what](B, now(), k); } catch { /* nothing to hear it with */ } },
-    /** 'menu', 'race' or null */
-    music(kind) { want = kind; if (!timer) timer = setInterval(tick, 90); tick(); },
+    /** the title's music, on or off */
+    music(on) { want = on; if (!timer) timer = setInterval(tick, 90); tick(); },
     engine(v, boost, drift, hot, air, on) { if (!eng) { if (!on) return; eng = engine(); if (!eng) return; } eng.set(v, boost, drift, hot, air, on); },
     hush() { if (eng) { eng.stop(); eng = null; } },
     /** how loud the band plays, 0 … 1 (Settings › Sound › background) */
     set loud(v) { level = v; if (bus) bus.mu.gain.setTargetAtTime(0.5 * v, bus.ctx.currentTime, 0.1); },
-    stop() { want = null; clearInterval(timer); timer = 0; if (band) { band.stop(); band = null; } if (eng) { eng.stop(); eng = null; } const b = bus; bus = null; if (b) { b.g.gain.setTargetAtTime(0, b.ctx.currentTime, 0.3); setTimeout(() => b.g.disconnect(), 2600); } },
+    stop() { want = false; clearInterval(timer); timer = 0; if (band) { band.stop(); band = null; } if (eng) { eng.stop(); eng = null; } const b = bus; bus = null; if (b) { b.g.gain.setTargetAtTime(0, b.ctx.currentTime, 0.3); setTimeout(() => b.g.disconnect(), 2600); } },
   };
 }
