@@ -261,7 +261,7 @@ export function createOtherSide(d) {
     { const s = under.update(dt, now, camera, w.light, Math.max(2, camera.position.distanceTo(lookAt.set(P.x, P.y + 1, P.z)))) > 0; if (s) AIR.uAirHalo.value.w = 0; w.submerged(s); }
     cry.update(); fx.update(dt, camera.position); d.lamp(dt);
     if ((seaT -= dt) <= 0) { seaT = 0.5; const s = land(P.x, P.z, {}); sea = Math.max(0, Math.min(1, s.h < 0 ? 1 : 1 - (s.h - 0.3) / 7)); }
-    sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('beach', sea * 0.6); if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); if (wing.active) { const k = wing.readout.speed / 330; sfx.loop('wind', 0.4 + 0.6 * Math.min(1, k), 0.85 + 0.45 * Math.min(1, k)); } sfx.update();
+    sfx.listen(P.x, P.z); if (sea > 0.02) sfx.loop('amb:beach', sea * 0.6); const below = d.deepSound(dt, { eye: under.depth, surf: surfAt(P.x, P.z), hs }); if (P.swim && !below) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); if (wing.active) { const k = wing.readout.speed / 330; sfx.loop('wind', 0.4 + 0.6 * Math.min(1, k), 0.85 + 0.45 * Math.min(1, k)); } sfx.update();
     d.emoji(dt); d.radio();
     d.net.update(dt, d.state({ x: P.x, y: P.y, z: P.z, rm: null, face: P.face, speed: hs, swim: P.swim, grounded: P.grounded, sitting: false, fishing: false, md: ufo.riding ? 'u' : wing.active ? 'w' : hook.md || (P.swim && d.suited() ? 's' : ''), bt: d.mask.id, wx: base.x, wz: base.z }));
     if (!passage.on && !thrown.on) d.progress.exploreOver(P.x, P.z, wing.active ? 1 : ufo.riding ? 0 : undefined); // (from the UFO only what lies right under it: it goes ten times as fast)

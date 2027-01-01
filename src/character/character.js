@@ -874,7 +874,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   const tg = { ...cur };
   let asleep = false, phase = 0, breathT = 0, blinkT = 2, moveW = 0, runW = 0, airT = 0;
   let gaitS = 0, mocapW = 0, soleY = null, bankA = 0, lastFace = null; const gait = {}, runLate = new Array(NB).fill(0), dashQ = Array.from({ length: NB }, () => new THREE.Quaternion()), dashP = new THREE.Vector3();
-  let swimU = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
+  let swimU = 0, swimPer = 0, swimW = 0, edgeT = -1, edgeDrop = 0;
   const mk = () => Array.from({ length: NB }, () => new THREE.Quaternion());
   const neckQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion();
   const walkQ = mk(), runQ = mk(), walkP = new THREE.Vector3(), runP = new THREE.Vector3(), swimQ = mk(), swimP = new THREE.Vector3();
@@ -905,6 +905,8 @@ export function createCharacter(scene, { cull = false } = {}) {
     get fit() { return { hip: rest[0].y * SCALE, unit: dropK * SCALE, skirt: !!spec && BOTTOMS[spec.bottom].g.type === 'skirt' }; },
     /** true while hauling out of the water (input should wait) */
     get edging() { return edgeT >= 0; },
+    /** the swim's round: where in it (goes on counting), rounds a second, and how much of the pose is it (0: treading water) */
+    get swimBeat() { return { u: swimU, per: swimPer, w: swimW }; },
     /** play the grab-the-bank clip; drop = how far below the new ground the body started (world m) */
     edge(drop) { edgeT = 0; edgeDrop = Math.min(1.4, drop) / SCALE; },
     /** play a mocap clip over the body (null stops it, fading back) */
@@ -1151,7 +1153,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       // swimming: breaststroke while moving, treading water (procedural) when still
       const swT = !target && p.swim ? sat((speed - 0.15) / 0.6) : 0;
       swimW += (swT - swimW) * Math.min(1, dt * 4);
-      if (p.swim && speed > 0.05) swimU += dt * Math.min(2.4, Math.max(0.7, speed / SCALE / MOCAP.swim.speed)) / MOCAP.swim.duration;
+      if (p.swim && speed > 0.05) { swimPer = Math.min(2.4, Math.max(0.7, speed / SCALE / MOCAP.swim.speed)) / MOCAP.swim.duration; swimU += dt * swimPer; }
       if (swimW > 0.001) {
         sampleClip(MOCAP.swim, swimU, swimQ, swimP);
         if (hk !== 1) swimP.multiplyScalar(hk);

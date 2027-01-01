@@ -54,6 +54,7 @@ export function nearestLand(x, z, sampleFn = sample, reach = 900, kindFn = biome
 
 /**
  * ctx: { P, progress, tt, sfx, hero, buzz, onFaint(spot) → void (put the diver there), heightAt(x, z) (the waves),
+ *        plunge(): one goes under, for its sound ·
  *        tank() → true with a diving suit on: the breath does not run out · quick() → how much quicker one goes up and down,
  *        elsewhere() → null, or another land than home's to dive by: its (x, z) → { h } (the other side: other/) }
  */
@@ -121,7 +122,7 @@ export function createDive(ctx) {
     start() {
       if (!this.canDive()) return false;
       P.dive = true; P.diveVy = -SINK; P.vy = -2.2; toSurface = false; duck = 0.9; idleTop = 0; // (head first under, a body length down)
-      if (ctx.sfx && ctx.sfx.play) ctx.sfx.play('bigSplash', { jitter: 0.1, vol: 0.5 });
+      if (ctx.plunge) ctx.plunge(); // (its sound: deepSound.js)
       if (ctx.splash) ctx.splash(P.x, P.z);
       return true;
     },

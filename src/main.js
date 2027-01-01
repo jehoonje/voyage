@@ -153,6 +153,7 @@ import { createHunting, HARPOON } from './hunting.js';
 import { createOcean } from './ocean.js';
 import { createUnderwater, causticize } from './underwater.js';
 import { createDive } from './dive.js';
+import { createDeepSound } from './deepSound.js';
 import { createSeaModels } from './seaModels.js';
 import { createSeaFlora } from './seaFlora.js';
 import { createSeaLife } from './seaLife.js';
@@ -1118,7 +1119,7 @@ vehicles.setGate((x, z, y) => hunting.gate(x, z) || bridges.gate(x, z, y));
 vehicles.setDecks((x, z, y) => bridges.rideAt(x, z, y)); // (over the timber bridges by the plazas)
 // diving under the sea, the breath it takes, and coming to on the shore when it runs out (dive.js)
 const dive = createDive({
-  P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z),
+  P, progress, tt, sfx, buzz: (k) => buzz(k), heightAt: (x, z) => ocean.heightAt(x, z), plunge: () => deepSound.plunge(),
   splash: (x, z) => (side.on ? side.splash(x, z) : ocean.spray(x, 0.1, z, 16, 3, 0.5)),
   onFaint: (spot) => { if (side.on) { side.place(spot.x, spot.z, spot.face); return; } if (hunting.scoped) hunting.leaveScope(); placeAt(spot.x, spot.z, spot.face); refreshContext(); },
   more: () => rewards.breath(), // (a small tank at the belt)
@@ -2557,7 +2558,7 @@ addEventListener('keydown', (e) => { if (e.code === 'KeyL' && !e.repeat && vehic
 addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && started && !hunting.scoped && !map.open && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) driverView.toggle(); });
 
 /* the sound beds: what goes on around the player, each frame (one-shots are played where they happen) */
-const soundscape = createSoundscape();
+const soundscape = createSoundscape(), deepSound = createDeepSound({ P, hero, sfx, radio });
 function sounds(sky, dt) {
   vehicles.lampGlow(Math.max(env.light.night, env.light.dusk * 0.6)); // headlights read strongest in the dark
   sfx.listen(P.x, P.z);
@@ -2571,7 +2572,8 @@ function sounds(sky, dt) {
   }
   const fly = glider.readout;
   if (fly) sfx.loop('wind', 0.45 + 0.55 * Math.min(1, fly.speed / 60), 0.9 + 0.25 * Math.min(1, fly.speed / 60));
-  if (P.swim) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, Math.hypot(P.vx, P.vz) / 2.5));
+  const hs = Math.hypot(P.vx, P.vz), below = deepSound.update(dt, { eye: underwater.depth, surf: P.swim ? ocean.heightAt(P.x, P.z) : 0, hs }); // (under the sea: what one hears there)
+  if (P.swim && !below) sfx.loop('swim', 0.25 + 0.75 * Math.min(1, hs / 2.5)); // (the splashing of it, up on the face of the water)
   for (const f of fires.list) { // a fire crackles for whoever is near it
     if (f.level < 0.05) continue;
     const k = sfx.near(f.x, f.z) * Math.min(1, f.level * 1.2);
@@ -3090,6 +3092,7 @@ const SIDE_NEEDS = {
   hookWorn: () => wornNow() && grappleOwned(), hookHands, hookModel, hookMoves: (afoot, g) => grMoves(afoot, g),
   hookUi(show, lift, ready, busy) { if (hookBtn.hidden === show) hookBtn.hidden = !show; for (const [k, v] of [['ready', ready], ['on', busy], ['drop', false]]) hookBtn.classList.toggle(k, v); if (document.body.classList.contains('hook-on') !== lift) document.body.classList.toggle('hook-on', lift); },
   mask: { update(dt, now, posed) { animals.load(); mask.update(dt, now, posed); }, get eye() { return mask.eye; }, get id() { return mask.id; } },
+  deepSound: (dt, o) => deepSound.update(dt, o),
   onEnter() { ctxBtn.hidden = true; ctxAlt.hidden = true; ctxMode = ''; ctxBtn.dataset.mode = ''; hookBtn.hidden = true; for (const c of ['aboard', 'busy', 'fight', 'observing', 'hook-on', 'in-room']) document.body.classList.remove(c); },
   onHome() { hubTick(true); wdb.nearby(P.x, P.z, true).then(loadNearby); refreshContext(); saveAll(); },
   /** your own pace and jump: the level's, and what you have eaten */

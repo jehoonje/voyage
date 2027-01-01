@@ -23,6 +23,7 @@
 const BASE = 'assets/sfx/';
 import { soundBuzz } from './haptics.js';
 import { PLAZA_TRACKS, nextTrack } from './plazaMusic.js';
+import { airAt, waterAt, bedAt } from './deepSound.js';
 export const SOUNDS = {
   jump: { file: '01_jump.mp3', vol: 0.5 },
   fishCast: { file: '02_fishing_cast.mp3', vol: 0.6 },
@@ -49,6 +50,10 @@ export const SOUNDS = {
   splash3: { file: '21_splash_step_3.mp3', vol: 0.55 },
   splash4: { file: '21_splash_step_4.mp3', vol: 0.6 },
   bigSplash: { file: '22_big_splash.mp3', vol: 0.2 }, // into the water from a height: a dive, a fall, a landing
+  // under the sea (deepSound.js), all as loud to the ear as swimming on top of it. sea: in the water itself · ear: at one's own ears (they carry the change in them)
+  stroke: { file: '23_underwater_stroke.mp3', vol: 0.82, sea: true },
+  plunge: { file: '24_plunge_under.mp3', vol: 1.35, ear: true },
+  surfacing: { file: '25_break_surface.mp3', vol: 0.55, ear: true },
 };
 // the place ambiences: very soft, a bed under everything, slow to come and go
 for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rainy', 'grassfield', 'grassfield-night', 'grassfield-rainny',
@@ -57,6 +62,7 @@ for (const n of ['beach', 'beach-rainny', 'forest', 'forest-night', 'forest-rain
   'swamp', 'swamp-night', 'swamp-rainy']) { // (the swamps, swamp.js)
   SOUNDS['amb:' + n] = { file: 'amb/' + n + '.mp3', vol: 0.24, loop: true, lazy: true, glide: 1.6 };
 }
+SOUNDS['amb:underwater'] = { file: 'amb/underwater.mp3', vol: 1, loop: true, lazy: true, glide: 0.3, sea: true }; // (there at once, as the eye goes under)
 const MUSIC = 0.6; // the menus' music, at full level (the tracks are mastered quiet)
 const MASTER = 0.17; // the whole lot, kept well under the game: a soft layer, not a soundtrack
 const HEAR = 26; // a sound out in the world fades to nothing this far away (m)
@@ -100,6 +106,15 @@ function createSfx() {
   // menu music: one <audio> per track, routed through Web Audio so its level can be set (and faded) everywhere,
   // iPhones included (they ignore an <audio>'s own volume)
   const tracks = new Map();
+  // under the sea (sea()): the air's sounds go through a veil (two low-passes, one after the other, and a level), and so does the plazas' music;
+  // what is in the water has a way round it (seaBus, seaBed), and what is at one's ears has too (earBus)
+  let airV = null, plazaV = null, seaBus = null, seaBed = null, seaF = null, seaG = null, bedF = null, earBus = null, eye = 0, eyeWas = 0, asked = false;
+  const veil = (to) => { const a = ctx.createBiquadFilter(), b = ctx.createBiquadFilter(), g = ctx.createGain(); for (const f of [a, b]) { f.type = 'lowpass'; f.Q.value = 0.6; f.frequency.value = 20000; } a.connect(b).connect(g).connect(to); return { a, b, g, in: a }; };
+  function steep() { // every filter to where the depth of the eye has it
+    const t = ctx.currentTime, cross = eye > 0 !== eyeWas > 0, k = cross ? 0.045 : 0.2, set = (p, v) => p.setTargetAtTime(v, t, k), A = airAt(eye), W = waterAt(eye), B = bedAt(eye); eyeWas = eye;
+    for (const v of [airV, plazaV]) { set(v.a.frequency, A.hz); set(v.b.frequency, A.hz); set(v.g.gain, A.gain); }
+    set(seaF.frequency, W.hz); set(seaG.gain, W.gain); set(bedF.frequency, B.hz);
+  }
   let musicBus = null, wantTrack = null, wantLevel = 0, wantFade = 1.2;
   function track(name) {
     let t = tracks.get(name);
@@ -140,7 +155,7 @@ function createSfx() {
       plazaEl = new Audio(); plazaEl.preload = 'auto'; plazaEl.crossOrigin = 'anonymous';
       plazaEl.addEventListener('ended', () => { if (plazaWant > 0) plazaPlay(); }); // the next piece
       plazaGain = ctx.createGain(); plazaGain.gain.value = 0;
-      ctx.createMediaElementSource(plazaEl).connect(plazaGain).connect(ctx.destination);
+      ctx.createMediaElementSource(plazaEl).connect(plazaGain).connect(plazaV.in);
     }
     plazaGain.gain.setTargetAtTime((bgOn ? bgVol : 0) * plazaWant, ctx.currentTime, 0.5);
     if (plazaWant > 0) {
@@ -162,6 +177,7 @@ function createSfx() {
     master.gain.setTargetAtTime(fxLevel(), t, 0.08);
     uiBus.gain.setTargetAtTime(fxLevel(), t, 0.08);
     ambBus.gain.setTargetAtTime(ambLevel(), t, 0.08);
+    for (const [b, v] of [[seaBus, fxLevel()], [earBus, fxLevel()], [seaBed, ambLevel()]]) b.gain.setTargetAtTime(v, t, 0.08);
     musicBus.gain.setTargetAtTime(musicLevel(), t, 0.08);
     if (plazaEl) plazaApply(); // (the plaza's music under the background's volume too)
   }
@@ -195,8 +211,12 @@ function createSfx() {
       world = ctx.createBiquadFilter(); world.type = 'lowpass'; world.Q.value = 0.7; world.frequency.value = muffled ? MUFFLE_HZ : 20000;
       duck = ctx.createGain(); duck.gain.value = muffled ? MUFFLE_GAIN : 1;
       world.connect(duck).connect(ctx.destination);
-      master = ctx.createGain(); master.gain.value = fxLevel(); master.connect(world);
-      ambBus = ctx.createGain(); ambBus.gain.value = ambLevel(); ambBus.connect(world); // the place ambiences
+      master = ctx.createGain(); master.gain.value = fxLevel(); airV = veil(world); plazaV = veil(ctx.destination); master.connect(airV.in);
+      ambBus = ctx.createGain(); ambBus.gain.value = ambLevel(); ambBus.connect(airV.in); // the place ambiences
+      seaF = ctx.createBiquadFilter(); seaF.type = 'lowpass'; seaF.Q.value = 0.5; seaF.frequency.value = 480; seaG = ctx.createGain(); seaG.gain.value = 0.35; bedF = ctx.createBiquadFilter(); bedF.type = 'lowpass'; bedF.Q.value = 0.5; bedF.frequency.value = 1500;
+      seaBus = ctx.createGain(); seaBus.gain.value = fxLevel(); seaBus.connect(seaF).connect(seaG).connect(world);
+      seaBed = ctx.createGain(); seaBed.gain.value = ambLevel(); seaBed.connect(bedF).connect(world);
+      earBus = ctx.createGain(); earBus.gain.value = fxLevel(); earBus.connect(world);
       uiBus = ctx.createGain(); uiBus.gain.value = fxLevel(); uiBus.connect(ctx.destination);
       musicBus = ctx.createGain(); musicBus.gain.value = musicLevel(); musicBus.connect(ctx.destination);
       for (const name in SOUNDS) if (!SOUNDS[name].lazy) load(name);
@@ -236,6 +256,12 @@ function createSfx() {
       duck.gain.setTargetAtTime(muffled ? MUFFLE_GAIN : 1, t, muffled ? 0.06 : 0.12);
     },
     get muffled() { return muffled; },
+    /** the ears are d m under the sea (0: over it): call each frame while they are (deepSound.js); not called, they are dry again at the next update() */
+    sea(d) { asked = true; eye = Math.max(0, +d || 0); },
+    /** the depth the ears are at — testing aid, with what the air's sounds are cut to */
+    get deep() { return { eye, hz: airV ? airV.a.frequency.value : 0, gain: airV ? airV.g.gain.value : 0 }; },
+    /** have this sound in, it may be wanted any moment */
+    fetch(name) { if (ctx && !buffers.has(name)) load(name); },
     /** the background: the menus' music and the place ambiences (forest, beach, river …) */
     get bgEnabled() { return bgOn; },
     set bgEnabled(v) {
@@ -274,21 +300,24 @@ function createSfx() {
     },
     /** where the ears are (the player), for sounds placed in the world */
     listen(x, z) { listener.x = x; listener.z = z; },
-    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false } = {}) {
+    play(name, { vol = 1, rate = 1, at = null, jitter = 0.06, ui = false, pan = 0 } = {}) {
       soundBuzz(name, { rate, vol, far: at ? Math.hypot(at.x - listener.x, at.z - listener.z) : 0 }); // (the iOS app: a tap in the hand too)
       if (!ctx || !on || ctx.state !== 'running') return;
       const b = buffers.get(name), S = SOUNDS[name];
       if (!b || !S) return;
-      const g = S.vol * vol * near(at);
+      // with the ears under water, what one does there oneself is in the water too, and a little softer; what is far off, up on the land, is not
+      const wet = eye > 0 && !S.ui && !ui && !S.ear, own = wet && !S.sea && (!at || (eye > 2 && Math.hypot(at.x - listener.x, at.z - listener.z) < 12));
+      const g = S.vol * vol * near(at) * (own ? 0.8 : 1);
       if (g < 0.01) return;
       const src = ctx.createBufferSource(), gain = ctx.createGain();
       src.buffer = b;
       src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * jitter);
       gain.gain.value = g;
-      src.connect(gain).connect(S.ui || ui ? uiBus : master); // (an interface sound stays clear while the world is muffled)
+      let end = gain; if (pan && ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = pan; gain.connect(end); }
+      src.connect(gain); end.connect(S.ui || ui ? uiBus : S.ear ? earBus : S.sea || own ? seaBus : master); // (an interface sound stays clear while the world is muffled)
       src.start();
       // your own sounds come back off the cliffs round you (echo.js): later, quieter, duller
-      if (!at && !S.ui && !ui && !S.loop) for (const e of echoes) {
+      if (!at && !S.ui && !ui && !S.loop && !wet && !S.sea && !S.ear) for (const e of echoes) {
         const s2 = ctx.createBufferSource(), g2 = ctx.createGain(), lp = ctx.createBiquadFilter();
         s2.buffer = b; s2.playbackRate.value = src.playbackRate.value;
         lp.type = 'lowpass'; lp.frequency.value = 2600 / (1 + e.delay);
@@ -346,13 +375,15 @@ function createSfx() {
     },
     /** once a frame, after everything has asked for its beds: glide each toward its level */
     update() {
+      if (!asked) eye = 0; asked = false;
+      if (ctx && (eye > 0 !== eyeWas > 0 || Math.abs(eye - eyeWas) > 0.15)) steep();
       for (const [name, bed] of beds) {
         const want = bed.asked ? bed.want : 0;
         bed.asked = false; bed.want = 0;
         if (!ctx || ctx.state !== 'running') continue;
         const b = buffers.get(name), S = SOUNDS[name], on0 = S.lazy ? 0.002 : 0.01;
         if (!bed.src && want > on0 && b) {
-          bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(isBg(name) ? ambBus : master);
+          bed.gain = ctx.createGain(); bed.gain.gain.value = 0; bed.gain.connect(S.sea ? seaBed : isBg(name) ? ambBus : master);
           bed.src = ctx.createBufferSource(); bed.src.buffer = b; bed.src.loop = true;
           const a = b.loopA || 0, z = b.loopZ || b.duration;
           if (a > 0 || z < b.duration) { bed.src.loopStart = a; bed.src.loopEnd = z; }
