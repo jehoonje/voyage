@@ -3295,12 +3295,13 @@ function stepInner(now) {
   last = now;
   if (sizeChanged()) resize(); // the screen changed under us without saying so (see resize)
   if (creator.active) { creator.frame(dt); return; }
-  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); curl.early(P); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); return; }
+  if (!started) { if (!startScreen.hidden || !introScreen.hidden) driftBg(dt); curl.early(P); world.warm(renderer, camera, post.target); modelWarmer.tick(dt); draw(now); if (!wait.on) autoRes(now); return; } // (and as sharp as the phone keeps up with, as in the game: left out here, the sign-in card's land was drawn at full size however slow it ran)
 
   folk.setAwake(!side.busy && !twister.on);
   lensSide.tick(dt); // a sky lens called to: it answers, and takes you (other/)
   rollSide.tick(dt, tour.active || lensSide.busy || whorlSide.busy || twister.on); // (and the hidden way at the end of the autumn walk: roll/)
   whorlSide.tick(dt, tour.active || lensSide.busy || rollSide.busy || twister.on); // (and the tree in a basin of the great meadows, called to: whorl/)
+  if (side.on || side.covered || twister.on) bots.rest(); // (they are not moved on meanwhile: no name stays on the page where it last stood)
   if (side.on) { side.step(dt, now); lastFrameAt = performance.now(); return; }
   if (side.covered) { farland.update(P.x, P.z, env.light, 12); lastFrameAt = performance.now(); return; } // (nothing of home shows through the light: its time goes to getting the other side ready)
   if (twister.on) { curl.lay(); pets.away(); try { tornadoStep(dt, now); } catch (e) { twister.abort(); env.water.visible = true; throw e; } if (!twister.on) env.water.visible = true; return; } // (carried off: on the ground again whatever happens)
@@ -4170,7 +4171,11 @@ function bgPose() {
   camera.updateMatrixWorld();
 }
 function setBg(x, z) { bg.x = x; bg.z = z; bg.h = sample(x, z).h; bgPose(); }
-function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(camera.position.x, camera.position.z, env.light, wait.on ? 14 : 4); camera.updateMatrixWorld(); echoes.drift(dt, performance.now()); }
+function driftBg(dt) { bg.t += dt; bg.a += dt * 0.035; bgPose(); farland.update(camera.position.x, camera.position.z, env.light, wait.on ? 14 : 4); camera.updateMatrixWorld(); echoes.drift(dt, performance.now());
+  // once the sheet is off it (until then all of it is drawn, for its shaders and to be up on the graphics card): the
+  // land in view only, its far trees the lighter ones, and not the explorer, who stands out of sight somewhere
+  if (!wait.on) { world.cull(camera, bg.x, bg.z, env.shadowBox); hero.root.visible = false; }
+}
 {
   const [x, z] = findSpawn();
   world.update(x, z, true);

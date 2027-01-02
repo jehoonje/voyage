@@ -87,6 +87,13 @@ function run(frame, sec, { cap = 0, from } = {}) {
   ok('...and the game reads it from the address', /\[\?&\]sharp=/.test(main) && main.includes('max: SHARP_MAX'));
   ok('phones climb to 90% unless the address says otherwise, computers to full', main.includes("matchMedia('(pointer: coarse)').matches ? 0.9 : 1"));
 }
+// the sign-in card's land (jehoon, Jan 2: 20 fps there): none of the game's savings ran before one had gone in
+{
+  const main = (await import('fs')).readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), line = main.split('\n').find((l) => l.startsWith('  if (!started) {')) || '', bg = main.slice(main.indexOf('function driftBg(dt)'), main.indexOf('function driftBg(dt)') + 1100);
+  ok('behind the sign-in card too the picture is as sharp as the phone keeps up with, once the sheet is off it', /draw\(now\); if \(!wait\.on\) autoRes\(now\); return;/.test(line));
+  ok('...of the land only what is in view, and not the explorer out of sight', /if \(!wait\.on\) \{ world\.cull\(camera, bg\.x, bg\.z, env\.shadowBox\); hero\.root\.visible = false; \}/.test(bg));
+  ok('...who is there again on every way in: the walk, the game, the wardrobe', (main.match(/hero\.root\.visible = true;/g) || []).length >= 5 && /function beginTour\(\)[\s\S]{0,420}hero\.root\.visible = true;/.test(main) && /function openCreator[\s\S]{0,1100}hero\.root\.visible = true;/.test(main) && /getElementById\('start'\)\.hidden = true;\s+hero\.root\.visible = true;/.test(main));
+}
 // cost of climbing back, for the report
 console.log(`     pixels at full vs ${RES_MIN}: ×${(1 / (RES_MIN * RES_MIN)).toFixed(2)}`);
 console.log(fail ? `\n${fail} FAILED` : '\nall passed'); process.exit(fail ? 1 : 0);
