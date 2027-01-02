@@ -26,7 +26,8 @@ export function createTidePlace({ renderer, C, Q }) {
   P.stones(0x5f5c55, 1.9);
   P.add(function* () { // the great falls themselves, as they stand out there
     falls = makeFalls(P.env, FALLS); falls.group.position.set(-LAND.at.x, 0, -LAND.at.z); falls.group.updateMatrixWorld(true); falls.group.traverse((m) => { if (m.isMesh) m.frustumCulled = true; }); const M = falls.group.userData.mistU; M.uC.value.x -= LAND.at.x; M.uC.value.z -= LAND.at.z; M.uPx.value = Math.min(devicePixelRatio, 2) * 0.8; const W = {}; for (const m of falls.group.children) { // (where the way has been cut through the land, their rock and their river have gone with it)
-      if (!m.isMesh || !m.geometry.index) continue; const a = m.geometry.attributes.position, ix = m.geometry.index.array, keep = [], near = (i) => { const w = P.lay().way(a.getX(i) - LAND.at.x, a.getZ(i) - LAND.at.z, W); return !!w && w.d < 40; }; for (let i = 0; i < ix.length; i += 3) if (!near(ix[i]) && !near(ix[i + 1]) && !near(ix[i + 2])) keep.push(ix[i], ix[i + 1], ix[i + 2]); m.geometry.setIndex(keep); } P.scene.add(falls.group); yield;
+      if (!m.isMesh || !m.geometry.index) continue; const a = m.geometry.attributes.position, ix = m.geometry.index.array, keep = [], river = m.name === 'falls-river', near = (i) => { const x = a.getX(i), z = a.getZ(i), w = P.lay().way(x - LAND.at.x, z - LAND.at.z, W); return !!w && w.d < 40 || river && Math.hypot(x - FALLS.x, z - FALLS.z) > 120; }; // (and of the river above them only what comes over the lip: the land it ran in has been smoothed out)
+      for (let i = 0; i < ix.length; i += 3) if (!near(ix[i]) && !near(ix[i + 1]) && !near(ix[i + 2])) keep.push(ix[i], ix[i + 1], ix[i + 2]); m.geometry.setIndex(keep); } P.scene.add(falls.group); yield;
   }, 0.6);
   /* and cliffs of our own out in the sea, each with a fall of its own, where a bend looks straight at it: [x, z, which way it looks (rad), how wide, how high] */
   P.add(function* () {
