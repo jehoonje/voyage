@@ -20,11 +20,11 @@ export function groundMaterial({ way = false, at, U, heave = null, uSwT = null }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 aTint, aKind; varying vec4 vTint, vKind; varying vec3 vWP;
 #ifdef WAY
-attribute vec3 aWay; attribute vec4 aGlow; varying vec3 vWay, vGlow;
+attribute vec3 aWay; attribute vec2 aIsl; attribute vec4 aGlow; varying vec3 vWay, vGlow; varying vec2 vIsl;
 #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
 vTint = aTint; vKind = aKind; vWP = position;
 #ifdef WAY
-vWay = aWay; vGlow = aGlow.rgb;
+vWay = aWay; vIsl = aIsl; vGlow = aGlow.rgb;
 #endif`).replace('#include <shadowmap_vertex>', `
 #if defined( HEAVES ) && defined( USE_SHADOWMAP )
 { vec2 g; worldPosition.y += swellAt(worldPosition.xz, g); }
@@ -33,7 +33,7 @@ vWay = aWay; vGlow = aGlow.rgb;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D uAirNoise; uniform float uT, uFast; uniform vec3 uSunDir; varying vec4 vTint, vKind; varying vec3 vWP; float gGlow = 0.;
 #ifdef WAY
-varying vec3 vWay, vGlow;
+varying vec3 vWay, vGlow; varying vec2 vIsl;
 #endif
 ${N_GLSL}
 ${WIND_GLSL}
@@ -44,7 +44,7 @@ ${heave ? swellGlsl(heave) : ''}`).replace('#include <color_fragment>', `
   if (kb > .01) nap += (gN(p * 1.1) - .5) * .2 * kb; if (ke > .01) nap += (gN(p * 3.7 + 5.) - .5) * .32 * ke; if (kg > .01) nap += (gN(p * 15. - 3.) - .5) * .5 * kg;
   float in_ = 0., o = 99.;
 #ifdef WAY
-  o = max(vWay.y, vWay.z); in_ = smoothstep(.5, -.3, o);
+  o = max(max(vWay.y, vWay.z), min(vIsl.x, vIsl.y)); in_ = smoothstep(.5, -.3, o);
 #endif
   float w = .5; if (tall * (1. - in_) > .02 && d < 1300.) { // long grass, laid over and combed by the wind, and its waves going over it
     vec2 D, f = leaLay(p + vec2(${at.x.toFixed(1)}, ${at.z.toFixed(1)}), D); D /= max(length(D), .35); w = leaWave(f, uT); float fy = fwidth(f.y);

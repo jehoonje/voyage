@@ -1,7 +1,7 @@
 // What ECHO RACER keeps (저장): with the save, under craft.racer — every app before this one hands it on as it finds it — and, on this device
 // alone, the best run's ghost and who raced lately. No DOM, no three.js.
 import { SHIP, CHIP } from './ships.js';
-import { HOME, cupMaps } from './maps.js';
+import { HOME, cupMaps, keptAs } from './maps.js';
 
 export const LAPS = { 8: 2, 4: 2, 2: 3, attack: 3, versus: 3 };
 const int = (v, a, b) => (Number.isFinite(v) ? Math.max(a, Math.min(b, Math.round(v))) : a);
@@ -38,7 +38,7 @@ export const skills = (n, size, rnd = Math.random) => Array.from({ length: n }, 
 export const PACE = { 8: 0.958, 4: 0.975, 2: 0.972 }, SOFT = { 8: 0.125, 4: 0.09, 2: 0.06 };
 
 /* ---------- on this device ---------- */
-const G = 'voyage.racer.ghost', W = 'voyage.racer.crew', T = 'voyage.racer.cup', own = (k, map) => (map === HOME ? k : `${k}.${map}`); // (the first map's are where they have always been)
+const G = 'voyage.racer.ghost', W = 'voyage.racer.crew', T = 'voyage.racer.cup', own = (k, map) => (map === HOME ? k : `${k}.${keptAs(map)}`); // (the first map's are where they have always been)
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* not kept */ } };
 /** a run, as it was flown: { ship, ms, p: [x, y, z, yaw, …] ten times a second, in tenths (yaw in hundredths) } */
 export const ghost = { get(map = HOME) { const g = read(own(G, map)); return g && Array.isArray(g.p) && g.p.length > 40 && g.p.length < 24000 && g.p.every(Number.isFinite) && Object.hasOwn(SHIP, g.ship) ? g : null; }, set(g, map = HOME) { write(own(G, map), g); } };

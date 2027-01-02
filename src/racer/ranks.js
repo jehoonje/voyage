@@ -7,7 +7,7 @@ import { mapOf } from './maps.js';
 
 export const LEAST = 105e3; // (nobody is that quick: three laps of it at the top speed of the quickest craft, all the way)
 /** three of the crew's times on a map, so that there is always somebody to beat: a hard one, a fair one, a gentle one. Marked as theirs (AI) on the board */
-const CREW = { other: [145230, 155480, 169320], meadow: [138980, 149260, 162700], tide: [137620, 148090, 161350], red: [135710, 145380, 158940], swell: [138440, 148730, 162080], canopy: [137560, 147210, 160490], cinder: [142170, 152640, 166310] }, crewOn = (map) => [['NOVA', 'echo1'], ['Bolt', 'triplex'], ['Ada', 'gemini']].map(([name, ship], i) => ({ name, ship, ms: (CREW[map] || CREW.other)[i], crew: true }));
+const CREW = { other: [145230, 155480, 169320], meadow: [138980, 149260, 162700], tide: [137620, 148090, 161350], red: [135710, 145380, 158940], swell: [141230, 151680, 165120], canopy: [139870, 149820, 163040], cinder: [143340, 154210, 168930] }, crewOn = (map) => [['NOVA', 'echo1'], ['Bolt', 'triplex'], ['Ada', 'gemini']].map(([name, ship], i) => ({ name, ship, ms: (CREW[map] || CREW.other)[i], crew: true }));
 export const CREW_TIMES = crewOn('other');
 const wait = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('late')), ms))]);
 /** one's best on a map sent up; true if it is there (or a better one was) */

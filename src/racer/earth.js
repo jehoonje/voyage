@@ -22,12 +22,12 @@ export function earthMaterial({ kind, way = false, U }) {
   const K = KINDS[kind], m = new THREE.MeshLambertMaterial(), hot = kind === 'ash'; m.defines = way ? { WAY: '' } : {};
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U, { uAirNoise: AIR.uAirNoise });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint, aKind; varying vec4 vTint, vKind; varying vec3 vWP, vUp;\n#ifdef WAY\nattribute vec3 aWay; attribute vec4 aGlow; varying vec3 vWay, vGlow;\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = aTint; vKind = aKind; vWP = position; vUp = normal;\n#ifdef WAY\nvWay = aWay; vGlow = aGlow.rgb;\n#endif');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aTint, aKind; varying vec4 vTint, vKind; varying vec3 vWP, vUp;\n#ifdef WAY\nattribute vec3 aWay; attribute vec2 aIsl; attribute vec4 aGlow; varying vec3 vWay, vGlow; varying vec2 vIsl;\n#endif')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTint = aTint; vKind = aKind; vWP = position; vUp = normal;\n#ifdef WAY\nvWay = aWay; vIsl = aIsl; vGlow = aGlow.rgb;\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D uAirNoise; uniform float uT, uFast; uniform vec3 uSunDir; varying vec4 vTint, vKind; varying vec3 vWP, vUp; float gGlow = 0.; vec3 gHot = vec3(0.);
 #ifdef WAY
-varying vec3 vWay, vGlow;
+varying vec3 vWay, vGlow; varying vec2 vIsl;
 #endif
 ${N_GLSL}${hot ? LAVA : ''}`).replace('#include <color_fragment>', `
 { vec3 c = vTint.rgb * vTint.rgb, N = normalize(vUp); vec2 p = vWP.xz; float y = vWP.y, d = length(vWP - cameraPosition), px = max(length(dFdx(p)), length(dFdy(p))) * .6;
@@ -36,7 +36,7 @@ ${N_GLSL}${hot ? LAVA : ''}`).replace('#include <color_fragment>', `
   ${K.all || ''}
   float steep = 1. - smoothstep(${K.steep}, N.y), in_ = 0., o = 99.;
 #ifdef WAY
-  o = max(vWay.y, vWay.z); in_ = smoothstep(.5, -.3, o); steep *= 1. - in_;
+  o = max(max(vWay.y, vWay.z), min(vIsl.x, vIsl.y)); in_ = smoothstep(.5, -.3, o); steep *= 1. - in_;
 #endif
   if (steep > .01) { vec3 rock; float along = dot(p, normalize(vec2(-N.z, N.x) + 1e-4)); ${K.rock} c = mix(c, rock, steep); nap *= 1. - .6 * steep; }
   c *= 1. + nap;

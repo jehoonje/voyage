@@ -26,7 +26,7 @@ import { LOUNGE, createShuffle } from './tracks.js';
 const shuffle = createShuffle(); // (goes on where it was, when one comes back to race)
 import { SHIPS, SHIP, STATS, CHIP, shipOf } from './ships.js';
 import { rivals, skills, PACE, SOFT, LAPS, ghost as ghosts, crew, cleanRacer, cleanMaps, newCupMaps } from './save.js';
-import { HOME, MAPS, mapOf } from './maps.js';
+import { HOME, MAPS, mapOf, keptAs } from './maps.js';
 import { createMapPick, whereCard } from './mapPick.js';
 import { Q } from '../quality.js';
 import { submit, top, board } from './ranks.js';
@@ -92,7 +92,7 @@ export function createGame(d) {
 
   /* ---------- the maps ---------- */
   /** one's best on a map: { best (ms, 0: none), with (the craft of it) } */
-  const bestOn = (id) => { if (id === HOME) return { best: keep().best, with: keep().with }; const v = cleanMaps(d.racer.maps?.())[id]; return { best: v ? v.best : 0, with: v && Object.hasOwn(SHIP, v.with) ? v.with : 'echo1' }; }, setBest = (id, best, ship) => { if (id === HOME) put({ best, with: ship }); else d.racer.setMaps?.({ ...cleanMaps(d.racer.maps?.()), [id]: { best, with: ship } }); };
+  const bestOn = (id) => { if (id === HOME) return { best: keep().best, with: keep().with }; const v = cleanMaps(d.racer.maps?.())[keptAs(id)]; return { best: v ? v.best : 0, with: v && Object.hasOwn(SHIP, v.with) ? v.with : 'echo1' }; }, setBest = (id, best, ship) => { if (id === HOME) put({ best, with: ship }); else d.racer.setMaps?.({ ...cleanMaps(d.racer.maps?.()), [keptAs(id)]: { best, with: ship } }); };
   const maps = createMapPick(mapsS, { tt, best: (id) => bestOn(id).best, on() { sound.play('move'); d.buzz('light'); }, go: () => picked() }); let lastMap = null;
   /** before the hangar for a run against the clock; from the room, by whoever made it, for everybody there */
   function toMaps() { drop(); show('maps'); maps.fresh(); maps.aim((room && room.map) || lastMap || maps.at, true); }
@@ -181,8 +181,9 @@ export function createGame(d) {
     if (e.what === 'go') { hud.say('GO!'); sound.play('go'); d.buzz('heavy'); return; } if (e.what === 'start') { if (e.k) { hud.say(tt('Perfect start')); sound.play('boost'); d.buzz('medium'); } else { hud.say(tt('Too early'), '', true); sound.play('deny'); } return; }
     if (e.what === 'over') return; view.event(e); if (e.what === 'wreck' && !mine) { const q = view.all[e.c.k].c; if (Math.hypot(q.x - race.you.x, q.z - race.you.z) < 160) sound.play('wreck'); return; } if (!mine && e.what !== 'knock') return;
     if (e.what === 'lap') { const l = race.you.lapT[e.k - 1] ?? 0; if (e.k < race.laps) { const fin = e.k === race.laps - 1; if (fin) hud.say(tt('Final lap'), clock(l)); else hud.say(clock(l)); sound.play(fin ? 'final' : 'lap'); } return; }
+    if (e.what === 'mire') hud.say(tt('Too slow'), '', true);
     if (e.what === 'overheat') hud.say(tt('Overheated'), '', true);
-    sound.play({ spring: 'spring', rock: 'rock', stem: 'stem', wall: 'wall' }[e.what] || e.what, e.k); if (['wall', 'knock', 'land'].includes(e.what)) d.buzz(e.k > 40 ? 'medium' : 'light'); else if (['rock', 'stem', 'wreck', 'overheat', 'jet'].includes(e.what)) d.buzz('heavy'); else if (e.what === 'pad' || e.what === 'turbo') d.buzz('light');
+    sound.play({ spring: 'spring', rock: 'rock', stem: 'stem', wall: 'wall' }[e.what] || e.what, e.k); if (['wall', 'knock', 'land'].includes(e.what)) d.buzz(e.k > 40 ? 'medium' : 'light'); else if (['rock', 'stem', 'wreck', 'overheat', 'jet', 'struck', 'mire'].includes(e.what)) d.buzz('heavy'); else if (e.what === 'pad' || e.what === 'turbo') d.buzz('light');
   }
   let skipIt = false; root.addEventListener('pointerdown', () => { if (state === 'race' && race && race.you.done && endT > 2.6) skipIt = true; }, true); // (home already: a tap, and on to the result)
   let boostWas = false, near = new Map(), lampWas = 9;

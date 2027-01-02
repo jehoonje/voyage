@@ -7,6 +7,7 @@
 //   steer   −1 (right) … 1 (left)          boost   hotter and faster; too hot, and the engine cuts out
 //   brake   the air brake. With the stick over it is a drift: tighter, sliding, and winding up a push that comes on letting go
 import { CHIP } from './ships.js';
+import { touches } from './traps.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const HOVER = 2.1, FALL = 62, LEAP = 24, BODY = 1.9; // m over the ground it rides; m/s² off a crest; m/s up off one at the most; how big it is to run into
@@ -30,6 +31,7 @@ const L_ = {};
 export function drive(C, c, inp, env, dt) {
   const g = c.g, t = g.t; c.said.length = 0;
   if (env.hold) { c.v = 0; c.vx = c.vz = 0; c.y += (C.groundAt(c.s, c.w) + HOVER - c.y) * Math.min(1, dt * 6); c.steer += (inp.steer - c.steer) * Math.min(1, dt * 8); c.boosting = false; return c; }
+  if (c.mire > 0) { sink(C, c, dt); return c; }
   if (c.wreck > 0) { c.wreck -= dt; if (c.wreck <= 0) back(C, c); return c; }
   if (c.safe > 0) c.safe -= dt;
   const boost = !!inp.boost && c.hot <= 0 && !env.done, st = clamp(inp.steer, -1, 1), sx = Math.sin(c.yaw), sz = Math.cos(c.yaw); let vf = c.vx * sx + c.vz * sz, vl = c.vx * sz - c.vz * sx; // (ahead, and to the left)
@@ -63,7 +65,7 @@ export function drive(C, c, inp, env, dt) {
   /* on */
   c.x += c.vx * dt; c.z += c.vz * dt; locate(C, c, env);
   if (C.swell && !c.air) { const q = C.swell.at(c.x, c.z); c.vx -= q.gx * C.swell.pull * dt; c.vz -= q.gz * C.swell.pull * dt; } // (a slope that was not there a moment ago: it slides down it)
-  walls(C, c); if (C.isleAt) isle(C, c); posts(C, c); if (C.jets.length) jets(C, c, env); height(C, c, dt); things(C, c, env);
+  walls(C, c); if (C.isleAt) isle(C, c); posts(C, c); if (C.jets.length) jets(C, c, env); if (C.movers.length) struck(C, c, env, dt); if (C.alleys.length) mire(C, c); height(C, c, dt); things(C, c, env);
   c.stuck = c.v < 16 && !env.done && inp.go !== 0 ? (c.stuck || 0) + dt : 0; if (c.stuck > 1.6) { back(C, c); c.hull = Math.max(c.hull, c.g.hull * 0.65); c.stuck = 0; } // (wedged somewhere: set back on the way)
   const off = wrap(c.yaw - c.way); c.wrong = Math.abs(off) > 2 && c.v > 12 ? c.wrong + dt : 0;
   if (c.hull <= 0) { c.hull = 0; c.wreck = t === 'anyway' ? 0.8 : WRECK; c.heat = 0; c.hot = 0; c.drift = 0; c.kick = c.pad = 0; say(c, 'wreck'); }
@@ -97,6 +99,25 @@ export const ventIn = (j, t) => { const u = (((t + j.ph) % BEAT) + BEAT) % BEAT;
 function jets(C, c, env) {
   if (c.singed > 0) { c.singed -= 1 / 75; return; } for (const j of C.jets) { if (Math.abs(C.ahead(j.s, c.s)) > 14 || ventIn(j, env.t || 0) > 0 || Math.hypot(c.x - j.x, c.z - j.z) > j.r + BODY * 0.7 || c.up > 12) continue; c.singed = 1; c.vx *= 0.72; c.vz *= 0.72; c.vy = Math.max(c.vy, 14); c.heat = Math.min(99, c.heat + 20); if (c.safe <= 0) c.hull -= 26 * (c.g.t === 'anyway' ? 0.5 : 1); say(c, 'jet', 60); return; }
 }
+/** what moves (traps.js): who is caught by it is thrown over it, and has lost most of what speed there was */
+const HIT = {};
+function struck(C, c, env, dt) {
+  if (c.struck > 0) { c.struck -= dt; return; } for (const m of C.movers) { if (Math.abs(C.ahead(m.s, c.s)) > m.reach + 8 || !touches(m, env.t || 0, c.x, c.z, BODY * 0.7, c.up, HIT)) continue;
+    const into = Math.max(20, -(c.vx * HIT.nx + c.vz * HIT.nz)), on = Math.max(30, (c.vx * Math.sin(c.way) + c.vz * Math.cos(c.way)) * (c.g.t === 'heavy' ? 0.62 : 0.4)); c.struck = 0.9; c.vx = Math.sin(c.way) * on + HIT.nx * 16; c.vz = Math.cos(c.way) * on + HIT.nz * 16; c.vy = Math.max(c.vy, 15); c.kick = c.pad = 0; c.drift = 0; if (c.safe <= 0) c.hull -= Math.min(30, 10 + into * 0.16) * (c.g.t === 'anyway' ? 0.5 : 1); say(c, 'struck', into); return; }
+}
+/** the alley it is in, or null */
+const alleyOf = (c) => (c.isle && c.isle.alley && c.lane === c.isle.side ? c.isle : null);
+/** the mire across an alley: who is quick enough skims over it; who is not goes in */
+function mire(C, c) {
+  const q = C.isleAt[c.i] ? alleyOf(c) : null; if (!q) { c.skim = 0; return; } const d = C.ahead(c.s, q.pool.s); if (d < 0 || d > q.pool.len) { if (c.skim > 0 && d > q.pool.len) { say(c, 'skim'); } c.skim = 0; return; }
+  if (c.v >= q.pool.v || c.safe > 0 || c.up > 4) { c.skim = 1; return; } c.mire = MIRE; c.skim = 0; c.heat = Math.min(c.heat, 40); c.kick = c.pad = c.drift = 0; c.boosting = false; if (c.safe <= 0) c.hull = Math.max(6, c.hull - 14); say(c, 'mire');
+}
+/** and down it goes, till it is let out again on the far side, in no great hurry */
+export const MIRE = 1.5; // s
+function sink(C, c, dt) {
+  c.mire -= dt; c.boosting = false; const k = Math.exp(-dt * 6); c.vx *= k; c.vz *= k; c.v = Math.hypot(c.vx, c.vz); c.x += c.vx * dt; c.z += c.vz * dt; c.y += (C.groundAt(c.s, c.w) + 0.35 - c.y) * Math.min(1, dt * 3); c.steer *= k; c.scrape = 0; if (c.mire > 0) return;
+  const q = c.isle; c.mire = 0; if (q && q.pool) set(C, c, q.pool.s + q.pool.len + 10, C.side.w, 52); c.safe = 1.4;
+}
 function posts(C, c) {
   for (const p of C.near[c.i]) {
     const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz), r = p.r + BODY * 0.7; if (d >= r || d < 1e-4) continue;
@@ -123,7 +144,9 @@ function things(C, c, env) {
   if (env.cells) for (let k = 0; k < C.cells.length; k++) { const p = C.cells[k]; if (c.took.has(k)) continue; const d = C.ahead(c.s, p.s); if (d > -3 * far && d < 7 && Math.abs(c.w - p.w) < CELL_R * far && c.up < 7) { c.took.add(k); c.heat = Math.max(0, c.heat - 9); c.hull = Math.min(c.g.hull, c.hull + 3.5); say(c, 'cell', k); } }
 }
 /** back on the course after a wreck */
-export function back(C, c) { const p = C.place(c.s + 4, C.line.w[c.i]); c.x = p.x; c.z = p.z; c.yaw = p.yaw; c.i = p.i; c.f = p.f; c.w = C.line.w[p.i]; c.y = C.groundAt(c.s + 4, c.w) + HOVER + 2; c.vx = Math.sin(p.yaw) * 62; c.vz = Math.cos(p.yaw) * 62; c.vy = 0; c.rate = 0; c.hull = c.g.hull * 0.65; c.safe = 2.4; c.wreck = 0; c.said.push(['back', 1]); }
+/** (whoever was in an alley is set down in it) */
+function set(C, c, s, line, v) { const p = C.place(s, line[C.at(Math.round(s / C.step))]), w = line[p.i]; c.x = p.x; c.z = p.z; c.yaw = p.yaw; c.i = p.i; c.f = p.f; c.w = w; c.y = C.groundAt(s, w) + HOVER + 1; c.vx = Math.sin(p.yaw) * v; c.vz = Math.cos(p.yaw) * v; c.vy = 0; c.rate = 0; }
+export function back(C, c) { if (C.side && C.isleAt[c.i] && alleyOf(c)) set(C, c, c.s + 4, C.side.w, 62); else { const p = C.place(c.s + 4, C.line.w[c.i]); c.x = p.x; c.z = p.z; c.yaw = p.yaw; c.i = p.i; c.f = p.f; c.w = C.line.w[p.i]; c.y = C.groundAt(c.s + 4, c.w) + HOVER + 2; c.vx = Math.sin(p.yaw) * 62; c.vz = Math.cos(p.yaw) * 62; c.vy = 0; c.rate = 0; c.isle = null; } c.hull = c.g.hull * 0.65; c.safe = 2.4; c.wreck = 0; c.said.push(['back', 1]); }
 
 /** two of them together: what they give each other */
 export function knock(a, b) {

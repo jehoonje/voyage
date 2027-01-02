@@ -12,7 +12,7 @@ const GLOW_F = 'varying vec2 vU; uniform vec3 uC; uniform float uK; void main(){
 
 /** d: { w: the other world, renderer, camera, kit, hero (or null) }; race; quiet: no eye of its own (a film) */
 export function createRaceView(d, race) {
-  const { w, renderer, camera, kit, hero, riders = null } = d, scene = w.scene, C = race.C, DUST = C.look.dust || 0x8479d8, sparks = createSparks(scene), track = createTrack(scene, C), trash = [], keep = (o) => { trash.push(o); return o; };
+  const { w, renderer, camera, kit, hero, riders = null } = d, scene = w.scene, C = race.C, DUST = C.look.dust || 0x8479d8, MIRED = { lava: 0xff8a2c, water: 0xbfeeff, bog: 0x8fae4a }[C.look.mire] || 0x8fae4a, sparks = createSparks(scene), track = createTrack(scene, C), trash = [], keep = (o) => { trash.push(o); return o; };
   const cone = keep(new THREE.CylinderGeometry(0.06, 1, 3.2, 20, 8, true).rotateX(-Math.PI / 2).translate(0, 0, -1.6)); { const u = cone.attributes.uv, p = cone.attributes.position; for (let i = 0; i < u.count; i++) u.setY(i, clamp(-p.getZ(i) / 3.2, 0, 1)); }
   const disc = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), eul = new THREE.Euler(0, 0, 0, 'YXZ'), quat = new THREE.Quaternion();
   let seats = 0;
@@ -73,12 +73,13 @@ export function createRaceView(d, race) {
       const a = e.c && all[e.c.k], c = e.c; if (!a) return; const v = { x: c.vx, y: c.vy, z: c.vz }, hue = c.ship.hue[0]; const mine = a === me;
       if (e.what === 'wall') { const s = Math.sign(c.w); sparks.sparks(c.x + c.nx * s * 1.4, c.y, c.z + c.nz * s * 1.4, v, Math.min(30, 8 + e.k * 0.4), 0xffe0a8, 1); if (mine) cam.shake = Math.max(cam.shake, Math.min(0.9, e.k / 70)); }
       else if (e.what === 'rock' || e.what === 'stem') { sparks.sparks(c.x, c.y + 0.5, c.z, v, 26, e.what === 'rock' ? 0xffc08a : 0x9dffcf, 1.3); if (e.what === 'stem') sparks.spores(c.x, c.y + 3, c.z, v); if (mine) cam.shake = Math.min(1.4, 0.4 + e.k / 80); }
+      else if (e.what === 'struck') { sparks.sparks(c.x, c.y, c.z, v, 32, 0xffd0a0, 1.5); if (mine) cam.shake = Math.max(cam.shake, 1.2); } else if (e.what === 'mire') { sparks.boom(c.x, c.y - 1, c.z, { x: v.x * 0.2, y: 4, z: v.z * 0.2 }, MIRED, MIRED); sparks.dust(c.x, c.y - 1, c.z, c.vx * 0.2, c.vz * 0.2, 18, MIRED, 3, 8); if (mine) cam.shake = Math.max(cam.shake, 0.9); } else if (e.what === 'skim') sparks.sparks(c.x, c.y - 1, c.z, v, 26, MIRED, 1.2);
       else if (e.what === 'jet') { sparks.sparks(c.x, c.y, c.z, v, 34, 0xff8a2c, 1.5); sparks.dust(c.x, c.y, c.z, c.vx, c.vz, 10, DUST, 3, 9); if (mine) cam.shake = Math.max(cam.shake, 1.1); }
       else if (e.what === 'spring') sparks.spores(c.x, c.y + 2, c.z, v); else if (e.what === 'wreck') { sparks.boom(c.x, c.y, c.z, v, hue, 0xfff0c8); if (mine) cam.shake = 1.6; } else if (e.what === 'knock') { sparks.sparks((c.x + me.c.x) / 2, c.y, (c.z + me.c.z) / 2, v, 14, 0xffffff, 0.8); cam.shake = Math.max(cam.shake, 0.3); }
       else if (e.what === 'cell') sparks.cell(c.x, c.y + 0.4, c.z, v, 0x9fe8ff); else if (e.what === 'pad' || e.what === 'turbo' || e.what === 'pulse') sparks.sparks(c.x, c.y, c.z, v, 12, hue, 0.6); else if (e.what === 'land' && mine) { cam.shake = Math.max(cam.shake, 0.22); sparks.dust(c.x, c.y - 1.2, c.z, c.vx, c.vz, 12, DUST, 2.4, 7); }
     },
     update(dt, now) {
-      t += dt; kit.T.value += dt; for (const a of all) craft(a, dt, now); if (film) film(dt, camera); else eye(dt, now); camera.updateMatrixWorld(); air(dt); if (lines.visible) { lines.position.set(0, 0, 0); } sparks.update(dt, renderer.domElement.height); track.update(dt, me.c, me.c.took, race.phase === 'grid' ? -race.t : null);
+      t += dt; kit.T.value += dt; for (const a of all) craft(a, dt, now); if (film) film(dt, camera); else eye(dt, now); camera.updateMatrixWorld(); air(dt); if (lines.visible) { lines.position.set(0, 0, 0); } sparks.update(dt, renderer.domElement.height); track.update(dt, me.c, me.c.took, race.phase === 'grid' ? -race.t : null, race.t);
       const f = me.c, ahead = film ? 0 : 0.45; w.update(dt, now, f.x + f.vx * ahead, f.y, f.z + f.vz * ahead, camera, 0, 0, false, 1);
     },
     /** an eye of somebody else's: fn(dt, camera), or null */

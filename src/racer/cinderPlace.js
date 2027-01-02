@@ -13,13 +13,13 @@ const ease = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); ret
 const cinder = (x, y, z) => { const k = 0.8 + 0.3 * rough(x * 0.35 + z * 0.2, y * 0.5); return [0.16 * k, 0.125 * k, 0.125 * k]; };
 
 export function createCinderPlace({ renderer, C, Q }) {
-  const sides = SIDES.map(([a, b, s, w]) => [C.find(...a), C.find(...b), s, w]), burning = (i, side) => { let m = 0; for (const [a, b, s, w] of sides) if (i >= a && i <= b && (!side || s === side)) { const u = (i - a) / (b - a); m = Math.max(m, w * ease(0, 0.15, u) * ease(1, 0.85, u)); } return m; }, EMBER = new THREE.Color(0xff6a1c);
-  const P = landscape({ renderer, C, Q, LAND, time: 0.776, cover: 0.6, bio: { fire: 1 }, stuff: 'ash', ground: (way) => earthMaterial({ kind: 'ash', way, U: P0.U }),
+  const sides = SIDES.map(([a, b, s, w]) => [C.find(...a), C.find(...b), s, w]).concat(C.alleys.map((q) => [q.i0 + Math.round(q.m * 0.2), q.i0 + Math.round(q.m * 0.8), q.side, 16])), burning = (i, side) => { let m = 0; for (const [a, b, s, w] of sides) if (i >= a && i <= b && (!side || s === side)) { const u = (i - a) / (b - a); m = Math.max(m, w * ease(0, 0.15, u) * ease(1, 0.85, u)); } return m; }, EMBER = new THREE.Color(0xff6a1c);
+  const P = landscape({ renderer, C, Q, LAND, time: 0.776, cover: 0.6, bio: { fire: 1 }, stuff: 'ash', heap: 2.5, ground: (way) => earthMaterial({ kind: 'ash', way, U: P0.U }),
     lift(o) { // what lava lies there of itself, and what has been let in beside the way
       let l = o.s ? o.s.lava : -99; if (o.d < 1e3) { if (o.d < 6) l = -99; const m = o.d > 2.5 ? burning(o.i, Math.sign(o.w)) : 0; if (m > 0) { const u = Math.min(o.d - 2.5, 2.5 + m - o.d); if (u > 0) { o.h -= 1.3 * ease(0, 3, u); l = Math.max(l, u); } } } o.kind = Math.max(0, Math.min(1, l / 7)); },
     hue: (s, c) => { c.set(C.sectors[C.sectorAt(s)].tint); const m = burning(Math.round(s / C.step) % C.n, 0); if (m > 0) c.lerp(EMBER, Math.min(0.85, m / 14)); },
     sky(x, z, o) { o.meadow = 0; o.near = 130; o.far = 1900; o.clear = 1300; o.end = 2000; } }), P0 = P, rnd = seeded(91), W = {};
-  P.stones(0x4a3c3e, 1.5, 'float a = gN(vP.xz * 1.9 + vP.y), b = gN(vP.xy * 2.3 + 7.); float k = smoothstep(.1, .0, abs(a - b)) * (.7 + .3 * sin(uT * 1.7 + vP.x * 3.)); outgoingLight += vec3(1.5, .36, .03) * k;');
+  P.ridges((s, v) => 8.5 + 4 * rough(s * 0.045, 2) + 3 * rough(s * 0.16, v * 3), cinder); P.stones(0x4a3c3e, 1.5, 'float a = gN(vP.xz * 1.9 + vP.y), b = gN(vP.xy * 2.3 + 7.); float k = smoothstep(.1, .0, abs(a - b)) * (.7 + .3 * sin(uT * 1.7 + vP.x * 3.)); outgoingLight += vec3(1.5, .36, .03) * k;');
 
   /* ---------- the fire in the vents ---------- */
   const F = { uR: { value: 0 }, uT: P.U.uT }, CLOCK = `uniform float uR, uT; attribute float aPh; varying float vOn, vWarn; void clock(){ float u = mod(uR + aPh, ${BEAT.toFixed(2)}); vOn = smoothstep(0., .16, u) * (1. - smoothstep(${(BLOW - 0.15).toFixed(2)}, ${(BLOW + 0.45).toFixed(2)}, u)); vWarn = smoothstep(${(BEAT - 1.7).toFixed(2)}, ${BEAT.toFixed(2)}, u); }`, N_ = 'float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); } float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y); }';

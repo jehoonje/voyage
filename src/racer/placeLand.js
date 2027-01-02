@@ -11,7 +11,7 @@ const SQ = 32, LEAST = 256, MOST = 2048, CELL = 12; // (cells to a square; m: th
 const byte = (v) => (v <= 0 ? 0 : v >= 1 ? 255 : (v * 255 + 0.5) | 0), root = (v) => byte(Math.sqrt(Math.max(0, v)));
 
 /** C: the course; land: what lies there (meadowLand.js); sun: toward it (THREE.Vector3); beside: m beside the way over which the land comes to it; reach: m from the way that the land goes on; lift(o, x, z): what else is to be made of a place (o: as lay gives it) */
-export function createLay(C, land, { sun, beside = 100, reach = 1900, lift = null, sea = false }) {
+export function createLay(C, land, { sun, beside = 100, reach = 1900, lift = null, sea = false, heap = 0 }) {
   const way = createWay({ n: C.n, step: C.step, x: C.x, z: C.z, nx: C.nx, nz: C.nz, L: C.L, R: C.R, rise: (i, w) => C.stillAt(i * C.step, w) }, beside), Q = {}; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < C.n; i++) { x0 = Math.min(x0, C.x[i]); x1 = Math.max(x1, C.x[i]); z0 = Math.min(z0, C.z[i]); z1 = Math.max(z1, C.z[i]); }
   /** the land with the way laid into it: land.lie's answer, its h so, and d: m outside the way's edge (1e3: far from it) */
@@ -30,6 +30,8 @@ export function createLay(C, land, { sun, beside = 100, reach = 1900, lift = nul
 
   const sheer = C.foot > 1, ACROSS = [14, 9.5, 6, 3, 0], across = (j, L, R) => { if (!sheer) return -R - VERGE + ((L + R + 2 * VERGE) * j) / (COLS - 1); return j < 5 ? -R - ACROSS[j] : j > COLS - 6 ? L + ACROSS[COLS - 1 - j] : -R + ((L + R) * (j - 4)) / (COLS - 9); }; // (where rock stands right up beside the way, the points across it lie at its foot)
 
+  /** the land between the way and an alley of it, heaped up: m over the way */
+  const mound = (i, w) => { const d = Math.min(w - C.between[i * 2], C.between[i * 2 + 1] - w); return d > 1 ? heap * ease(1, 13, d) * (0.8 + 0.2 * Math.sin(i * 0.37) * Math.sin(w * 0.21 + i * 0.11)) : 0; };
   /* ---------- the squares ---------- */
   const dist = (x, z, s) => { let b = 1e18; for (let i = 0; i < C.n; i += 2) { const dx = Math.max(x - C.x[i], 0, C.x[i] - x - s), dz = Math.max(z - C.z[i], 0, C.z[i] - z - s); b = Math.min(b, dx * dx + dz * dz); } return Math.sqrt(b); };
   let index = null;
@@ -56,21 +58,21 @@ export function createLay(C, land, { sun, beside = 100, reach = 1900, lift = nul
     const n = C.n, N = n * COLS, H2 = new Float32Array(N), T = new Uint8Array(N * 4), K = new Uint8Array(N * 4), W = new Float32Array(n * 8), X = new Float32Array(N * 2), E = new Float32Array(N), col = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const L = C.L[i], R = C.R[i]; W.set([C.x[i], C.z[i], C.nx[i], C.nz[i]], i * 4); W.set([L, R, C.wetAt(i * C.step + 0.1, 0) ? 1 : 0, 0], (n + i) * 4);
-      for (let j = 0; j < COLS; j++) { const k = i * COLS + j, w = across(j, L, R), x = C.x[i] + C.nx[i] * w, z = C.z[i] + C.nz[i] * w, o = lay(x, z); H2[k] = w > -R && w < L ? C.stillAt(i * C.step, w) : o.h; E[k] = w; X[k * 2] = x; X[k * 2 + 1] = z; tell(o, x, z, 5, T, K, k * 4); }
+      for (let j = 0; j < COLS; j++) { const k = i * COLS + j, w = across(j, L, R), x = C.x[i] + C.nx[i] * w, z = C.z[i] + C.nz[i] * w, o = lay(x, z); H2[k] = w > -R && w < L ? C.stillAt(i * C.step, w) + (heap && mound(i, w)) : o.h; E[k] = w; X[k * 2] = x; X[k * 2 + 1] = z; tell(o, x, z, 5, T, K, k * 4); }
       if ((i & 7) === 7) yield;
     }
     const SEG = 49, P = (k, d) => [X[k * 2], H2[k] - d, X[k * 2 + 1]];
     for (let a = 0; a < n; a += SEG) {
-      const m = Math.min(SEG, n - a), M = (m + 1) * COLS, p = new Float32Array(M * 3), r = new Int8Array(M * 4), t = new Uint8Array(M * 4), q = new Uint8Array(M * 4), w = new Float32Array(M * 3), l = new Uint8Array(M * 4), ix = [], wet = [];
+      const m = Math.min(SEG, n - a), M = (m + 1) * COLS, p = new Float32Array(M * 3), r = new Int8Array(M * 4), t = new Uint8Array(M * 4), q = new Uint8Array(M * 4), w = new Float32Array(M * 3), u = new Float32Array(M * 2), l = new Uint8Array(M * 4), ix = [], wet = [];
       for (let e = 0; e <= m; e++) { const i = (a + e) % n, s = (a + e) * C.step; glow(i * C.step, col);
         for (let j = 0; j < COLS; j++) { const k = i * COLS + j, v = e * COLS + j, i0 = ((i + n - 1) % n) * COLS + j, i1 = ((i + 1) % n) * COLS + j, j0 = i * COLS + Math.max(0, j - 1), j1 = i * COLS + Math.min(COLS - 1, j + 1);
           p.set(P(k, j === 0 || j === COLS - 1 ? 0.7 : 0), v * 3); const ax = X[i1 * 2] - X[i0 * 2], ay = H2[i1] - H2[i0], az = X[i1 * 2 + 1] - X[i0 * 2 + 1], bx = X[j1 * 2] - X[j0 * 2], by = H2[j1] - H2[j0], bz = X[j1 * 2 + 1] - X[j0 * 2 + 1]; let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const h = (ny < 0 ? -127 : 127) / Math.hypot(nx, ny, nz); nx *= h; ny *= h; nz *= h;
-          r[v * 4] = nx; r[v * 4 + 1] = ny; r[v * 4 + 2] = nz; for (let y = 0; y < 4; y++) { t[v * 4 + y] = T[k * 4 + y]; q[v * 4 + y] = K[k * 4 + y]; } w[v * 3] = s; w[v * 3 + 1] = E[k] - C.L[i]; w[v * 3 + 2] = -C.R[i] - E[k]; l[v * 4] = byte(col.r); l[v * 4 + 1] = byte(col.g); l[v * 4 + 2] = byte(col.b); }
+          r[v * 4] = nx; r[v * 4 + 1] = ny; r[v * 4 + 2] = nz; for (let y = 0; y < 4; y++) { t[v * 4 + y] = T[k * 4 + y]; q[v * 4 + y] = K[k * 4 + y]; } w[v * 3] = s; w[v * 3 + 1] = E[k] - C.L[i]; w[v * 3 + 2] = -C.R[i] - E[k]; u[v * 2] = E[k] - C.between[i * 2]; u[v * 2 + 1] = C.between[i * 2 + 1] - E[k]; l[v * 4] = byte(col.r); l[v * 4 + 1] = byte(col.g); l[v * 4 + 2] = byte(col.b); }
         if (e < m) for (let j = 0, to = W[(n + i) * 4 + 2] && W[(n + ((i + 1) % n)) * 4 + 2] ? wet : ix; j < COLS - 1; j++) { const v = e * COLS + j; to.push(v, v + COLS, v + 1, v + 1, v + COLS, v + COLS + 1); } } // (on the water there is only the water)
-      const g = new THREE.BufferGeometry(); g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r, 4, true)); g.setAttribute('aTint', new THREE.BufferAttribute(t, 4, true)); g.setAttribute('aKind', new THREE.BufferAttribute(q, 4, true)); g.setAttribute('aWay', new THREE.BufferAttribute(w, 3)); g.setAttribute('aGlow', new THREE.BufferAttribute(l, 4, true)); g.computeBoundingSphere(); if (ix.length) out.parts.push(g); if (wet.length && out.wet) { const o = new THREE.BufferGeometry(); for (const k of ['position', 'aWay', 'aGlow']) o.setAttribute(k, g.attributes[k]); o.setIndex(wet); o.boundingSphere = g.boundingSphere; out.wet.push(o); } yield;
+      const g = new THREE.BufferGeometry(); g.setIndex(ix); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r, 4, true)); g.setAttribute('aTint', new THREE.BufferAttribute(t, 4, true)); g.setAttribute('aKind', new THREE.BufferAttribute(q, 4, true)); g.setAttribute('aWay', new THREE.BufferAttribute(w, 3)); g.setAttribute('aIsl', new THREE.BufferAttribute(u, 2)); g.setAttribute('aGlow', new THREE.BufferAttribute(l, 4, true)); g.computeBoundingSphere(); if (ix.length) out.parts.push(g); if (wet.length && out.wet) { const o = new THREE.BufferGeometry(); for (const k of ['position', 'aWay', 'aIsl', 'aGlow']) o.setAttribute(k, g.attributes[k]); o.setIndex(wet); o.boundingSphere = g.boundingSphere; out.wet.push(o); } yield;
     }
     const tex = (d, w, h, f, t, lin) => { const o = new THREE.DataTexture(d, w, h, f, t); o.minFilter = o.magFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; o.wrapT = THREE.RepeatWrapping; o.generateMipmaps = false; o.needsUpdate = true; return o; };
     out.tex = { tW: tex(W, n, 2, THREE.RGBAFormat, THREE.FloatType), tH: tex(H2, COLS, n, THREE.RedFormat, THREE.FloatType), tT: tex(T, COLS, n, THREE.RGBAFormat, THREE.UnsignedByteType, true), tK: tex(K, COLS, n, THREE.RGBAFormat, THREE.UnsignedByteType, true) };
   }
-  return { lay, sunAt, shine, squares, band, way, box: [x0, z0, x1, z1] };
+  return { lay, mound, sunAt, shine, squares, band, way, box: [x0, z0, x1, z1] };
 }
