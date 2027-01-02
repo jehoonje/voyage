@@ -14,7 +14,7 @@ export const CTRL = [
 export const LIE = { beside: 70, slope: 0.17, smooth: 80 };
 export const JUMPS = [];
 export const EDGE = 0.84, ROCKS = [
-  [300, -200, 1, 2.2, 1], [-294, -718, -1, 2.2, 1], [1072, -328, 1, 2.4, 1], [1110, -201, 1, 2.2, 1], [912, 725, -1, 2.2, 1], [544, 602, 1, 2.2, 1], [-28, 782, 1, 2.2, 1], [-958, 800, -1, 2.4, 1],
+  [300, -200, 1, 2.2, 1], [-286, -729, -1, 2.2, 1], [1072, -328, 1, 2.4, 1], [1103, -243, 1, 2.2, 1], [912, 725, -1, 2.2, 1], [544, 602, 1, 2.2, 1], [-28, 782, 1, 2.2, 1], [-958, 800, -1, 2.4, 1],
 ];
 /** the waves: how long (m), how high (m, from the middle up), how long one takes to go by (s), how far turned from the wind's way (radians). way: the wind's. still: where
  *  they do not reach: round the tree's hill, and about the grid: x, z, m: there none, from there on all of it */

@@ -1,12 +1,12 @@
 // ECHO RACER's maps (src/racer/maps.js), without a screen: each course is one that can be flown, what stands on it can be seen in time and got
 // round, and the more stars a map has the harder it is, measured by flying it. Prints the measures as a table.   node tools/racer-maps-test.mjs
 import { readFileSync } from 'node:fs';
-const { MAPS, HOME, mapOf, isMap } = await import('../src/racer/maps.js');
+const { MAPS, HOME, mapOf, isMap, byNo, cupMaps, CUP } = await import('../src/racer/maps.js');
 const { course, gridPlace } = await import('../src/racer/course.js');
 const { createRace } = await import('../src/racer/race.js');
 const { newPilot } = await import('../src/racer/pilot.js');
 const { SHIPS } = await import('../src/racer/ships.js');
-const { skills, PACE, SOFT, ghost, best, cleanRacer } = await import('../src/racer/save.js');
+const { skills, PACE, SOFT, ghost, cleanRacer, cleanMaps, joinMaps, newCupMaps } = await import('../src/racer/save.js');
 const { sightOn } = await import('./racer-sight.mjs');
 const { LEAST, board, CREW_TIMES } = await import('../src/racer/ranks.js');
 let n = 0, bad = 0; const ok = (w, c, x = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  ${w}${x !== '' ? '  ' + x : ''}`); }, read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -24,13 +24,33 @@ ok('nothing that moves on a course knows its length but from the course itself',
 
 /* ---------- what is kept of each ---------- */
 { const kept = new Map(); globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); } }; const run = (ship, ms) => ({ ship, ms, p: Array.from({ length: 80 }, (_, i) => i) });
-  kept.set('voyage.racer.ghost', JSON.stringify(run('cask', 160000))); ghost.set(run('tear', 140000), 'meadow'); best.set('meadow', 140000, 'tear'); best.set('other', 1, 'tear'); best.set('nowhere', 1, 'tear');
-  ok('a ghost and a best to each map, and the first one’s where they always were', ghost.get().ship === 'cask' && ghost.get('other').ms === 160000 && ghost.get('meadow').ms === 140000 && best.get('meadow').best === 140000 && best.get('meadow').with === 'tear' && best.get('other').best === 0 && kept.size === 3, [...kept.keys()].join(', '));
-  kept.set('voyage.racer.best.meadow', '{"best":"x"'); kept.set('voyage.racer.ghost.meadow', '[]'); ok('and nonsense is none', best.get('meadow').best === 0 && ghost.get('meadow') === null);
+  kept.set('voyage.racer.ghost', JSON.stringify(run('cask', 160000))); ghost.set(run('tear', 140000), 'meadow');
+  ok('a ghost to each map, and the first one’s where it always was', ghost.get().ship === 'cask' && ghost.get('other').ms === 160000 && ghost.get('meadow').ms === 140000 && ghost.get('tide') === null && kept.size === 2, [...kept.keys()].join(', '));
+  kept.set('voyage.racer.ghost.meadow', '[]'); ok('and nonsense is none', ghost.get('meadow') === null);
   const o = cleanRacer({ chips: 2, best: 151000, with: 'cask', ship: 'tear', wins: 3, races: 9 }); ok('the save is what it was, field for field: every version can read it', Object.keys(o).join() === 'chips,best,with,ship,wins,races' && o.best === 151000 && o.with === 'cask'); }
 { const t = (m) => board([], null, 9, m).map((r) => r.ms), g = read('src/racer/game.js'), ko = (await import('../src/i18n/ko.js')).default; ok('the crew’s times are each map’s own, and none quicker than the board takes', MAPS.every((m) => t(m.id).length === 3 && t(m.id).every((ms) => ms > LEAST)) && new Set(MAPS.map((m) => t(m.id)[0])).size === MAPS.length && board([], null, 9).every((r, i) => r.ms === CREW_TIMES[i].ms));
-  ok('a map still being laid out sends no times up, and shows no board', /if \(m\.draft\) \{[^}]*return; \}[\s\S]{0,120}if \(better\) await submit/.test(g) && /'\.r-look'\)\.hidden = [^;]*draft/.test(g)); ok('each map but the first has a place of its own, fetched when it is wanted', MAPS.every((m) => m.id === HOME || new RegExp(`\\b${m.id}: \\(\\) => import\\('`).test(g)));
+  { const R = read('src/racer/ranks.js'); ok('each map’s times go up, and come back, under its own number', /course: mapOf\(map\)\.no/.test(R) && /eq\('course', mapOf\(map\)\.no\)/.test(R) && /submit\(mine, on\)/.test(g) && /top\(100, on\)/.test(g) && /top\(100, on\.id\)/.test(g) && MAPS.every((m) => byNo(m.no) === m && m.no >= 1 && m.no <= 99) && new Set(MAPS.map((m) => m.no)).size === MAPS.length && mapOf(HOME).no === 1 && byNo(50) === null); }
+  ok('each map but the first has a place of its own, fetched when it is wanted', MAPS.every((m) => m.id === HOME || new RegExp(`\\b${m.id}: \\(\\) => import\\('`).test(g)));
   ok('the map screen says nothing but shape, name, stars and best', [...read('src/racer/mapPick.js').matchAll(/tt\('([^']+)'/g)].map((m) => m[1]).join() === 'Difficulty {n} of 5,Best' && Object.hasOwn(ko, 'Difficulty {n} of 5')); }
+
+/* ---------- one's best on each, in the save ---------- */
+{ const got = cleanMaps({ meadow: { best: 140000, with: 'tear' }, other: { best: 1, with: 'tear' }, later: { best: 150000, with: 'ship9' }, 'x<': { best: 5 }, tide: { best: 'x' }, red: null });
+  ok('a best on each later map: the first one’s is not among them, one of a map yet to come is handed on, nonsense is not', Object.keys(got).sort().join() === 'later,meadow' && got.meadow.best === 140000 && cleanMaps('x') && !Object.keys(cleanMaps([1])).length);
+  const j = joinMaps({ meadow: { best: 140000, with: 'tear' }, red: { best: 150000, with: 'cask' } }, { meadow: { best: 139000, with: 'cask' }, tide: { best: 1e5, with: 'tear' } }); ok('two devices: the quicker run on each', j.meadow.best === 139000 && j.meadow.with === 'cask' && j.red.best === 150000 && j.tide.best === 1e5 && joinMaps(undefined, null) === null);
+  const st = read('src/store.js'), pr = read('src/progress.js'), sd = read('src/other/side.js'); ok('it goes with the save beside what was there, which is left as it is', /racerMaps \? \{ racerMaps \}/.test(st) && /st\.craft\.racerMaps = v/.test(pr) && /st\.craft\.racer = v/.test(pr) && /setMaps: \(v\) => d\.progress\.setRacerMaps\(v\)/.test(sd)); }
+
+/* ---------- where a tournament goes ---------- */
+{ let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, seen = new Set(), sets = new Set(); let was = null, up = true, other = true; for (let k = 0; k < 400; k++) { const m = cupMaps(was, rnd), st = [8, 4, 2].map((q) => mapOf(m[q]).stars); if (!(st[0] < st[1] && st[1] < st[2])) up = false; if (was && [8, 4, 2].filter((q) => was[q] !== m[q]).length < 2) other = false; was = m; sets.add(Object.values(m).join()); for (const q of [8, 4, 2]) seen.add(m[q]); }
+  ok('a tournament: each round on a harder map than the last', up); ok('  never the same three twice running, two of them others at least; and every map has its turn', other && seen.size === MAPS.length && sets.size >= 10, `${sets.size} ways`); const a = newCupMaps(rnd), b = newCupMaps(rnd); ok('  which they were is kept, for the next', [8, 4, 2].filter((q) => a[q] !== b[q]).length >= 2 && !!CUP); }
+
+/* ---------- friends, and where they race ---------- */
+{ const { openRoom, hear } = await import('../src/racer/room.js'), nap = (ms) => new Promise((r) => setTimeout(r, ms)), hi = { t: 'hi', i: 'abcdefghjk', n: 'a', s: 'tear' }, go = { t: 'go', i: 'abcdefghjk', g: [['abcdefghjk', 'a', 'tear'], ['bot0', 'b', 'echo1']], l: 3 };
+  ok('an app from before the maps says nothing of them: it knows the first', hear(hi).knows.join() === '1' && hear(hi).map === HOME && hear(go).map === HOME); ok('a map nobody here knows of is not raced on', hear({ ...go, c: 50 }) === null && hear({ ...go, c: 'x' }) === null && hear({ ...go, c: 5 }).map === 'canopy' && hear({ ...hi, k: 'x', c: {} }).map === HOME);
+  const got = {}, mk = (k, host, map) => openRoom('MAPS', { me: { name: k, ship: 'tear' }, host, map, local: true, on: { change() {}, lost() {}, start(g) { got[k] = g; } } }), A = mk('Ann', true, 'red'); await nap(60); const B = mk('Bo', false); await nap(150); for (const q of [A, B]) q.tick(0.1);
+  ok('whoever makes the room says where; the others see it', B.map === 'red' && A.map === 'red' && !A.behind); B.setMap('tide'); A.setMap('cinder'); await nap(80); ok('  and only they', A.map === 'cinder' && B.map === 'cinder');
+  const old = new BroadcastChannel('voyage-racer:MAPS'), heard = []; old.onmessage = (e) => heard.push(e.data); old.postMessage({ ...hi, i: 'oldfriend1', n: 'Old', h: 0, a: 1, b: 0 }); await nap(120); ok('somebody with an older app in the room: it is the first map, for everybody', A.behind && A.map === HOME && B.map === HOME);
+  A.start(A.folk.map((q) => ({ id: q.id, name: q.name, ship: q.ship })), 3); await nap(120); const g = heard.find((m) => m.t === 'go'); ok('  and so they start', got.Ann.map === HOME && got.Bo.map === HOME && g.c === 1 && g.g.length === 3);
+  A.rest(); B.rest(); old.postMessage({ t: 'bye', i: 'oldfriend1' }); await nap(120); A.start(A.folk.map((q) => ({ id: q.id, name: q.name, ship: q.ship })), 3); await nap(120); ok('  gone again: where it was to be', got.Ann.map === 'cinder' && got.Bo.map === 'cinder'); A.leave(); B.leave(); old.close(); await nap(150); }
 
 /* ---------- each course ---------- */
 for (const m of MAPS) {

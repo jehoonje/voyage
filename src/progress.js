@@ -419,6 +419,8 @@ export function createProgress() {
     setPet(id) { st.craft ||= {}; if (id) st.craft.pet = id; else delete st.craft.pet; dirty = true; },
     /** what ECHO RACER keeps (racer/save.js cleans it): with the gear, as the little one is */
     setRacer(v) { st.craft ||= {}; st.craft.racer = v; dirty = true; },
+    /** and one's best on each of its later maps (racer/save.js cleanMaps) */
+    setRacerMaps(v) { st.craft ||= {}; st.craft.racerMaps = v; dirty = true; },
     /** where you are on the other side of a sky lens ({ x, z, id: the lens you went in by }), or null: home */
     setOther(o) { const v = cleanOther(o); if (JSON.stringify(v) === JSON.stringify(st.other || null)) return; st.other = v; dirty = true; },
     /** over on the other side of a sky lens (on), or home again: how much what you do there is worth */

@@ -25,9 +25,9 @@ import { createSound } from './sound.js';
 import { LOUNGE, createShuffle } from './tracks.js';
 const shuffle = createShuffle(); // (goes on where it was, when one comes back to race)
 import { SHIPS, SHIP, STATS, CHIP, shipOf } from './ships.js';
-import { rivals, skills, PACE, SOFT, LAPS, ghost as ghosts, best as bests, crew, cleanRacer } from './save.js';
-import { HOME, mapOf } from './maps.js';
-import { createMapPick } from './mapPick.js';
+import { rivals, skills, PACE, SOFT, LAPS, ghost as ghosts, crew, cleanRacer, cleanMaps, newCupMaps } from './save.js';
+import { HOME, MAPS, mapOf } from './maps.js';
+import { createMapPick, whereCard } from './mapPick.js';
 import { Q } from '../quality.js';
 import { submit, top, board } from './ranks.js';
 import { openRoom, newCode, isCode, SEATS, LETTERS } from './room.js';
@@ -40,6 +40,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2
 const thumb = (id) => { const n = SHIP[id].n; return `background-position:${(n % 5) * 25}% ${Math.floor(n / 5) * 33.333}%`; };
 const TIPS = ['Boost too long and the engine overheats and cuts out', 'Let go of a drift to burst forward: the longer, the stronger', 'Hit boost just as the lights turn green for a perfect start', 'Blue lights cool the engine and repair the hull', 'Tuck in close behind a rival to pick up speed'];
 const BACK = `<button type="button" class="r-ib back" aria-label="${tt('Back')}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" aria-hidden="true"><path d="M12.500 4l-6 6 6 6"/></svg></button>`;
+const CHEV = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" aria-hidden="true"><path d="M12.500 4l-6 6 6 6"/></svg>';
 const CHIPSVG = `<svg viewBox="0 0 64 64" aria-hidden="true"><g stroke="#ffd9a8" stroke-width="3" stroke-linecap="round">${[18, 27, 37, 46].map((p) => `<path d="M${p} 4v9M${p} 51v9M4 ${p}h9M51 ${p}h9"/>`).join('')}</g><rect x="12" y="12" width="40" height="40" rx="6" fill="#3a1030" stroke="#ffb35c" stroke-width="2.5"/><path d="M36 17 23 35h8l-4 13 15-20h-9z" fill="#ffe08a"/></svg>`;
 const CUP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H3.500c0 3 1.300 5 3.900 5.300M17 5.500h3.500c0 3-1.300 5-3.900 5.300M12 14v3.500M8 20.500h8M9.500 20.500c0-2 1-3 2.500-3s2.500 1 2.500 3"/></svg>';
 const MINI = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 2 5 14h5l-2 8 11-13h-6z"/></svg>';
@@ -69,7 +70,7 @@ export function createGame(d) {
     <div class="r-stats r-p">${STATS.map((s) => `<div class="row"><span>${tt(s)}</span><div class="r-bar">${Array.from({ length: 10 }, (_, n) => `<u style="--n:${n}"></u>`).join('')}</div></div>`).join('')}</div>
     <div class="r-grid">${SHIPS.map((s, i) => `<button type="button" class="r-cell" data-i="${i}" aria-label="${s.name}"><i style="${thumb(s.id)}"></i></button>`).join('')}</div>
     <div class="r-bt">${BACK}<div class="r-chip"><span></span>${[0, 1, 2].map((i) => `<button type="button" class="r-slot" data-c="${i}" aria-label="${CHIP.name}">${MINI}</button>`).join('')}</div>${btn('r-look', 'Rankings', 'lang="en"')}${btn('gg', '')}</div>`);
-  const mapsS = el('r-s r-maps', `<div class="r-bt">${BACK}${btn('gg', tt('Select'))}</div>`), brief = el('r-s r-brief', ''), roomS = el('r-s r-room', ''), boardS = el('r-s r-board', `<div class="r-top">${BACK}<h1 class="r-w" lang="en">Rankings</h1><p></p></div><div class="r-all"></div>`), hud = createHud(root, { onPause: () => halt(true), touch }), end = el('r-s r-end', ''), won = el('r-won', ''), haltS = el('r-s r-halt', `<p>${tt('The race goes on without you')}</p>${btn('gg', tt('Resume'), 'data-h="on"')}${btn('', tt('Restart'), 'data-h="again"')}${btn('', '', 'data-h="quit"')}`);
+  const mapsS = el('r-s r-maps', `<div class="r-bt">${BACK}${btn('gg', tt('Select'))}</div>`), brief = el('r-s r-brief', ''), roomS = el('r-s r-room', ''), boardS = el('r-s r-board', `<div class="r-top">${BACK}<h1 class="r-w" lang="en">Rankings</h1><div class="r-bm"><button type="button" data-n="-1" aria-label="${tt('Previous')}">${CHEV}</button><b class="r-w" lang="en"></b><button type="button" data-n="1" aria-label="${tt('Next')}">${CHEV}</button></div><p></p></div><div class="r-all"></div>`), hud = createHud(root, { onPause: () => halt(true), touch }), end = el('r-s r-end', ''), won = el('r-won', ''), haltS = el('r-s r-halt', `<p>${tt('The race goes on without you')}</p>${btn('gg', tt('Resume'), 'data-h="on"')}${btn('', tt('Restart'), 'data-h="again"')}${btn('', '', 'data-h="quit"')}`);
   const load = el('r-s r-load', '<p></p><div class="lb"><u></u></div>'), wipe = el('r-wipe', '', root, 'div');
   const turn = el('r-s r-turn', `<svg viewBox="0 0 100 100" fill="none" stroke="#8ff7e6" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="ph"><rect x="32" y="16" width="36" height="68" rx="7" fill="#1d1450"/><path d="M45 23h10"/><path d="M44 52l6-9 6 9" stroke="#ffb35c"/></g><path d="M13 52a40 40 0 0 1 11-27M14.5 24.5l10-.5 1 10" stroke="#b08cff"/></svg><h2 class="r-w">${tt('Turn your phone sideways')}</h2><p>${tt('Not turning? Switch off the rotation lock')}</p>${btn('back', tt('Back'))}`);
   for (const s of [title, pickS, mapsS, brief, roomS, boardS, end, won, haltS, load, turn]) s.hidden = true;
@@ -91,18 +92,19 @@ export function createGame(d) {
 
   /* ---------- the maps ---------- */
   /** one's best on a map: { best (ms, 0: none), with (the craft of it) } */
-  const bestOn = (id) => (id === HOME ? { best: keep().best, with: keep().with } : bests.get(id));
+  const bestOn = (id) => { if (id === HOME) return { best: keep().best, with: keep().with }; const v = cleanMaps(d.racer.maps?.())[id]; return { best: v ? v.best : 0, with: v && Object.hasOwn(SHIP, v.with) ? v.with : 'echo1' }; }, setBest = (id, best, ship) => { if (id === HOME) put({ best, with: ship }); else d.racer.setMaps?.({ ...cleanMaps(d.racer.maps?.()), [id]: { best, with: ship } }); };
   const maps = createMapPick(mapsS, { tt, best: (id) => bestOn(id).best, on() { sound.play('move'); d.buzz('light'); }, go: () => picked() }); let lastMap = null;
-  function toMaps() { drop(); show('maps'); maps.fresh(); maps.aim(lastMap || maps.at, true); }
-  function picked() { if (wipeT > 0) return; tap('pick'); map = lastMap = maps.at; wiped(toPick); ready(map); }
+  /** before the hangar for a run against the clock; from the room, by whoever made it, for everybody there */
+  function toMaps() { drop(); show('maps'); maps.fresh(); maps.aim((room && room.map) || lastMap || maps.at, true); }
+  function picked() { if (wipeT > 0) return; tap('pick'); lastMap = maps.at; if (room) { room.setMap(lastMap); wiped(toRoom); return; } map = lastMap; wiped(toPick); ready(map); }
   /** the place of a map, made ready beforehand, a little every frame (the first one's is the other world, which is there) */
   function ready(id) { if (place && place.id !== id) { place.P?.dispose(); place = null; } if (id === HOME || place) return; const q = (place = { id, P: null, err: false }); PLACES[id]().then((make) => { if (place === q && !gone) q.P = make({ renderer: d.renderer, C: course(id), Q }); }).catch(() => { q.err = true; }); }
-  $('.back', mapsS).addEventListener('click', () => { tap('back'); wiped(home); }); $('.gg', mapsS).addEventListener('click', picked);
+  $('.back', mapsS).addEventListener('click', () => { tap('back'); wiped(room ? toRoom : home); }); $('.gg', mapsS).addEventListener('click', picked);
 
   /* ---------- the hangar ---------- */
   const cells = $$('.r-cell'), slots = $$('.r-slot');
   /** still: in a room already, and only after another craft */
-  function toPick(still = false) { if (still === true && (state === 'load' || state === 'race')) return; if (still !== true) leaveRoom(); drop(); if (!kit) kit = createKit(d.renderer); if (!hangar) { hangar = createHangar(kit, riders); } show('pick'); $('.gg span', pickS).textContent = tt(mode === 'attack' ? 'Race' : 'Select'); chips = 0; $('.r-chip').hidden = mode !== 'cup' || !keep().chips; $('.r-look').hidden = mode !== 'attack' || !!mapOf(map).draft; select(pick, 1, true); }
+  function toPick(still = false) { if (still === true && (state === 'load' || state === 'race')) return; if (still !== true) leaveRoom(); drop(); if (!kit) kit = createKit(d.renderer); if (!hangar) { hangar = createHangar(kit, riders); } show('pick'); $('.gg span', pickS).textContent = tt(mode === 'attack' ? 'Race' : 'Select'); chips = 0; $('.r-chip').hidden = mode !== 'cup' || !keep().chips; $('.r-look').hidden = mode !== 'attack'; select(pick, 1, true); }
   function select(i, dir = 1, quiet) { i = (i + SHIPS.length) % SHIPS.length; if (!quiet && i !== pick) sound.play('swap'); pick = i; const s = SHIPS[i]; root.style.setProperty('--hue', css(s.hue[0])); root.style.setProperty('--hue2', css(s.hue[1])); hangar.show(i, dir); $('.r-name h1').textContent = s.name; $('.r-name p').textContent = tt(s.trait[1]); $$('.r-stats .row').forEach((r, k) => $$('u', r).forEach((u, n) => u.classList.toggle('on', n < s.stats[k]))); cells.forEach((c, k) => c.classList.toggle('on', k === i)); chipRow(); }
   /** as many places for a chip as there are chips to put in, and what they come to */
   function chipRow() { const have = keep().chips; $('.r-chip span').textContent = chips ? tt('Top speed +{n}%', { n: chips * 10 }) : tt('Top speed +10% each · single use'); slots.forEach((s, i) => { s.hidden = i >= have; s.classList.toggle('in', i < chips); }); }
@@ -114,13 +116,13 @@ export function createGame(d) {
   function off() { if (wipeT > 0) return; tap('pick'); const id = SHIPS[pick].id; put({ ship: id }); if (mode === 'cup') { newCup(id, chips); wiped(toBrief); } else if (mode === 'attack') wiped(() => attack(id)); else { if (room) room.setShip(id); wiped(toRoom); } }
 
   /* ---------- the tournament ---------- */
-  function newCup(ship, chipsIn) { const was = crew.get(), who = rivals(7, { pool: POOL, last: was.last, recent: was.recent, ships: SHIPS.map((s) => s.id).filter((s) => s !== ship) }); crew.set(who); const sk = skills(7, 8); cup = { size: 8, rounds: [], left: [{ id: 'me', name: d.name(), ship, chips: chipsIn, you: true }, ...who.map((q, i) => ({ id: 'bot' + i, ...q, form: sk[i] }))], over: false }; cup.rounds[0] = cup.left.slice(); }
+  function newCup(ship, chipsIn) { const was = crew.get(), who = rivals(7, { pool: POOL, last: was.last, recent: was.recent, ships: SHIPS.map((s) => s.id).filter((s) => s !== ship) }); crew.set(who); const sk = skills(7, 8); cup = { size: 8, rounds: [], left: [{ id: 'me', name: d.name(), ship, chips: chipsIn, you: true }, ...who.map((q, i) => ({ id: 'bot' + i, ...q, form: sk[i] }))], over: false, maps: newCupMaps() }; cup.rounds[0] = cup.left.slice(); }
   const seat = (q, cls = '') => (q ? `<div class="r-seat ${q.you ? 'you' : ''} ${cls}"><i style="${thumb(q.ship)}"></i><span>${esc(q.name)}</span>${q.busy ? `<small>${tt('Racing')}</small>` : ''}</div>` : '<div class="r-seat empty"></div>');
   function toBrief() {
-    drop(); show('brief'); const n = cup.size, name = { 8: 'Round of 8', 4: 'Semifinal', 2: 'Final' }[n], col = (size, i) => { const l = cup.rounds[i], next = cup.rounds[i + 1]; return `<div class="r-col">${Array.from({ length: size }, (_, j) => seat(l && l[j], next && l && !next.some((q) => q.id === l[j].id) ? 'out' : '')).join('')}</div>`; };
-    brief.innerHTML = `<div class="r-top"><h1 class="r-w" lang="en">${name}</h1><p>${n > 2 ? tt('Top {n} advance · {l} laps', { n: n / 2, l: LAPS[n] }) : tt('{l} laps', { l: LAPS[n] })}</p></div><div class="r-tree">${col(8, 0)}${col(4, 1)}${col(2, 2)}<div class="r-cup">${CHIPSVG}<span>${tt('Top speed +10%')}</span></div></div><div class="r-bt">${n === 8 ? BACK : btn('back', tt('Forfeit'))}${btn('gg', tt('Race'))}</div>`;
+    drop(); show('brief'); ready(cup.maps[cup.size]); const n = cup.size, name = { 8: 'Round of 8', 4: 'Semifinal', 2: 'Final' }[n], col = (size, i) => { const l = cup.rounds[i], next = cup.rounds[i + 1]; return `<div class="r-col">${Array.from({ length: size }, (_, j) => seat(l && l[j], next && l && !next.some((q) => q.id === l[j].id) ? 'out' : '')).join('')}</div>`; };
+    brief.innerHTML = `<div class="r-top"><h1 class="r-w" lang="en">${name}</h1>${whereCard(cup.maps[n], tt)}<p>${n > 2 ? tt('Top {n} advance · {l} laps', { n: n / 2, l: LAPS[n] }) : tt('{l} laps', { l: LAPS[n] })}</p></div><div class="r-tree">${col(8, 0)}${col(4, 1)}${col(2, 2)}<div class="r-cup">${CHIPSVG}<span>${tt('Top speed +10%')}</span></div></div><div class="r-bt">${n === 8 ? BACK : btn('back', tt('Forfeit'))}${btn('gg', tt('Race'))}</div>`;
     $('.back', brief).addEventListener('click', () => { tap('back'); wiped(n === 8 ? toPick : home); }); // (nothing is spent till the first race is on)
-    $('.gg', brief).addEventListener('click', () => { if (wipeT > 0) return; tap('pick'); const me = cup.left.find((q) => q.you); if (n === 8 && me.chips) { put({ chips: keep().chips - me.chips }); d.save(); } wiped(() => { const sk = skills(n - 1, n); let i = 0; const field = cup.left.map((q) => ({ ...q, skill: q.you ? undefined : clamp((q.form + sk[i++]) / 2 + 0.06, 0.2, 0.98) })); const mine = field.findIndex((q) => q.you); if (n === 8) { field.push(field.splice(mine, 1)[0]); } start({ field, laps: LAPS[n], pace: PACE[n], soft: SOFT[n], cut: n / 2 }); }); });
+    $('.gg', brief).addEventListener('click', () => { if (wipeT > 0) return; tap('pick'); const me = cup.left.find((q) => q.you); if (n === 8 && me.chips) { put({ chips: keep().chips - me.chips }); d.save(); } wiped(() => { const sk = skills(n - 1, n); let i = 0; const field = cup.left.map((q) => ({ ...q, skill: q.you ? undefined : clamp((q.form + sk[i++]) / 2 + 0.06, 0.2, 0.98) })); const mine = field.findIndex((q) => q.you); if (n === 8) { field.push(field.splice(mine, 1)[0]); } start({ map: cup.maps[n], field, laps: LAPS[n], pace: PACE[n], soft: SOFT[n], cut: n / 2 }); }); });
   }
   function cupOver() { const n = cup.size, place = race.you.place, next = n / 2, list = race.order.map((c) => cup.left.find((q) => q.id === c.id)); put({ races: keep().races + 1 }); if (n === 2) { cup.over = true; return place === 1 ? 'won' : 'lost'; } cup.left = list.slice(0, next); cup.rounds.push(cup.left.slice()); cup.size = next; return place <= next ? 'through' : 'lost'; }
 
@@ -131,23 +133,26 @@ export function createGame(d) {
   const said = (got) => (!got.online ? tt('Other players’ times couldn’t be loaded') : !got.signed ? tt('Sign in to put your time on the board') : '');
   /** the quickest of everyone, and where one is among them */
   async function toBoard() {
-    drop(); show('board'); const all = $('.r-all', boardS), note = $('.r-top p', boardS), n = ++asked, k = keep(); note.textContent = ''; all.classList.add('mid'); all.innerHTML = '<i class="r-spin"></i>';
-    const got = await top(100); if (gone || state !== 'board' || n !== asked) return; 
-    note.textContent = said(got); all.classList.remove('mid'); all.innerHTML = lines(board(got.rows, k.best ? { name: d.name(), ms: k.best, ship: k.with } : null, 100), 100); all.scrollTop = 0;
+    drop(); show('board'); const on = mapOf(map), all = $('.r-all', boardS), note = $('.r-top p', boardS), n = ++asked, k = bestOn(on.id); $('.r-bm b', boardS).textContent = on.name; note.textContent = ''; all.classList.add('mid'); all.innerHTML = '<i class="r-spin"></i>';
+    const got = await top(100, on.id); if (gone || state !== 'board' || n !== asked) return;
+    note.textContent = said(got); all.classList.remove('mid'); all.innerHTML = lines(board(got.rows, k.best ? { name: d.name(), ms: k.best, ship: k.with } : null, 100, on.id), 100); all.scrollTop = 0;
   }
+  /** the next map's board, or the one before it: and that is the map one goes on to race on */
+  function turnBoard(k) { const i = MAPS.findIndex((m) => m.id === mapOf(map).id); map = lastMap = MAPS[(i + k + MAPS.length) % MAPS.length].id; tap(); ready(map); toBoard(); }
+  $$('.r-bm button', boardS).forEach((b) => b.addEventListener('click', () => turnBoard(Number(b.dataset.n))));
 
   /* ---------- friends ---------- */
   let typed = '', joinMsg = '';
   function leaveRoom() { if (room) { room.leave(); room = null; } typed = ''; }
-  const roomOn = { change() { if (state === 'room') paintRoom(); }, lost() { if (state === 'room') { joinMsg = tt('Connection lost. Try again'); leaveRoom(); paintRoom(); } }, start({ grid, laps }) { const field = grid.map((q) => ({ id: q.id, name: q.name, ship: q.ship, you: q.id === room.id, far: q.id !== room.id && !(room.host && q.id.startsWith('bot')), skill: 0.45 + 0.45 * Math.random() })); start({ field, laps, friends: true, cut: 1 }); } };
+  const roomOn = { change() { if (state === 'room') paintRoom(); }, lost() { if (state === 'room') { joinMsg = tt('Connection lost. Try again'); leaveRoom(); paintRoom(); } }, start({ grid, laps, map: at }) { const field = grid.map((q) => ({ id: q.id, name: q.name, ship: q.ship, you: q.id === room.id, far: q.id !== room.id && !(room.host && q.id.startsWith('bot')), skill: 0.45 + 0.45 * Math.random() })); start({ map: at, field, laps, friends: true, cut: 1 }); } };
   function toRoom() { if (state === 'load' || state === 'race') return; const after_ = state === 'end'; drop(); show('room'); if (room && after_) room.rest(); paintRoom(); } // (the race may have been called while one was in the hangar)
-  function enter(code, host) { joinMsg = ''; room = openRoom(code, { me: { name: d.name(), ship: SHIPS[pick].id }, host, local: d.local, on: roomOn }); room.t = performance.now(); paintRoom(); }
+  function enter(code, host) { joinMsg = ''; room = openRoom(code, { me: { name: d.name(), ship: SHIPS[pick].id }, host, map: lastMap || HOME, local: d.local, on: roomOn }); room.t = performance.now(); paintRoom(); }
   function paintRoom() {
     if (!room) { roomS.innerHTML = `<div class="r-side">${btn('gg mk', tt('Create a room'))}</div><div class="r-in"><h2 class="r-w">${tt('Join with a code')}</h2><div class="r-code r-n">${[0, 1, 2, 3].map((i) => `<b>${typed[i] || ''}</b>`).join('')}</div><div class="r-keys">${[...LETTERS].map((l) => `<button type="button" data-l="${l}">${l}</button>`).join('')}<button type="button" class="del" aria-label="${tt('Delete')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" aria-hidden="true"><path d="M8 5h13v14H8l-6-7zM11.500 9.500l5 5M16.500 9.500l-5 5"/></svg></button></div><p>${esc(joinMsg)}</p></div><div class="r-bt">${BACK}</div>`;
       $('.mk', roomS).addEventListener('click', () => { tap('pick'); enter(newCode(), true); }); $$('[data-l]', roomS).forEach((b) => b.addEventListener('click', () => type(b.dataset.l))); $('.del', roomS).addEventListener('click', () => type(''));
-    } else { const l = room.folk, ok = room.hosted; roomS.innerHTML = `<div class="r-side"><div class="r-code r-n">${[...room.code].map((c) => `<b>${c}</b>`).join('')}</div><p>${tt(!room.live || !ok ? 'Connecting…' : room.host ? 'Give this code to your friends' : 'The host starts the race')}</p></div><div class="r-list">${l.map((q) => seat(q)).join('')}${Array.from({ length: Math.max(0, SEATS - l.length) }, () => '<div class="r-seat empty"><i style="visibility:hidden"></i><span>AI</span></div>').join('')}</div><div class="r-bt">${BACK}${btn('sh', tt('Change craft'))}${room.host ? btn('gg st', tt('Race'), room.live ? '' : 'disabled') : '<span></span>'}</div>`;
+    } else { const l = room.folk, ok = room.hosted, late = room.behind, mine = room.host && !late; if (ok && room.live) ready(room.map); roomS.innerHTML = `<div class="r-side"><div class="r-code r-n">${[...room.code].map((c) => `<b>${c}</b>`).join('')}</div><p>${tt(!room.live || !ok ? 'Connecting…' : room.host ? 'Give this code to your friends' : 'The host starts the race')}</p>${ok ? whereCard(room.map, tt, mine) : ''}${ok && late && room.host ? `<p class="late">${tt('Someone here needs to update before you can race elsewhere')}</p>` : ''}</div><div class="r-list">${l.map((q) => seat(q)).join('')}${Array.from({ length: Math.max(0, SEATS - l.length) }, () => '<div class="r-seat empty"><i style="visibility:hidden"></i><span>AI</span></div>').join('')}</div><div class="r-bt">${BACK}${btn('sh', tt('Change craft'))}${room.host ? btn('gg st', tt('Race'), room.live ? '' : 'disabled') : '<span></span>'}</div>`;
       if (room.host) $('.st', roomS).addEventListener('click', () => { if (wipeT > 0) return; tap('pick'); const folk = room.folk.filter((q) => !q.busy), ships = SHIPS.map((s) => s.id).filter((s) => !folk.some((q) => q.ship === s)), was = crew.get(), who = rivals(SEATS - folk.length, { pool: POOL, last: [], recent: was.recent, ships }); room.start([...who.map((q, i) => ({ id: 'bot' + i, ...q })), ...folk.sort(() => Math.random() - 0.5)], LAPS.versus); });
-      $('.sh', roomS).addEventListener('click', () => { tap(); wiped(() => toPick(true)); });
+      $('.r-btn.sh', roomS).addEventListener('click', () => { tap(); wiped(() => toPick(true)); }); if (mine) $('.r-where', roomS).addEventListener('click', () => { if (wipeT > 0) return; tap(); wiped(toMaps); });
     }
     $('.back', roomS).addEventListener('click', () => { tap('back'); if (room) { leaveRoom(); paintRoom(); } else wiped(toPick); });
   }
@@ -218,11 +223,11 @@ export function createGame(d) {
   }
   function prize() { won.hidden = false; end.append(won); won.innerHTML = `${CHIPSVG}<h1 class="r-w">${CHIP.name}</h1><p>${tt('Top speed +10% in your next tournament · single use')}</p>${btn('gg', tt('Claim'))}`; sound.play('win'); d.buzz('heavy'); $('button', won).addEventListener('click', () => { sound.play('chip'); d.buzz('medium'); wiped(home); }); }
   async function clocked(c) {
-    const m = mapOf(race.map), on = m.id, ms = Math.round(c.time * 1000), k = bestOn(on), better = !k.best || ms < k.best, races = keep().races + 1; d.gain(better ? 14 : 5); if (better) { if (on === HOME) put({ best: ms, with: c.ship.id, races }); else { bests.set(on, ms, c.ship.id); put({ races }); } if (rec) { ghosts.set({ ship: c.ship.id, ms, p: rec.p }, on); } d.save(); } else put({ races });
+    const on = mapOf(race.map).id, ms = Math.round(c.time * 1000), k = bestOn(on), better = !k.best || ms < k.best, races = keep().races + 1; d.gain(better ? 14 : 5); put({ races }); if (better) { setBest(on, ms, c.ship.id); if (rec) { ghosts.set({ ship: c.ship.id, ms, p: rec.p }, on); } d.save(); }
     const mine = { name: d.name(), ms: better ? ms : k.best, ship: better ? c.ship.id : k.with }; end.innerHTML = `<h1 class="r-n">${clock(c.time)}${better ? `<small>${tt('New record')}</small>` : ''}</h1><div class="r-rows"><i class="r-spin"></i></div>`;
-    const r = race; bottom([['m', 'Menu', '', () => wiped(home)], ['a', 'Try again', 'gg', () => wiped(() => attack(c.ship.id))]]); if (m.draft) { $('.r-rows').innerHTML = lines(board([], mine, 7, on), 7); stack(); return; } // (still being laid out: nobody's times are kept for everyone)
-    if (better) await submit(mine); const got = await top(100); if (gone || state !== 'end' || race !== r) return;
-    const note = said(got); $('.r-rows').innerHTML = lines(board(got.rows, mine, 7), 7) + (note ? `<p class="r-note">${note}</p>` : ''); stack();
+    const r = race; bottom([['m', 'Menu', '', () => wiped(home)], ['a', 'Try again', 'gg', () => wiped(() => attack(c.ship.id))]]);
+    if (better) await submit(mine, on); const got = await top(100, on); if (gone || state !== 'end' || race !== r) return;
+    const note = said(got); $('.r-rows').innerHTML = lines(board(got.rows, mine, 7, on), 7) + (note ? `<p class="r-note">${note}</p>` : ''); stack();
   }
 
   /* ---------- hands, and the way the phone is held ---------- */
@@ -235,6 +240,7 @@ export function createGame(d) {
     if (state === 'title') { if (e.code === 'ArrowDown') aim(menuAt + 1); else if (e.code === 'ArrowUp') aim(menuAt - 1); else if (ok) { e.preventDefault(); choose(items[menuAt].dataset.k); } else if (e.code === 'Escape') choose('exit'); }
     else if (state === 'maps') { if (e.code === 'ArrowRight') maps.step(1); else if (e.code === 'ArrowLeft') maps.step(-1); else if (ok) { e.preventDefault(); picked(); } else if (e.code === 'Escape') $('.back', mapsS).click(); }
     else if (state === 'pick') { if (e.code === 'ArrowRight') select(pick + 1, 1); else if (e.code === 'ArrowLeft') select(pick - 1, -1); else if (e.code === 'ArrowDown') select(pick + 5, 1); else if (e.code === 'ArrowUp') select(pick - 5, -1); else if (ok) { e.preventDefault(); off(); } else if (e.code === 'Escape') $('.back', pickS).click(); }
+    else if (state === 'board' && /^Arrow(Left|Right)$/.test(e.code)) turnBoard(e.code === 'ArrowLeft' ? -1 : 1);
     else if (state === 'brief' || state === 'end' || state === 'room' || state === 'board') { if (state === 'room' && !room && /^Key[A-Z]$/.test(e.code) && LETTERS.includes(e.code[3])) { if (typed.length < 4) type(e.code[3]); } else if (state === 'room' && e.code === 'Backspace') type(''); else if (ok) { e.preventDefault(); const b = $$('.r-btn.gg', state === 'brief' ? brief : state === 'end' ? (won.hidden ? end : won) : state === 'board' ? boardS : roomS).pop(); if (b && !b.disabled) b.click(); } else if (e.code === 'Escape') { const b = $('.back, .r-end .r-btn:not(.gg)', state === 'brief' ? brief : state === 'end' ? end : state === 'board' ? boardS : roomS); if (b) b.click(); } }
     else if (state === 'race' && (e.code === 'Escape' || e.code === 'KeyP')) halt(!halted);
   };
