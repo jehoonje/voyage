@@ -173,5 +173,15 @@ ok('cheap: the solids about looked up only a few times a second', looked / (T * 
   const home = bots.gather(P), near = L.filter((b) => !b.away && Math.hypot(b.P.x - P.x, b.P.z - P.z) < 85).length;
   ok('whoever looks through a telescope finds somebody: they come by where nobody was', home >= 3 && near === home && got === about && (!dry || got > 0), `${home} here, ${got} there`);
 }
+/* ---------- their names while you are off elsewhere ---------- */
+{
+  // (over the other side of a sky lens, or up in a tornado, they are not moved on: a name left on the page then stood over your own head there, all five in one spot — jehoon, Jan 2)
+  for (const b of L) b.label.hidden = false;
+  bots.rest(); const off = L.every((b) => b.label.hidden); bots.rest();
+  const here = L.map((b) => [b.P.x, b.P.z].join()); bots.update(DT, P); for (const b of L) b.label.hidden = false; bots.rest();
+  ok('no name stays on the page while you are away, each time you go, and they are all still there', off && L.every((b) => b.label.hidden) && L.length === 5 && here.length === 5);
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), at = main.indexOf('if (side.on || side.covered || twister.on) bots.rest();');
+  ok('...before the frame is left to the other side, the light between, or the tornado', at > 0 && at < main.indexOf('if (side.on) { side.step(dt, now);') && at < main.indexOf('if (twister.on) { curl.lay();'));
+}
 console.log(`\n${n - bad}/${n} passed`);
 if (bad) process.exit(1);

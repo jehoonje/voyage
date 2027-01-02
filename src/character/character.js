@@ -312,6 +312,8 @@ const GEO = new Map();
 const FAR_Q = (kind) => (FINE.has(kind) ? 2.4 : QUALITY * 2);
 /** … and of what throws its shadow (shade.js) */
 const SHADE_Q = 4;
+/** a mere band round the head: on the coarse grid it breaks up, and what it lies on shows through it (lite) */
+const thin = (p) => p.kind === 'goggles' || (p.kind === 'hat' && p.params.hat === 'visor');
 const FINE = new Set(['hands', 'glove', 'zip', 'armband', 'rope', 'ropeBelt', 'placket', 'neckrib', 'shirtcollar']); // thin parts keep a finer grid
 function geometry(kind, params, q = FINE.has(kind) ? 1.2 : QUALITY) {
   const key = kind + JSON.stringify(params) + (q === (FINE.has(kind) ? 1.2 : QUALITY) ? '' : '@' + q);
@@ -795,7 +797,7 @@ export function createCharacter(scene, { cull = false } = {}) {
   glass.castShadow = flame.castShadow = flameCore.castShadow = false; // light casts no shadow
   lantern.visible = false;
 
-  let meshes = [], outlines = [], token = 0, spec = null, fine = false, lodFar = false;
+  let meshes = [], outlines = [], token = 0, spec = null, fine = false, lodFar = false, lite = false;
   // The figure's shadow is cast by one coarse copy of it all (shade.js); up close in the wardrobe (fineShadows) the parts cast their own.
   const shade = createShade(root, skeleton, IDENT);
   const NO_OUTLINE = new Set(['zip', 'armband', 'soles', 'topZone', 'straps', 'slingStrap', 'placket', 'neckrib']);
@@ -827,7 +829,7 @@ export function createCharacter(scene, { cull = false } = {}) {
     outlines = [];
     meshes = list.map((p, i) => {
       const m = new THREE.SkinnedMesh(geos[i], p.mat());
-      m.userData.lod = [geos[i], coarse[i]];
+      m.userData.lod = [geos[i], coarse[i]]; m.userData.thin = thin(p);
       m.userData.kind = p.as || p.kind; m.visible = seen(p.as || p.kind);
       m.castShadow = fine;
       m.receiveShadow = p.kind !== 'head'; // hat and hair would otherwise throw the whole face into shade
@@ -836,7 +838,7 @@ export function createCharacter(scene, { cull = false } = {}) {
       m.bind(skeleton, IDENT);
       if (!NO_OUTLINE.has(p.kind) && !p.as) {
         const o = new THREE.SkinnedMesh(geos[i], outlineMat());
-        o.userData.lod = [geos[i], coarse[i]];
+        o.userData.lod = [geos[i], coarse[i]]; o.userData.thin = m.userData.thin;
         o.userData.kind = p.as || p.kind; o.visible = seen(p.as || p.kind);
         o.frustumCulled = false; o.onBeforeRender = outlineBeforeRender;
         root.add(o); o.bind(skeleton, IDENT); outlines.push(o);
@@ -939,6 +941,8 @@ export function createCharacter(scene, { cull = false } = {}) {
       if (face) face.traverse((o) => { if (o.isMesh) o.castShadow = fine; });
       shade.on = !fine;
     },
+    /** drawn from the coarser parts however near the eye is (on), or again by how far it is: for where one goes by too fast to tell (racer/raceView.js) */
+    lite(on) { on = !!on; if (on === lite) return; lite = on; if (!on && lodFar) { lodFar = false; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[0]; } },
     hideParts(kinds, on) {
       for (const k of kinds) { if (on) hiddenKinds.add(k); else hiddenKinds.delete(k); }
       for (const m of [...meshes, ...outlines]) m.visible = seen(m.userData.kind);
@@ -988,7 +992,8 @@ export function createCharacter(scene, { cull = false } = {}) {
       // distance it is a few dozen pixels tall, and the head alone would be 40,000 triangles
       // your own figure too, only when the camera is pulled well back (past the usual 9 m: zoomed out), never in the
       // wardrobe (fine), with room between the two distances so it never flips back and forth at the edge
-      if (lodEye && meshes.length && (cull || !fine)) {
+      if (lite && meshes.length) { if (!lodFar) { lodFar = true; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[o.userData.thin ? 0 : 1]; } }
+      else if (lodEye && meshes.length && (cull || !fine)) {
         const e = lodEye.position, r = root.position, d = Math.min(r.distanceTo(e), LOOP.lap ? Math.hypot(r.x + LOOP.dx - e.x, r.y - e.y, r.z + LOOP.dz - e.z) : Infinity), [atFar, atNear] = cull ? [LOD_FAR, LOD_NEAR] : [OWN_LOD_FAR, OWN_LOD_NEAR];
         const far = !cull && fine ? false : lodFar ? d > atNear : d > atFar;
         if (far !== lodFar) { lodFar = far; for (const o of [...meshes, ...outlines]) if (o.userData.lod) o.geometry = o.userData.lod[far ? 1 : 0]; }

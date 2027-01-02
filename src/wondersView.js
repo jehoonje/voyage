@@ -436,7 +436,7 @@ function fallsTex(name, color, repeat = true) {
   return t;
 }
 
-function makeFalls(env, G) {
+export function makeFalls(env, G) {
   const U = fallsUniforms(env), group = new THREE.Group();
   group.name = 'great-falls';
   const F = useFalls(G), top = F.lift + 0.4, RIVER = G.river; // (fallsWorld goes by these falls; the rest by the nearest: these)

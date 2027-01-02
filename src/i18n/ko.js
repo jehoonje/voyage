@@ -1420,7 +1420,7 @@ export default {
   'Top {n} advance · {l} laps': '상위 {n}명 진출 · {l}바퀴', '{l} laps': '{l}바퀴', 'Forfeit': '기권', 'Create a room': '방 만들기', 'Join with a code': '코드로 참가',
   'Connecting…': '연결 중…', 'Give this code to your friends': '친구에게 코드를 알려주세요', 'The host starts the race': '방장이 출발시켜요', 'No room {code}': '{code} 방이 없어요', 'Connection lost. Try again': '연결이 끊겼어요. 다시 시도해 주세요',
   'Change craft': '우주선 변경', 'Racing': '경기 중', 'Waiting for everyone…': '모두 준비되기를 기다리는 중…', 'Boost too long and the engine overheats and cuts out': '부스트를 너무 오래 쓰면 과열돼 멈춰요', 'Let go of a drift to burst forward: the longer, the stronger': '드리프트를 놓는 순간 튀어 나가요. 길수록 세요',
-  'Hit boost just as the lights turn green for a perfect start': '신호가 초록으로 바뀌는 순간 부스트하면 더 빨리 출발해요', 'Blue lights cool the engine and repair the hull': '파란 빛을 먹으면 엔진이 식고 내구도가 회복돼요', 'Tuck in close behind a rival to pick up speed': '앞 우주선 뒤에 바짝 붙으면 빨라져요', 'Lap': '바퀴', 'Best': '기록',
+  'Hit boost just as the lights turn green for a perfect start': '신호가 초록으로 바뀌는 순간 부스트하면 더 빨리 출발해요', 'Blue lights cool the engine and repair the hull': '파란 빛을 먹으면 엔진이 식고 내구도가 회복돼요', 'Tuck in close behind a rival to pick up speed': '앞 우주선 뒤에 바짝 붙으면 빨라져요', 'Lap': '바퀴', 'Best': '기록', 'Difficulty {n} of 5': '난이도 {n}/5', 'Too slow': '너무 느려요', 'Someone here needs to update before you can race elsewhere': '업데이트하지 않은 사람이 있어 이 맵에서만 달릴 수 있어요',
   'Pause': '일시정지', 'Drift': '드리프트', 'Boost': '부스트', 'Wrong way': '역방향', 'Slide to steer': '좌우로 밀어 조향',
   '← → steer · Shift boost · Space drift': '← → 조향 · Shift 부스트 · Space 드리프트', 'Perfect start': '완벽한 출발', 'Too early': '너무 빨랐어요', 'Final lap': '마지막 바퀴', 'Overheated': '과열',
   'Resume': '계속하기', 'Restart': '다시 시작', 'The race goes on without you': '멈춰 있어도 경기는 계속돼요', 'Champion': '우승', 'You advance': '진출',

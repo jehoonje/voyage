@@ -133,7 +133,7 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
   const rodGeo = new THREE.CylinderGeometry(0.012, 0.022, 1.95, 5).translate(0, 0.95, 0);
   const rodMat = new THREE.MeshLambertMaterial({ color: 0x8a5a32 });
   const names = createNames({ plain, lang: plainLang }), pops = createEmojiPops(labels), solids = [];
-  let started = false, rafts = null, lastRaft = null, tryRaft = 0, now = 0, lastHello = -99, wasUp = false, jumpsSeen = 0, jumpSeenAt = -99;
+  let started = false, resting = false, rafts = null, lastRaft = null, tryRaft = 0, now = 0, lastHello = -99, wasUp = false, jumpsSeen = 0, jumpSeenAt = -99;
 
   /* ---------- who they are ---------- */
 
@@ -465,8 +465,11 @@ export function createBots({ scene, camera, world, fx, props, count = 5, keepOut
     },
     /** the raft module, so a bot can now and then hop on your raft */
     setRafts(r) { rafts = r; },
+    /** you are off elsewhere (the other side of a sky lens, up in a tornado), and nothing here moves on: their names and emojis off the page */
+    rest() { if (resting) return; resting = true; for (const b of bots) { setHidden(b.label, true); pops.drop(b.id); } },
     update(dt, P) {
       if (!started) return;
+      resting = false;
       now += dt;
       const w = innerWidth, h = innerHeight;
       const onLand = !P.swim && sample(P.x, P.z).h > 0.3 && !(rafts && rafts.aboard);

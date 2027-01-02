@@ -116,7 +116,7 @@
     "test:roll": "node tools/roll-test.mjs && node tools/whorl-test.mjs && node tools/curl-test.mjs && node tools/cool-hills-test.mjs && node tools/far-wood-test.mjs && node tools/land-map-test.mjs",
     "test:ready": "node tools/ready-first-test.mjs",
     "test:deepsound": "node tools/deep-sound-test.mjs",
-    "test:racer": "node tools/racer-test.mjs"
+    "test:racer": "node tools/racer-test.mjs && node tools/racer-maps-test.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

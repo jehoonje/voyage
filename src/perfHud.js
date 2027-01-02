@@ -9,7 +9,7 @@ import { takeWatch, watch } from './perfWatch.js';
  *  or null when ?perf isn't on the address */
 export function createPerfHud(renderer, post, scene = null, pending = null) {
   if (typeof location === 'undefined' || !/[?&]perf\b/.test(location.search) || typeof document === 'undefined') return null;
-  const el = document.createElement('pre');
+  const el = document.createElement('pre'); el.className = 'perf'; // (racer/racer.css leaves it up in a race)
   el.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;margin:0;padding:6px 8px;background:rgba(0,0,0,.62);color:#cfe;font:11px/1.35 ui-monospace,Menlo,monospace;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere;right:6px;border-radius:6px';
   document.body.appendChild(el); watch.skip = el; // (its own text changes are not counted)
   renderer.info.autoReset = false; // (one frame's worth across all the passes, reset here at the top of each frame)

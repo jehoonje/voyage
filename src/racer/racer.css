@@ -1,5 +1,5 @@
 /* ECHO RACER: all of its own, over the whole screen (src/racer/). Korean is set in the game's own face (--ui), which these have no letters for. Everything is measured in em, and one em by the screen's height: it is played lying down. */
-body.racing>:not(#view):not(#racer):not(script):not(.mustUpdate){visibility:hidden!important}
+body.racing>:not(#view):not(#racer):not(script):not(.mustUpdate):not(pre.perf){visibility:hidden!important}
 body.racing{overflow:hidden;overscroll-behavior:none}
 #racer{--mint:#8ff7e6;--violet:#b08cff;--rose:#ff8fd0;--amber:#ffb35c;--ink:#0a0720;--hue:#8ff7e6;--hue2:#b9a5ff;position:fixed;inset:0;z-index:900;color:#eef0ff;font-family:Oxanium,var(--ui);font-weight:500;font-size:clamp(12.5px,min(4vh,2.05vw),25px);line-height:1.25;letter-spacing:.02em;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;overflow:hidden;--l:max(1.2em,env(safe-area-inset-left));--r:max(1.2em,env(safe-area-inset-right));--t:max(.9em,env(safe-area-inset-top));--b:max(.9em,env(safe-area-inset-bottom))}
 #racer *{box-sizing:border-box}
@@ -77,6 +77,25 @@ body.racing{overflow:hidden;overscroll-behavior:none}
 #racer .r-slot.in{border-style:solid;background:linear-gradient(135deg,#ffcf8a,#ff7a5c);color:#3a0f1c;box-shadow:0 0 1.1em rgba(255,140,80,.7)}
 .r-slot svg{width:1.7em;height:1.7em;transform:skewX(12deg)}
 .r-drag{position:absolute;left:30%;right:36%;top:16%;bottom:16%;cursor:grab}
+
+/* choosing a map */
+.r-maps{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:.6em;padding:var(--t) var(--r) var(--b) var(--l);background:radial-gradient(90% 80% at 50% 34%,rgba(66,38,140,.9),rgba(14,9,42,.97) 75%)}
+.r-mlist{display:grid;grid-template-columns:repeat(var(--n),minmax(0,17.5em));justify-content:center;align-content:center;gap:.9em 1.3em}
+#racer .r-map{position:relative;isolation:isolate;display:grid;grid-template-columns:1fr auto;align-items:center;gap:.35em .6em;padding:.9em 1.1em .85em;text-align:left;--c:1em;background:linear-gradient(135deg,rgba(150,170,255,.4),rgba(150,170,255,.16) 45%,rgba(150,170,255,.34));clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c));transition:transform .16s}
+.r-map::before{content:"";position:absolute;inset:1.5px;z-index:-1;background:linear-gradient(165deg,rgba(30,23,84,.96),rgba(12,9,40,.96));clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}
+#racer .r-map.on{background:linear-gradient(135deg,#fff,var(--k) 30%,var(--k) 75%,#fff);transform:scale(1.04)}
+.r-map.on::before{inset:2.5px;background:radial-gradient(90% 90% at 50% 38%,color-mix(in srgb,var(--k) 30%,#171046),#0f0a33)}
+#racer .r-map:active{transform:scale(.98)}
+.r-map .sh{grid-column:1/-1;width:100%;height:9.6em;overflow:visible}.r-map path{fill:none;stroke-linejoin:round}
+.r-map .u{stroke:rgba(8,4,30,.65);stroke-width:15}.r-map .o{stroke:rgba(190,200,255,.72);stroke-width:7.5}.r-map .i{stroke:rgba(20,14,60,.9);stroke-width:2.5}.r-map rect{fill:#fff}
+.r-map.on .o{stroke:var(--k);filter:drop-shadow(0 0 5px var(--k))}
+.r-map b{grid-column:1/-1;font-size:1.02em;white-space:nowrap;color:#fff}
+.r-map .st{display:flex;gap:.1em}.r-map .st svg{width:1.05em;height:1.05em}.r-map .st path{fill:rgba(140,150,230,.28)}.r-map .st .on path{fill:#ffd35c}
+.r-map em{font-style:normal;font-weight:700;font-size:.9em;color:#fff}.r-map em i{font-style:normal;font-weight:500;font-size:.82em;color:#aab4ff;margin-right:.25em}
+.r-mlist.many{grid-template-columns:repeat(var(--n),minmax(0,13.4em));gap:.75em .9em}.r-mlist.many .sh{height:min(5.8em,18vh)}.r-mlist.many .r-map{padding:.55em .85em .5em;gap:.2em .4em}.r-mlist.many .r-map b{font-size:.76em}.r-mlist.many .st svg{width:.9em;height:.9em}.r-mlist.many em{font-size:.8em;justify-self:end}
+.r-where{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-items:center;gap:.1em .8em;--c:.7em;text-align:left;color:#fff}.r-where .sh{grid-row:1/3;width:4.6em;height:2.9em;overflow:visible}.r-where path{fill:none;stroke-linejoin:round}.r-where .u{stroke:none}.r-where .o{stroke:var(--k);stroke-width:13}.r-where .i{stroke:none}.r-where rect{display:none}.r-where b{align-self:end;font-size:.86em;white-space:nowrap}.r-where .st{display:flex;gap:.1em;align-self:start}.r-where .st svg{width:.85em;height:.85em}.r-where .st path{fill:rgba(140,150,230,.28)}.r-where .st .on path{fill:#ffd35c}
+#racer button.r-where{padding:.5em 1em .5em .8em;background:linear-gradient(135deg,rgba(150,170,255,.3),rgba(150,170,255,.14));border:1.5px solid rgba(150,170,255,.45);clip-path:polygon(var(--c) 0,100% 0,100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,0 100%,0 var(--c))}#racer button.r-where:active{transform:scale(.98)}.r-side .late{font-size:.85em;color:#ffb35c}
+.r-bm{display:flex;align-items:center;gap:.5em}.r-bm b{min-width:13.5em;text-align:center;font-size:.86em;color:#fff;white-space:nowrap}#racer .r-bm button{display:grid;place-items:center;width:2.75em;height:2.75em;color:var(--mint)}.r-bm button svg{width:1.3em;height:1.3em}.r-bm button:last-child svg{transform:scaleX(-1)}
 
 /* the draw */
 .r-brief{display:grid;grid-template-rows:auto 1fr auto;gap:.5em;padding:var(--t) var(--r) var(--b) var(--l);background:radial-gradient(90% 80% at 60% 30%,rgba(66,38,140,.9),rgba(14,9,42,.97) 75%)}
