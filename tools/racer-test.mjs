@@ -84,4 +84,10 @@ ok('it is only brought in when a race is wanted', /import\('\.\/game\.js'\)/.tes
   ok('the files are there, and the hangar has its own', [...TRACKS, LOUNGE].every((n) => statSync(new URL(`../public/assets/music/${n}.mp3`, import.meta.url)).size > 5e5) && !TRACKS.includes(LOUNGE) && /: 'lounge'; sound\.music\(!quiet && at === 'title'\)/.test(g));
   ok('the radio and the background’s switch still them, and they end with the game', /const quiet = radio \|\| !d\.sfx\.bgEnabled/.test(g) && /sound\.stop\(\); d\.sfx\.music\(null, 0, 0\.8\)/.test(g)); }
 ok('anyone may race, whatever their level', !/level\(\)|Lv\./.test(read('src/racer/door.js')) && !/LVL/.test(read('src/racer/spot.js') + read('src/racer/door.js')));
-void FLOAT; console.log(`\n${n - bad} of ${n}`); process.exit(bad ? 1 : 0);
+void FLOAT; /* ---------- how much is drawn of those who ride ---------- */
+{ const { readFileSync } = await import('node:fs'), src = (f) => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), ch = src('character/character.js'), rv = src('racer/raceView.js'), rd = src('racer/riders.js'), tr = src('racer/track.js');
+  ok('while one races every rider is drawn from the lighter parts, and oneself whole again for the turn at the end', /a\.who\.char\.lite\?\.\(!\(a\.mine && c\.done && !film\)\)/.test(rv) && /lite\(on\) \{/.test(ch) && /if \(lite && meshes\.length\)/.test(ch));
+  ok('  and back in the world they are as they were', /up\(\) \{ hero\.lite\?\.\(false\);/.test(rd) && /r\.char\.lite\(false\)/.test(rd) && /if \(!on && lodFar\) \{ lodFar = false;/.test(ch));
+  ok('  the crowd at the start is there only for who is near enough to see it', /crowd\.visible = Math\.hypot/.test(tr)); }
+
+console.log(`\n${n - bad} of ${n}`); process.exit(bad ? 1 : 0);

@@ -40,7 +40,8 @@ export function createRaceView(d, race) {
     if (near && c.up < 2.5 && c.v > 40) { a.dust += dt * c.v * 0.16; const n = Math.min(4, Math.floor(a.dust)); a.dust -= n; if (n) { if (C.wetAt(c.s, c.w)) sparks.spray(c.x - Math.sin(c.yaw) * 2, h + 0.3, c.z - Math.cos(c.yaw) * 2, c.vx, c.vz, n * 2); else sparks.dust(c.x - Math.sin(c.yaw) * 2.5, h + 0.2, c.z - Math.cos(c.yaw) * 2.5, c.vx, c.vz, n, DUST, 1.7); } }
     if (near && dr > 0.25 && !c.air) { const hue = c.drift > 2 ? 0xff7ad0 : c.drift > 1.2 ? 0xffc46b : 0x8ff7e6, s = Math.sign(c.steer); if (Math.random() < dt * 55) sparks.sparks(c.x + Math.cos(c.yaw) * 1.3 * s, h + 0.7, c.z - Math.sin(c.yaw) * 1.3 * s, { x: c.vx, y: 2, z: c.vz }, 2, hue, 0.35); }
     if (c.hot > 0 && Math.random() < dt * 26) sparks.dust(c.x, c.y + 0.6, c.z, c.vx, c.vz, 1, 0x3a3048, 1.6, 9); if (c.hull < c.g.hull * 0.3 && Math.random() < dt * 12) sparks.sparks(c.x, c.y + 0.4, c.z, { x: c.vx, y: 3, z: c.vz }, 2, 0xff8a5c, 0.4);
-    if (a.who) { const d2 = v1.set(c.x, c.y, c.z).distanceToSquared(camera.position); a.close = a.mine || d2 < (a.close ? 62 * 62 : 52 * 52); const seen = riders.sit(a.who, k.chair, scene, dt, now, c.steer, a.close && !blink); if (k.rider) k.rider.visible = !seen; }
+    if (a.who) { a.who.char.lite?.(!(a.mine && c.done && !film)); // (the lighter figure, while one flies by: it was two fifths of all that is drawn; whole again for the turn round you at the end)
+      const d2 = v1.set(c.x, c.y, c.z).distanceToSquared(camera.position); a.close = a.mine || d2 < (a.close ? 62 * 62 : 52 * 52); const seen = riders.sit(a.who, k.chair, scene, dt, now, c.steer, a.close && !blink); if (k.rider) k.rider.visible = !seen; }
   }
   /** the eye */
   function eye(dt, now) {
