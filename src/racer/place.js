@@ -37,7 +37,7 @@ export function createPlace({ renderer, time, cover = 0.4, sky, view = 2600, bio
     },
     draw(now, camera, post) { if (P.before) P.before(camera); post.setSun(env.skyUniforms.uDir.value, env.waterUniforms.uSunCol.value, env.light.dusk, env.light.day, o.end, 0); post.render(scene, camera, now / 1000, env.light.dusk, env.light.night, env.aurora, env.skyUniforms); },
     /** the hour one sees it at (testing aid) */ set time(t) { time = t; fresh = true; },
-    dispose() { P.leave(); clouds.texture.dispose(); scene.traverse((q) => { if (q.isLight && q.dispose) q.dispose(); if (q.isMesh || q.isPoints) { q.geometry.dispose(); for (const m of [q.material].flat()) if (!m.userData.shared) m.dispose(); } }); scene.clear(); },
+    dispose() { P.leave(); clouds.dispose(); scene.traverse((q) => { if (q.isLight && q.dispose) q.dispose(); if (q.isMesh || q.isPoints) { q.geometry.dispose(); for (const m of [q.material].flat()) if (!m.userData.shared) m.dispose(); } }); scene.clear(); },
   };
   return P;
 }

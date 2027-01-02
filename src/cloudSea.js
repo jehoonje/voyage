@@ -136,6 +136,8 @@ export function createCloudSea(renderer, env) {
   }
   return {
     get texture() { return rt.texture; },
+    /** done with (the races' own places: racer/place.js) */
+    dispose() { rt.dispose(); quad.geometry.dispose(); quad.material.dispose(); },
     /** call every frame, after the sky has been set (env.update). wx: the weather's output; now in ms */
     tick(now, wx) {
       const cover = wx ? wx.cover : 0.35, cut = cloudCut(cover);
