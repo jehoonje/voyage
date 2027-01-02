@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { AIR } from '../airlight.js';
 
-const N_GLSL = 'float gN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }';
+export const N_GLSL = 'float gN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }';
 /** rock(p, y, n): its colour where it is steep, steep: from how upright it starts; way: what the way is made of: over the land's own colour c; bands: how strong; grain; lava: does it burn */
 const KINDS = {
   shore: { all: 'c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * vec3(1.1, 1., .72), .3);', steep: '.58, .8', grain: 1, bands: .16, run: .34, rock: 'vec3 r = mix(vec3(.2, .2, .19), vec3(.42, .4, .36), gN(vec2(along * .35, y * .22)) * .6 + gN(vec2(along * 1.7, y * .9)) * .4); r *= .75 + .5 * gN(vec2(along * .9, y * .07)); rock = mix(r, vec3(.16, .24, .08), smoothstep(.45, .7, gN(p * .11 + y * .05)) * .7);', way: 'c = mix(c, c * vec3(1.12, 1.1, 1.02), .8);' },
@@ -15,7 +15,7 @@ const KINDS = {
 };
 /** molten, and how: in the ash a skin of it crusts over and breaks; d: 0..1 how far in */
 const LAVA = `
-vec3 lava(vec2 p, float d, out float hot){ vec2 f = vec2(uT * .13, uT * .07); float a = gN(p * .11 + f), b = gN(p * .29 - f * 2. + a * 2.), c = gN(p * .83 + b * 1.4 + f * 1.5), crack = 1. - abs(b * 2. - 1.), e = smoothstep(.62, .98, crack + (c - .5) * .35 + d * .16); hot = e; vec3 skin = vec3(.05, .03, .03) * (.6 + .9 * c); return mix(skin, mix(vec3(1.9, .3, .02), vec3(2.9, 1.25, .2), smoothstep(.5, 1., e)), e) + vec3(.55, .06, .0) * (.35 + .65 * a) * d; }`;
+vec3 lava(vec2 p, float d, out float hot){ vec2 f = vec2(uT * .13, uT * .07); float a = gN(p * .11 + f), b = gN(p * .29 - f * 2. + a * 2.), c = gN(p * .83 + b * 1.4 + f * 1.5), crack = 1. - abs(b * 2. - 1.), e = smoothstep(.62, .98, crack + (c - .5) * .35 + d * .16); hot = e; vec3 skin = vec3(.05, .03, .03) * (.6 + .9 * c); return mix(skin, mix(vec3(1.25, .16, .008), vec3(1.75, .66, .05), smoothstep(.55, 1., e)), e) + vec3(.36, .035, .0) * (.35 + .65 * a) * d; }`;
 
 /** U: { uT, uSunDir, uFast } */
 export function earthMaterial({ kind, way = false, U }) {

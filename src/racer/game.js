@@ -18,6 +18,7 @@ import { createKit } from './craft.js';
 import { createHangar } from './hangar.js';
 import { createRiders, RIDERS } from './riders.js';
 import { createRace, clock } from './race.js';
+import { ventIn } from './drive.js';
 import { createRaceView } from './raceView.js';
 import { createHud, nth, esc, css } from './hud.js';
 import { createSound } from './sound.js';
@@ -176,7 +177,7 @@ export function createGame(d) {
     if (e.what === 'over') return; view.event(e); if (e.what === 'wreck' && !mine) { const q = view.all[e.c.k].c; if (Math.hypot(q.x - race.you.x, q.z - race.you.z) < 160) sound.play('wreck'); return; } if (!mine && e.what !== 'knock') return;
     if (e.what === 'lap') { const l = race.you.lapT[e.k - 1] ?? 0; if (e.k < race.laps) { const fin = e.k === race.laps - 1; if (fin) hud.say(tt('Final lap'), clock(l)); else hud.say(clock(l)); sound.play(fin ? 'final' : 'lap'); } return; }
     if (e.what === 'overheat') hud.say(tt('Overheated'), '', true);
-    sound.play({ spring: 'spring', rock: 'rock', stem: 'stem', wall: 'wall' }[e.what] || e.what, e.k); if (['wall', 'knock', 'land'].includes(e.what)) d.buzz(e.k > 40 ? 'medium' : 'light'); else if (['rock', 'stem', 'wreck', 'overheat'].includes(e.what)) d.buzz('heavy'); else if (e.what === 'pad' || e.what === 'turbo') d.buzz('light');
+    sound.play({ spring: 'spring', rock: 'rock', stem: 'stem', wall: 'wall' }[e.what] || e.what, e.k); if (['wall', 'knock', 'land'].includes(e.what)) d.buzz(e.k > 40 ? 'medium' : 'light'); else if (['rock', 'stem', 'wreck', 'overheat', 'jet'].includes(e.what)) d.buzz('heavy'); else if (e.what === 'pad' || e.what === 'turbo') d.buzz('light');
   }
   let skipIt = false; root.addEventListener('pointerdown', () => { if (state === 'race' && race && race.you.done && endT > 2.6) skipIt = true; }, true); // (home already: a tap, and on to the result)
   let boostWas = false, near = new Map(), lampWas = 9;
@@ -187,6 +188,7 @@ export function createGame(d) {
     if (room) room.net.forEach((q, id) => { const o = race.all.find((k) => k.id === id); if (o && o.remote) { if (!o.net || q.heard !== o.net.heard) o.net = { ...q }; } });
     race.step(dt); if (c.boosting && !boostWas) sound.play('boost'); boostWas = c.boosting;
     for (const e of race.events.splice(0)) hear(e);
+    for (const j of race.C.jets) { const on = ventIn(j, race.t) < 0, g = Math.hypot(j.x - c.x, j.z - c.z); if (on && !near.get(j) && g < 240) sound.play('blow', 1 - g / 260); near.set(j, on); }
     for (const o of race.all) { if (o === c) continue; const q = Math.hypot(o.x - c.x, o.z - c.z), was = near.get(o.id) || 999, rel = Math.hypot(o.vx - c.vx, o.vz - c.vz); if (q < 11 && was >= 11 && rel > 14) sound.play('pass', Math.min(1, rel / 60)); near.set(o.id, q); }
     if (rec && race.phase !== 'grid' && !c.done) { while (rec.t <= race.t && rec.p.length < 23000) { rec.p.push(Math.round(c.x * 10), Math.round(c.y * 10), Math.round(c.z * 10), Math.round(c.yaw * 100)); rec.t += 0.1; } } if (shade) shade.at(race.t);
     if (room) { const mine = race.all.filter((q) => !q.remote); room.tick(dt, mine); }

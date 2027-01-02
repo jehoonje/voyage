@@ -73,6 +73,7 @@ export function createRaceView(d, race) {
       const a = e.c && all[e.c.k], c = e.c; if (!a) return; const v = { x: c.vx, y: c.vy, z: c.vz }, hue = c.ship.hue[0]; const mine = a === me;
       if (e.what === 'wall') { const s = Math.sign(c.w); sparks.sparks(c.x + c.nx * s * 1.4, c.y, c.z + c.nz * s * 1.4, v, Math.min(30, 8 + e.k * 0.4), 0xffe0a8, 1); if (mine) cam.shake = Math.max(cam.shake, Math.min(0.9, e.k / 70)); }
       else if (e.what === 'rock' || e.what === 'stem') { sparks.sparks(c.x, c.y + 0.5, c.z, v, 26, e.what === 'rock' ? 0xffc08a : 0x9dffcf, 1.3); if (e.what === 'stem') sparks.spores(c.x, c.y + 3, c.z, v); if (mine) cam.shake = Math.min(1.4, 0.4 + e.k / 80); }
+      else if (e.what === 'jet') { sparks.sparks(c.x, c.y, c.z, v, 34, 0xff8a2c, 1.5); sparks.dust(c.x, c.y, c.z, c.vx, c.vz, 10, DUST, 3, 9); if (mine) cam.shake = Math.max(cam.shake, 1.1); }
       else if (e.what === 'spring') sparks.spores(c.x, c.y + 2, c.z, v); else if (e.what === 'wreck') { sparks.boom(c.x, c.y, c.z, v, hue, 0xfff0c8); if (mine) cam.shake = 1.6; } else if (e.what === 'knock') { sparks.sparks((c.x + me.c.x) / 2, c.y, (c.z + me.c.z) / 2, v, 14, 0xffffff, 0.8); cam.shake = Math.max(cam.shake, 0.3); }
       else if (e.what === 'cell') sparks.cell(c.x, c.y + 0.4, c.z, v, 0x9fe8ff); else if (e.what === 'pad' || e.what === 'turbo' || e.what === 'pulse') sparks.sparks(c.x, c.y, c.z, v, 12, hue, 0.6); else if (e.what === 'land' && mine) { cam.shake = Math.max(cam.shake, 0.22); sparks.dust(c.x, c.y - 1.2, c.z, c.vx, c.vz, 12, DUST, 2.4, 7); }
     },
