@@ -11,7 +11,7 @@ export const CTRL = [
   [1190, 370, 24], [1040, 500, 24], [985, 690, 24], [1060, 880, 25], [1010, 1080, 26], [820, 1180, 27], [580, 1130, 26], [380, 1010, 25], [180, 960, 26],
   [-30, 1000, 27], [-240, 950, 32], [-430, 890, 48], [-620, 790, 54], [-800, 620, 54], [-890, 430, 42],
 ];
-export const LIE = { beside: 13, slope: 0.22, smooth: 70, cap: 24 };
+export const LIE = { foot: 3.5, beside: 15, slope: 0.22, smooth: 70, cap: 24 };
 export const JUMPS = [[-610, -620, 5, 50, 4], [1120, -60, 6, 50, 4]];
 /** x, z by the way; which side of its middle; how big; what (1: rock, 3: a stem) */
 export const EDGE = 0.84, ROCKS = [

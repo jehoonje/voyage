@@ -57,7 +57,7 @@ function make(id, K) {
   for (const p of posts) { let b = 1e18, j = 0; for (let i = 0; i < n; i++) { const d = (X[i] - p.x) ** 2 + (Z[i] - p.z) ** 2; if (d < b) { b = d; j = i; } } p.i = j; p.w = (p.x - X[j]) * nx[j] + (p.z - Z[j]) * nz[j]; const reach = Math.ceil((p.r + 12) / STEP) + 1; for (let e = -reach; e <= reach; e++) near[at(j + e)].push(p); }
 
   const C = {
-    id, n, step: STEP, len: LEN, slip: K.slip, look: K.line.LOOK || {}, beside: K.line.LIE ? K.line.LIE.beside : 0, sectors, x: X, z: Z, nx, nz, yaw, k, L: LEFT, R: RIGHT, posts, near, ground, at,
+    id, n, step: STEP, len: LEN, slip: K.slip, look: K.line.LOOK || {}, beside: K.line.LIE ? K.line.LIE.beside : 0, foot: (K.line.LIE && K.line.LIE.foot) || 1, sectors, x: X, z: Z, nx, nz, yaw, k, L: LEFT, R: RIGHT, posts, near, ground, at,
     /** where (x, z) is, looked for from sample i on: into out { i, f, s, w, yaw } */
     locate(x, z, i, out) {
       let best = Infinity, j = i;

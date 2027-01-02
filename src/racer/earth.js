@@ -51,3 +51,13 @@ ${hot ? `  float L = vKind.a; if (L > .02) { float h, e = smoothstep(.02, .12, L
   };
   m.customProgramCacheKey = () => `racer-earth-${kind}${way ? '-way' : ''}`; return m;
 }
+
+/** what stands on that earth, of its own rock: the grain over the colours its corners have */
+export function rockMaterial(kind) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uAirNoise = AIR.uAirNoise; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRk = position; vRn = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uAirNoise; varying vec3 vRk, vRn; ${N_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
+{ vec2 p = vRk.xz; float y = vRk.y, along = p.x * .74 + p.y * .67; vec3 rock; ${KINDS[kind].rock} diffuseColor.rgb = mix(diffuseColor.rgb, rock, .72); }`);
+  }; return m;
+}

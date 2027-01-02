@@ -6,6 +6,7 @@ import { createLay } from './placeLand.js';
 import { createSward } from './sward.js';
 import { heaved } from './swell.js';
 import { createSea, laneMaterial } from './sea.js';
+import { rockMaterial } from './earth.js';
 import { AIR } from '../airlight.js';
 import { TINT, LEAF_LIGHT, TYPES } from '../vegetation.js';
 import { firsBy, firFoot } from '../greatMeadows.js';
@@ -18,7 +19,7 @@ import { createFirPicture, FW, FH } from '../firPicture.js';
 import { firPatch } from '../firGlsl.js';
 
 /** ground(way): what the land is made of (way: the band of the way); grass: is there any; sea: is there any (sea.js), and its colours; light: the meadows' own light (0..1, sky.js setMeadow), for the sun's way; bio, wx, mist: place.js */
-export function landscape({ renderer, C, Q, LAND, time, cover = 0.42, sky, light = 0, ground, grass = false, reach = 1900, bio, wx, lift = null, hue = null, sea = null }) {
+export function landscape({ renderer, C, Q, LAND, time, cover = 0.42, sky, light = 0, ground, grass = false, reach = 1900, bio, wx, lift = null, hue = null, sea = null, stuff = 'shore' }) {
   const P = createPlace({ renderer, time, cover, sky, bio, wx }), { scene, env, U } = P, trash = [], hide = [], far = [], heave = C.swell, uT = { value: 0 }; let lay = null, sward = null, me = null, all = [];
   env.follow(time); env.setMeadow(light); env.update(0, performance.now(), 0, 0, 0, null, P.bio, P.wx); const sun = env.skyUniforms.uDir.value.clone();
   /** what stands still of itself, but on a land that heaves goes with it */
@@ -44,6 +45,13 @@ export function landscape({ renderer, C, Q, LAND, time, cover = 0.42, sky, light
       if (mat.userData.depth) m.customDepthMaterial = mat.userData.depth; m.computeBoundingSphere(); m.boundingSphere.radius += heave ? heave.high : 0; m.castShadow = cast; m.receiveShadow = cast; m.matrixAutoUpdate = false; m.name = name; m.userData.keepIndex = true; scene.add(m); far.push({ m, see });
     } yield; }
   }
+  const ROCK = on(rockMaterial(stuff));
+  /** a rock of any shape: at(u, v) → [x, y, z] over nu × nv squares; hue(x, y, z, u, v) → [r, g, b] */
+  const rock = (at, nu, nv, hue, name = 'rock', more = {}) => { const pos = [], c = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = at(i / nu, j / nv); pos.push(...q); c.push(...hue(...q, i / nu, j / nv)); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); g.computeVertexNormals(); g.computeBoundingSphere(); return put(g, ROCK, name, more); };
+  /** what parts the way in two, as high(u, side) m stands over it: u 0..1 along it, side: 0 the right flank, 1 the left */
+  const fins = (high, hue, lean = 1.4) => P.add(function* () { const I = {}; for (const o of C.isles) {
+    const half = (u) => ((o.hi - o.lo) / 2) * Math.sqrt(Math.max(0, Math.sin(Math.PI * u))), mid = (o.lo + o.hi) / 2, foot = (s, w) => C.stillAt(s, w);
+    rock((u, v) => { const s = (o.i0 + u * o.m) * C.step, h = half(u), k = v * 2 - 1, edge = Math.min(1, (1 - Math.abs(k)) * 3.2), top = high(u, v, o), n = rough(s * 0.11, v * 5) * 0.9 + rough(s * 0.34, v * 11) * 0.4, w = mid + k * h * (1 - 0.0 * edge) - Math.sign(k) * Math.min(h * 0.4, lean * edge * (0.7 + 0.3 * n)); C.place(s, w, I); const base = Math.min(foot(s, o.lo - 2), foot(s, o.hi + 2)); return [I.x, base - 1.5 + (top + 1.5 + (edge > 0.9 ? n * 1.6 : n * 0.5)) * Math.sin(edge * Math.PI / 2) * Math.min(1, h / 2.2), I.z]; }, Math.round(o.m * 2), 22, hue, 'fin', { castShadow: true, receiveShadow: true }); yield; } }, 0.4);
   /** what one could run into: stones of the map's own colour */
   const stones = (colour, tall = 1.25) => P.add(function* () { const g = new THREE.IcosahedronGeometry(1, 4), a = g.attributes.position, v = new THREE.Vector3(), n3 = (x, y, z) => Math.sin(x * 2.3 + 1.1) * Math.sin(y * 2.9 - 0.7) * Math.sin(z * 2.6 + 2.2) + 0.5 * Math.sin(x * 5.1 - 1) * Math.sin(y * 4.7 + 2) * Math.sin(z * 5.6); for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i); const k = 1 + 0.2 * n3(v.x, v.y, v.z) - 0.1 * Math.abs(Math.sin(v.x * 3.4 + v.z * 2.1)); v.multiplyScalar(k); a.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals();
     const mat = on(new THREE.MeshLambertMaterial({ color: colour, flatShading: true }), true), l = C.posts.filter((o) => o.what === 1).map((o, i) => ({ x: o.x, z: o.z, y: C.stillAt(o.i * C.step, o.w) + o.r * 0.3, a: i * 2.1, sx: o.r * 1.12, sy: o.r * tall })); if (l.length) yield* plant([[g, mat]], l, { cast: true, own: true, name: 'stones' }); }, 0.3);
@@ -73,7 +81,9 @@ export function landscape({ renderer, C, Q, LAND, time, cover = 0.42, sky, light
     for (const f of far) if (f.see < 1e8) { const b = f.m.boundingSphere, d = Math.hypot(b.center.x - cam.position.x, b.center.z - cam.position.z) - b.radius; f.m.visible = d < f.see; } if (P.sea) P.sea.tell(all, me, cam); if (P.ticked) P.ticked(dt, now, cam, all, me);
   };
   const gone = P.dispose; P.dispose = () => { if (sward) sward.dispose(); for (const t of trash) t.dispose?.(); for (const f of far) f.m.dispose(); gone(); };
-  return Object.assign(P, { C, sun, uSw: uT, on, put, plant, stones, firs, hide, trash, lay: () => lay, sward: () => sward, AIR });
+  return Object.assign(P, { rock, fins, C, sun, uSw: uT, on, put, plant, stones, firs, hide, trash, lay: () => lay, sward: () => sward, AIR });
 }
+/** a roughness, −1.7 … 1.7, the same every time */
+export const rough = (x, y) => Math.sin(x * 1.7 + 0.4) * Math.sin(y * 2.1 + 1.3) + 0.5 * Math.sin(x * 4.3 - y * 1.9 + 2) + 0.25 * Math.sin(x * 9.1 + y * 7.3);
 /** numbers that are always the same: seeded(7)() → 0..1 */
 export const seeded = (sd) => () => (sd = (sd * 16807) % 2147483647) / 2147483647;
