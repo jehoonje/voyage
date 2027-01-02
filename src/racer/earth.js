@@ -9,7 +9,8 @@ const N_GLSL = 'float gN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f 
 const KINDS = {
   shore: { all: 'c = mix(c, vec3(dot(c, vec3(.3, .59, .11))) * vec3(1.1, 1., .72), .3);', steep: '.58, .8', grain: 1, bands: .16, run: .34, rock: 'vec3 r = mix(vec3(.2, .2, .19), vec3(.42, .4, .36), gN(vec2(along * .35, y * .22)) * .6 + gN(vec2(along * 1.7, y * .9)) * .4); r *= .75 + .5 * gN(vec2(along * .9, y * .07)); rock = mix(r, vec3(.16, .24, .08), smoothstep(.45, .7, gN(p * .11 + y * .05)) * .7);', way: 'c = mix(c, c * vec3(1.12, 1.1, 1.02), .8);' },
   sand: { steep: '.62, .84', grain: .8, bands: .2, run: .42, rock: 'float q = y + gN(p * .02) * 9. + gN(p * .13) * 1.6, b = gN(vec2(q * .42, 3.)), f = gN(vec2(q * 1.9, 9.)); rock = mix(vec3(.4, .135, .065), vec3(.78, .36, .17), b); rock = mix(rock, vec3(.9, .58, .36), smoothstep(.72, .8, b) * .8); rock *= (.72 + .5 * f) * (.7 + .5 * gN(vec2(along * .5, y * .05))) * (.82 + .3 * gN(vec2(along * 2.3, y * .8)));', way: 'c = mix(c, vec3(.74, .35, .17), .55);' },
-  moss: { steep: '.55, .78', grain: 1.15, bands: .2, run: .4, rock: 'rock = mix(vec3(.13, .1, .07), vec3(.3, .25, .17), gN(vec2(along * .6, y * .5))) * (.7 + .6 * gN(vec2(along * 2.1, y * 1.7))); rock = mix(rock, vec3(.1, .2, .05), smoothstep(.4, .7, gN(p * .2)));', way: 'c = mix(c, vec3(.2, .27, .08), .62);' },
+  moss: { steep: '.55, .78', grain: 1.15, bands: .2, run: .4, rock: 'rock = mix(vec3(.13, .1, .07), vec3(.3, .25, .17), gN(vec2(along * .6, y * .5))) * (.7 + .6 * gN(vec2(along * 2.1, y * 1.7))); rock = mix(rock, vec3(.1, .2, .05), smoothstep(.4, .7, gN(p * .2)));', way: 'c = mix(c, vec3(.19, .25, .07), .62);',
+    last: '{ float l = smoothstep(.1, .3, vKind.a), dap = smoothstep(.34, .6, gN(p * .05 + uT * .012) * .6 + gN(p * .17 - uT * .03) * .4); c *= mix(.46, 1.12, dap); if (l > .01) { vec2 f = vec2(dot(p, normalize(vec2(-N.z, N.x) + 1e-4)), y); float q = gN(p * .12 + y * .09) * .4 + mix(gN(f * .5), gN(p * .5), N.y) * .35 + mix(gN(f * 1.7), gN(p * 1.7), N.y) * .25 * kb + .125 * (1. - kb); vec3 g = mix(vec3(.016, .04, .01), vec3(.17, .34, .06), smoothstep(.34, .62, q)) * (.8 + .5 * gN(p * .03)); g = mix(g, vec3(.3, .46, .09), smoothstep(.6, .76, q) * .7); c = mix(c, g, l); } }' },
   ash: { steep: '.6, .84', grain: 1, bands: .26, run: .5, rock: 'rock = mix(vec3(.045, .04, .045), vec3(.17, .13, .13), gN(vec2(along * .5, y * .3))) * (.65 + .7 * gN(vec2(along * 2.2, y * 1.1))); rock = mix(rock, vec3(.3, .09, .05), smoothstep(.6, .85, gN(vec2(y * .12, along * .03))) * .6);', way: 'c = mix(c, vec3(.13, .115, .125), .7);' },
 };
 /** molten, and how: in the ash a skin of it crusts over and breaks; d: 0..1 how far in */
@@ -45,7 +46,7 @@ ${N_GLSL}${hot ? LAVA : ''}`).replace('#include <color_fragment>', `
     float rim = smoothstep(-2.9, -2.6, o) * smoothstep(-.35, -.6, o), dash = smoothstep(.5 - k * 1.4 - .01, .5 + k * 1.4 + .01, abs(fract(vWay.x / 24. + .25) * 2. - 1.)); c *= 1. + rim * mix(0., mix(-.35, .4, dash), t); gGlow = rim * dash * t * .3 * (1. - smoothstep(160., 420., d)) + exp(-abs(o + .2) * .55) * (1. - smoothstep(260., 520., d)); }
 #endif
 ${hot ? `  float L = vKind.a; if (L > .02) { float h, e = smoothstep(.02, .12, L + (gN(p * .35) - .5) * .05); vec3 l = lava(p, L, h); c = mix(c, vec3(.03), e); gHot = l * e; }` : ''}
-  diffuseColor.rgb = c; }`)
+${K.last ? `  ${K.last}\n` : ''}  diffuseColor.rgb = c; }`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vTint.a;')
       .replace('#include <opaque_fragment>', '#ifdef WAY\noutgoingLight += vGlow * vGlow * gGlow * .55;\n#endif\noutgoingLight += gHot;\n#include <opaque_fragment>');
   };
@@ -53,11 +54,11 @@ ${hot ? `  float L = vKind.a; if (L > .02) { float h, e = smoothstep(.02, .12, L
 }
 
 /** what stands on that earth, of its own rock: the grain over the colours its corners have */
-export function rockMaterial(kind) {
+export function rockMaterial(kind, much = 0.72) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uAirNoise = AIR.uAirNoise; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRk, vRn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRk = position; vRn = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D uAirNoise; varying vec3 vRk, vRn; ${N_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
-{ vec2 p = vRk.xz; float y = vRk.y, along = p.x * .74 + p.y * .67; vec3 rock; ${KINDS[kind].rock} diffuseColor.rgb = mix(diffuseColor.rgb, rock, .72); }`);
+{ vec2 p = vRk.xz; float y = vRk.y, along = p.x * .74 + p.y * .67; vec3 rock; ${KINDS[kind].rock} diffuseColor.rgb = mix(diffuseColor.rgb, rock, ${much.toFixed(2)}); }`);
   }; return m;
 }

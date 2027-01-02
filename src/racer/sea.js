@@ -13,7 +13,7 @@ void main(){ vW = position; vDeep = aDeep; vec4 mvPosition = viewMatrix * vec4(p
 }`;
 const FRAG = `#include <common>
 #include <fog_pars_fragment>
-uniform float uT; uniform vec3 uSky, uSun, uSunDir, uDeepC, uPaleC; uniform sampler2D uAirNoise; ${WAKE_U} varying vec3 vW; varying float vDeep;
+uniform float uT; uniform vec3 uSky, uSun, uSunDir, uDeepC, uPaleC, uGlass; uniform sampler2D uAirNoise; ${WAKE_U} varying vec3 vW; varying float vDeep;
 ${SKY_COLOR}
 float gN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }
 void main(){
@@ -25,7 +25,7 @@ void main(){
 ${WAKE_GLSL}
   vec3 n = normalize(vec3(-g.x * .16, 1., -g.y * .16)), r = reflect(-v, n); r.y = abs(r.y) + .01; float see = 1. - clamp(dot(n, v), 0., 1.), fres = .03 + .97 * see * see * see * see * see; fres = min(fres, .82);
   float deep = max(vDeep, 0.) * 12.; vec3 body = mix(uPaleC, uDeepC, 1. - exp(-deep * .3)) * lit * (.86 + .9 * (g.x + g.y) * .12);
-  vec3 c = mix(body, skyColor(normalize(r)), fres); c += uSun * pow(max(dot(r, uSunDir), 0.), 260.) * 1.6;
+  vec3 c = mix(body, skyColor(normalize(r)) * uGlass, fres); c += uSun * pow(max(dot(r, uSunDir), 0.), 260.) * 1.6;
   // streaks of it lying along the wind, and the white of the shore, which comes and goes
   float st = gN(vec2(p.x * .05 + p.y * .012, p.y * .016) + 3.), fl = gN(vec2(p.x * .55 + p.y * .13, p.y * .17)) * .6 + gN(p * 1.3 + t * .05) * .4, near = 1. - smoothstep(.2, 1.2, px); foam += smoothstep(.56, .74, st) * smoothstep(.55, .78, fl) * .55 * mix(.35, 1., near);
   float lap = deep + (gN(p * .07) - .5) * 1.1 + sin(t * .7 + gN(p * .02) * 12.) * .25; foam += (1. - smoothstep(.1, .5, lap)) * (.25 + .6 * smoothstep(.4, .65, fl)) + (1. - smoothstep(.0, .18, abs(lap - 1.5))) * .35 * smoothstep(.45, .6, fl);
@@ -33,9 +33,9 @@ ${WAKE_GLSL}
 #include <fog_fragment>
 }`;
 /** lie(x, z): { h }; box: [x0, z0, x1, z1]; reach: m past it; deep, pale: its colour where it is deep and over the sand */
-export function createSea({ env, lie, box, reach = 1700, U, deep = [0.01, 0.13, 0.2], pale = [0.2, 0.55, 0.5], step = 18 }) {
+export function createSea({ env, lie, box, reach = 1700, U, deep = [0.01, 0.13, 0.2], pale = [0.2, 0.55, 0.5], glass = [1, 1, 1], step = 18 }) {
   const wake = Array.from({ length: WAKES }, () => new THREE.Vector4(0, 0, 0, 1)), wakeK = Array.from({ length: WAKES }, () => new THREE.Vector2()), meshes = [];
-  const mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...AIR, ...env.skyUniforms, ...U, uDeepC: { value: new THREE.Color(...deep) }, uPaleC: { value: new THREE.Color(...pale) }, uWake: { value: wake }, uWakeK: { value: wakeK } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, fog: true });
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...AIR, ...env.skyUniforms, ...U, uDeepC: { value: new THREE.Color(...deep) }, uPaleC: { value: new THREE.Color(...pale) }, uGlass: { value: new THREE.Color(...glass) }, uWake: { value: wake }, uWakeK: { value: wakeK } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, fog: true });
   return {
     meshes, mat, tell: (all, me, cam) => tellWakes(wake, wakeK, all, me, cam),
     /** in squares, so that only what is before one is drawn */
