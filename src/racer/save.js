@@ -35,7 +35,7 @@ export function rivals(n, { pool, last = [], recent = [], rnd = Math.random, shi
 /** how good each of n is, in a race of that many: spread out, the best of them better the fewer are left */
 export const skills = (n, size, rnd = Math.random) => Array.from({ length: n }, (_, i) => Math.min(0.98, { 8: 0.34, 4: 0.56, 2: 0.8 }[size] + (i / Math.max(1, n - 1)) * { 8: 0.5, 4: 0.3, 2: 0 }[size] + (rnd() - 0.5) * 0.08));
 /** how fast the crew goes altogether, in each round */
-export const PACE = { 8: 0.915, 4: 0.95, 2: 0.968 }, SOFT = { 8: 0.125, 4: 0.09, 2: 0.06 };
+export const PACE = { 8: 0.958, 4: 0.975, 2: 0.972 }, SOFT = { 8: 0.125, 4: 0.09, 2: 0.06 };
 
 /* ---------- on this device ---------- */
 const G = 'voyage.racer.ghost', W = 'voyage.racer.crew', T = 'voyage.racer.cup', own = (k, map) => (map === HOME ? k : `${k}.${map}`); // (the first map's are where they have always been)
