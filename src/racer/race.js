@@ -13,19 +13,19 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** field: [{ id, name, ship, chips, you, skill (the crew), far (flown elsewhere: a friend's), lang }] in grid order; laps; solo: against the clock;
  *  map: where (maps.js; left out: the other side); pace: how fast the crew goes altogether; soft: how much they ease off when they are far ahead of you; linger: s the others have to come home after you */
 export function createRace({ field, laps, map = HOME, solo = false, rnd = Math.random, pace = 1, soft = 0.05, linger = 6, cells = true }) {
-  const C = course(map), N = field.length;
+  const C = course(map), N = field.length; if (C.swell) C.swell.now = -COUNT;
   const R = { C, map: C.id, laps, solo, t: -COUNT, phase: 'grid', over: false, order: [], events: [], fast: null, leader: 0 };
   R.all = field.map((f, k) => { const g = gridPlace(solo ? 1 : k), c = newCraft(C, shipOf(f.ship), { chips: f.chips || 0, s: g.s, w: solo ? 0 : g.w }); Object.assign(c, { who: f, k, id: f.id, name: f.name, you: !!f.you, remote: !!f.far, pilot: f.you || f.far ? null : newPilot(f.skill ?? 0.6, rnd), react: f.you ? 0 : 0.02 + rnd() * 0.32, time: 0, lapT: [], lapAt: 0, done: false, place: k + 1, inp: { steer: 0, boost: false, brake: false, go: 1 } }); return c; });
   R.you = R.all.find((c) => c.you) || R.all[0];
-  const env = { last: false, back: 0, ease: 1, hold: true, done: false, cells };
+  const env = { t: 0, last: false, back: 0, ease: 1, hold: true, done: false, cells };
   let boostAt = null, flooded = false;
   function sub(dt) {
-    const t0 = R.t; R.t += dt; const hold = R.t < 0; if (R.phase === 'grid' && !hold) { R.phase = 'run'; R.events.push({ what: 'go' }); }
+    const t0 = R.t; R.t += dt; env.t = R.t; if (C.swell) C.swell.now = R.t; const hold = R.t < 0; if (R.phase === 'grid' && !hold) { R.phase = 'run'; R.events.push({ what: 'go' }); }
     const lead = Math.max(...R.all.map((c) => c.far));
     for (const c of R.all) {
       if (c.remote) { glide(c, dt); continue; }
       c.draft += (wakeOf(C, c, R.all) - c.draft) * Math.min(1, dt * 4);
-      const inp = c.pilot ? fly(C, c, c.pilot, R.all, dt) : c.auto ? fly(C, c, c.auto, R.all, dt) : c.inp;
+      const inp = c.pilot ? fly(C, c, c.pilot, R.all, dt, R.t) : c.auto ? fly(C, c, c.auto, R.all, dt, R.t) : c.inp;
       env.hold = hold || (c.pilot && R.t < c.react); env.last = c.laps >= laps - 1; env.back = lead - c.far; env.done = c.done; env.ease = 1;
       if (c.pilot && !c.done && R.you && R.you !== c) { const d = R.you.far - c.far; env.ease = pace * (1 + clamp(d / (d > 0 ? 1400 : 1000), -soft, 0.045)); } // (the crew keeps to your company: a little quicker behind you, a little easier ahead)
       c.seen = R.you && R.you !== c ? c.far - R.you.far : 999; const was = c.laps; drive(C, c, inp, env, dt);

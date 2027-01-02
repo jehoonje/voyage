@@ -8,15 +8,29 @@ import * as OTHER from './courseData.js';
 import * as OTHER_LINE from './courseLine.js';
 import * as MEADOW from './meadowData.js';
 import * as MEADOW_LINE from './meadowLine.js';
+import * as SWELL from './swellData.js';
+import * as SWELL_LINE from './swellLine.js';
+import * as TIDE from './tideData.js';
+import * as TIDE_LINE from './tideLine.js';
+import * as RED from './redData.js';
+import * as RED_LINE from './redLine.js';
+import * as CANOPY from './canopyData.js';
+import * as CANOPY_LINE from './canopyLine.js';
+import * as CINDER from './cinderData.js';
+import * as CINDER_LINE from './cinderLine.js';
 import { heightAt } from '../other/land.js';
 import { HOME, mapOf } from './maps.js';
+import { createSwell } from './swell.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** what each is made of: d: as it was measured; line: as it was set out by hand; the ground is felt at cols places across, col metres
  *  apart, and its height there is rise(i, w, x, z); wet(i): is it water one goes over there; slip: how often the crew misjudges what stands on it (1: as on the first) */
+/** one laid into its own land by tools/racer-map-bake.mjs: it lies as high as was written down, sample by sample, and level across but for its bank */
+const laid = (d, line, more) => ({ d, line, cols: 17, col: 7, rise: (i, w) => d.Y[i] - w * d.BANK[i], wet: (i) => d.WET[i] === 1, slip: line.SLIP, ...more });
 const KINDS = {
   other: { d: OTHER, line: OTHER_LINE, cols: 9, col: 9, rise: (i, w, x, z) => Math.max(0, heightAt(x, z)), soft: true, slip: 1 },
   meadow: { d: MEADOW, line: MEADOW_LINE, cols: 11, col: 8, rise: (i, w) => MEADOW.Y[i] - w * MEADOW.BANK[i], wet: (i) => MEADOW.WET[i] === 1, slip: MEADOW_LINE.SLIP },
+  swell: laid(SWELL, SWELL_LINE), tide: laid(TIDE, TIDE_LINE), red: laid(RED, RED_LINE), canopy: laid(CANOPY, CANOPY_LINE), cinder: laid(CINDER, CINDER_LINE),
 };
 
 /** only its shape, for a small picture of it: { n, x, z } */
@@ -27,11 +41,15 @@ const made = new Map();
 export function course(id = HOME) { const k = mapOf(id).id; if (!made.has(k)) made.set(k, make(k, KINDS[k])); return made.get(k); }
 
 function make(id, K) {
-  const { N, STEP, X, Z, LEFT, RIGHT, POSTS, LINE } = K.d, LEN = N * STEP, COLS = K.cols, COL = K.col, MID = (COLS - 1) / 2, sectors = K.line.SECTORS;
+  const { N, STEP, X, Z, LEFT, RIGHT, POSTS, LINE } = K.d, LEN = N * STEP, COLS = K.cols, COL = K.col, MID = (COLS - 1) / 2, sectors = K.line.SECTORS.map((q) => (q.at > 0 && q.at < 1 ? { ...q, at: Math.round(q.at * LEN) } : q));
   const n = N, F = () => new Float64Array(n), nx = F(), nz = F(), yaw = F(), k = F(), ground = new Float32Array(n * COLS), at = (i) => (i % n + n) % n;
   for (let i = 0; i < n; i++) { const a = at(i + 1), b = at(i - 1), dx = X[a] - X[b], dz = Z[a] - Z[b], l = Math.hypot(dx, dz); nx[i] = dz / l; nz[i] = -dx / l; yaw[i] = Math.atan2(dx, dz); }
   for (let i = 0; i < n; i++) k[i] = wrapA(yaw[at(i + 2)] - yaw[at(i - 2)]) / (4 * STEP); // (> 0: to the left)
-  for (let i = 0; i < n; i++) for (let c = 0; c < COLS; c++) { const w = clamp((c - MID) * COL, -RIGHT[i], LEFT[i]); ground[i * COLS + c] = K.rise(i, w, X[i] + nx[i] * w, Z[i] + nz[i] * w); }
+  // what parts it: at each sample the island there, from lo to hi left of the middle (pointed at both ends), or null
+  const isles = (K.d.ISLES || []).map(([i0, m, lo, hi, main, high], k) => ({ k, i0, m, lo, hi, main, high })), isleAt = isles.length ? Array.from({ length: n }, () => null) : null, vents = (K.d.JETS || []).map(([s, w, ph], k) => ({ k, s, w, ph }));
+  for (const q of isles) for (let e = 0; e <= q.m; e++) { const u = Math.sin((Math.PI * e) / q.m), h = ((q.hi - q.lo) / 2) * Math.sqrt(u), mid = (q.lo + q.hi) / 2; if (h > 1) isleAt[at(q.i0 + e)] = { q, lo: mid - h, hi: mid + h, g: u }; }
+  const step_ = (i, w) => { const q = isleAt && isleAt[i]; if (!q || !q.q.high || !(q.q.main > 0 ? w < q.lo + 1 : w > q.hi - 1)) return 0; const u = clamp((q.g - 0.1) / 0.45, 0, 1); return q.q.high * u * u * (3 - 2 * u); }; // (the way on the far side of it, up on a ledge)
+  for (let i = 0; i < n; i++) for (let c = 0; c < COLS; c++) { const w = clamp((c - MID) * COL, -RIGHT[i], LEFT[i]); ground[i * COLS + c] = K.rise(i, w, X[i] + nx[i] * w, Z[i] + nz[i] * w) + step_(i, w); }
   // a little smoothed along: a racer at 600 km/h does not feel each ripple of the sand
   if (K.soft) { const g = ground.slice(); for (let i = 0; i < n; i++) for (let c = 0; c < COLS; c++) { const a = g[i * COLS + c], m = (g[at(i - 1) * COLS + c] + 2 * a + g[at(i + 1) * COLS + c]) / 4; ground[i * COLS + c] = Math.max(a - 0.6, m); } }
   const posts = []; for (let i = 0; i < POSTS.length; i += 4) posts.push({ x: POSTS[i], z: POSTS[i + 1], r: POSTS[i + 2], what: POSTS[i + 3] });
@@ -39,7 +57,7 @@ function make(id, K) {
   for (const p of posts) { let b = 1e18, j = 0; for (let i = 0; i < n; i++) { const d = (X[i] - p.x) ** 2 + (Z[i] - p.z) ** 2; if (d < b) { b = d; j = i; } } p.i = j; p.w = (p.x - X[j]) * nx[j] + (p.z - Z[j]) * nz[j]; const reach = Math.ceil((p.r + 12) / STEP) + 1; for (let e = -reach; e <= reach; e++) near[at(j + e)].push(p); }
 
   const C = {
-    id, n, step: STEP, len: LEN, slip: K.slip, look: K.line.LOOK || {}, sectors, x: X, z: Z, nx, nz, yaw, k, L: LEFT, R: RIGHT, posts, near, ground, at,
+    id, n, step: STEP, len: LEN, slip: K.slip, look: K.line.LOOK || {}, beside: K.line.LIE ? K.line.LIE.beside : 0, sectors, x: X, z: Z, nx, nz, yaw, k, L: LEFT, R: RIGHT, posts, near, ground, at,
     /** where (x, z) is, looked for from sample i on: into out { i, f, s, w, yaw } */
     locate(x, z, i, out) {
       let best = Infinity, j = i;
@@ -63,9 +81,14 @@ function make(id, K) {
     sectorAt(s) { let k = 0; while (k + 1 < sectors.length && sectors[k + 1].at <= s) k++; return k; },
     /** how far place a is ahead of place b, the short way round (m) */
     ahead(a, b) { let d = (a - b) % LEN; if (d > LEN / 2) d -= LEN; if (d < -LEN / 2) d += LEN; return d; },
+    isles, isleAt, jets: vents, arches: (K.line.ARCHES || []), swell: null,
     left: (i, f) => LEFT[i] + (LEFT[at(i + 1)] - LEFT[i]) * f, right: (i, f) => RIGHT[i] + (RIGHT[at(i + 1)] - RIGHT[i]) * f,
   };
-  C.line = { w: LINE, k: bends(C, LINE) }; Object.assign(C, furnish(C, K.line));
+  for (const j of vents) { C.place(j.s, j.w, j); j.r = 5.5; }
+  if (K.line.SWELL) { // (the land itself goes up and down: how high it lies is asked with the waves of this very moment in it)
+    const S = (C.swell = createSwell(K.line.SWELL)), still = C.groundAt, Q = {}; C.stillAt = still; C.groundAt = (s, w, soon = 0) => { C.place(s, w, Q); return still(s, w) + S.at(Q.x, Q.z, soon).h; };
+  } else C.stillAt = C.groundAt;
+  C.line = { w: LINE, k: bends(C, LINE) }; Object.assign(C, furnish(C, K.line.PADS ? K.line : K.d));
   return C;
 }
 

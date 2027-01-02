@@ -255,5 +255,8 @@ export function createGame(d) {
   sideways = null; riders.prepare(); void gridW; void newPilot; const first = isUp(); sideways = !first; turn.hidden = !first; if (!first) home(); else tune(); return api;
 }
 /** the places of the maps that have one of their own: each is fetched when it is first chosen */
-const PLACES = { meadow: () => import('./meadowPlace.js').then((m) => m.createMeadowPlace) };
+const PLACES = {
+  meadow: () => import('./meadowPlace.js').then((m) => m.createMeadowPlace), tide: () => import('./tidePlace.js').then((m) => m.createTidePlace), red: () => import('./redPlace.js').then((m) => m.createRedPlace),
+  swell: () => import('./swellPlace.js').then((m) => m.createSwellPlace), canopy: () => import('./canopyPlace.js').then((m) => m.createCanopyPlace), cinder: () => import('./cinderPlace.js').then((m) => m.createCinderPlace),
+};
 const UP = new THREE.Vector3(0, 1, 0), NIGHT = new THREE.Color(0, 0, 0);

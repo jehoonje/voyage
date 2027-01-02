@@ -1,6 +1,7 @@
 // What the crew has set up along the course (경주로 꾸밈): walls of light down both sides, with arrows running on the outside of
 // every bend; strips, cells, arches of light where a stretch begins; the start, with its lamps, and the crowd by it. It is only there while you race.
 import * as THREE from 'three';
+import { heaved } from './swell.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const MINT = new THREE.Color(0x7dffe6), VIOLET = new THREE.Color(0xb08cff), ROSE = new THREE.Color(0xff8fd0), AMBER = new THREE.Color(0xffb35c);
@@ -8,7 +9,7 @@ const NAMED = { mint: MINT, violet: VIOLET, rose: ROSE, amber: AMBER };
 
 export function createTrack(scene, C) {
   const root = new THREE.Group(); root.name = 'racer-track'; const U = { uT: { value: 0 }, uMe: { value: new THREE.Vector3() }, uHit: { value: new THREE.Vector4(0, 0, 0, 0) } }, trash = [], keep = (o) => { trash.push(o); return o; };
-  const look = C.look, ARROW = look.arrow || [1.5, 0.62, 0.25], g3 = (s, w) => C.groundAt(s, w), q = {}, n = C.n, TINT = C.sectors.map((t) => NAMED[t.tint] || new THREE.Color(t.tint));
+  const look = C.look, ARROW = look.arrow || [1.5, 0.62, 0.25], g3 = (s, w) => C.stillAt(s, w), uSw = { value: 0 }, heave = (m, whole) => (C.swell ? heaved(m, C.swell, uSw, whole) : m), q = {}, n = C.n, TINT = C.sectors.map((t) => NAMED[t.tint] || new THREE.Color(t.tint));
 
   /* ---------- the walls of light ---------- */
   for (const side of [1, -1]) {
@@ -27,7 +28,7 @@ void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .
 #else
   gl_FragColor = vec4(c * far, 1.);
 #endif
-}` })); if (look.byDay) { m.defines = { BY_DAY: '' }; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; }
+}` })); if (look.byDay) { m.defines = { BY_DAY: '' }; m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; } heave(m);
     const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; root.add(o);
   }
 
@@ -35,16 +36,16 @@ void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .
   const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
   const lay = (s, w, lift, sx, sz) => { C.place(s, w, q); const h = g3(s, w), a = g3(s + 7, w), b = g3(s - 7, w), l = g3(s, w + 4), r = g3(s, w - 4); Z.set(Math.sin(q.yaw) * 14, a - b, Math.cos(q.yaw) * 14).normalize(); X.set(Math.cos(q.yaw) * 8, l - r, -Math.sin(q.yaw) * 8).normalize(); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z); P.set(q.x, Math.max(h, (a + b) / 2) + lift, q.z); return M.makeBasis(X.multiplyScalar(sx), Y.clone(), Z.multiplyScalar(sz)).setPosition(P); };
   { const m = keep(new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 vU; uniform float uT; void main(){ vec2 p = vU * 2. - 1.; float a = fract(vU.y * 3. - uT * 2.6 - abs(p.x) * .55 + 1.), c = smoothstep(0., .08, a) * smoothstep(.55, .45, a), e = smoothstep(.97, .93, abs(p.x)) * smoothstep(.86, .92, abs(p.x)); float f = smoothstep(1., .8, abs(p.y)); gl_FragColor = vec4((mix(vec3(.2, 1., .85), vec3(1., .95, .6), vU.y) * c * 1.5 * step(abs(p.x), .86) + vec3(.4, 1.3, 1.1) * e * 1.3 + vec3(.05, .25, .2)) * f, 1.); }' }));
-    const o = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI)), m, C.pads.length); C.pads.forEach((p, i) => o.setMatrixAt(i, lay(p.s + 4, p.w, 0.5, 10, 15))); o.frustumCulled = false; o.renderOrder = 3; root.add(o); }
+    heave(m); const o = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI)), m, C.pads.length); C.pads.forEach((p, i) => o.setMatrixAt(i, lay(p.s + 4, p.w, 0.5, 10, 15))); o.frustumCulled = false; o.renderOrder = 3; root.add(o); }
 
   /* ---------- cells of cold light ---------- */
   const shown = new Float32Array(C.cells.length).fill(1); let cellAt = null;
   { const core = new THREE.OctahedronGeometry(0.72, 0), ring = new THREE.TorusGeometry(1.25, 0.05, 6, 28), g = keep(mergeGeometries([core.toNonIndexed(), ring.toNonIndexed()])); g.deleteAttribute('uv'); cellAt = new THREE.InstancedBufferAttribute(shown, 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aOn', cellAt); const ph = new Float32Array(C.cells.length); for (let i = 0; i < ph.length; i++) ph[i] = i * 0.7; g.setAttribute('aPh', new THREE.InstancedBufferAttribute(ph, 1));
     const m = keep(new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'attribute float aOn, aPh; uniform float uT; varying vec3 vN; varying vec3 vE; varying float vR; void main(){ float r = length(position); vR = step(1., r); float a = uT * (vR > .5 ? -2.4 : 1.7) + aPh; vec3 p = position, n = normal; float c = cos(a), s = sin(a); if (vR > .5) { p.yz = mat2(c, -s, s, c) * p.yz; n.yz = mat2(c, -s, s, c) * n.yz; } p.xz = mat2(c, -s, s, c) * p.xz; n.xz = mat2(c, -s, s, c) * n.xz; p *= aOn; p.y += sin(uT * 2. + aPh) * .25; vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.); vN = normalMatrix * n; vE = -mv.xyz; gl_Position = projectionMatrix * mv; }', fragmentShader: 'varying vec3 vN, vE; varying float vR; void main(){ float f = pow(1. - abs(dot(normalize(vN), normalize(vE))), 1.5); vec3 c = mix(vec3(.25, 1.2, 1.35) * (.45 + 1.5 * f) + .15, vec3(.75, .6, 1.6) * 1.2, vR); gl_FragColor = vec4(c, 1.); }' }));
-    const o = new THREE.InstancedMesh(g, m, C.cells.length); C.cells.forEach((p, i) => { C.place(p.s, p.w, q); o.setMatrixAt(i, M.makeTranslation(q.x, g3(p.s, p.w) + 2.3, q.z)); }); o.frustumCulled = false; root.add(o); }
+    heave(m, true); const o = new THREE.InstancedMesh(g, m, C.cells.length); C.cells.forEach((p, i) => { C.place(p.s, p.w, q); o.setMatrixAt(i, M.makeTranslation(q.x, g3(p.s, p.w) + 2.3, q.z)); }); o.frustumCulled = false; root.add(o); }
 
   /* ---------- arches of light ---------- */
-  { const arc = keep(mergeGeometries([new THREE.TorusGeometry(1, 0.011, 6, 48, Math.PI), new THREE.TorusGeometry(0.965, 0.004, 5, 48, Math.PI)])), o = new THREE.InstancedMesh(arc, keep(new THREE.MeshBasicMaterial({ fog: true })), C.gates.length - 1), c = new THREE.Color(); C.gates.slice(1).forEach((g, k) => { const s = (g.s + C.len) % C.len, i = Math.round(s / C.step) % n, L = C.L[i], R = C.R[i], w = (L - R) / 2, r = (L + R) / 2 + 1.5; C.place(s, w, q); M.makeRotationY(q.yaw).scale(new THREE.Vector3(r, Math.max(12, r * 0.62), 14)).setPosition(q.x, Math.min(g3(s, L - 1), g3(s, -R + 1)) - 0.6, q.z); o.setMatrixAt(k, M); o.setColorAt(k, c.copy(TINT[C.sectorAt(s)]).multiplyScalar(1.7)); }); o.frustumCulled = false; root.add(o); }
+  { const arc = keep(mergeGeometries([new THREE.TorusGeometry(1, 0.011, 6, 48, Math.PI), new THREE.TorusGeometry(0.965, 0.004, 5, 48, Math.PI)])), o = new THREE.InstancedMesh(arc, heave(keep(new THREE.MeshBasicMaterial({ fog: true }))), C.gates.length - 1), c = new THREE.Color(); C.gates.slice(1).forEach((g, k) => { const s = (g.s + C.len) % C.len, i = Math.round(s / C.step) % n, L = C.L[i], R = C.R[i], w = (L - R) / 2, r = (L + R) / 2 + 1.5; C.place(s, w, q); M.makeRotationY(q.yaw).scale(new THREE.Vector3(r, Math.max(12, r * 0.62), 14)).setPosition(q.x, Math.min(g3(s, L - 1), g3(s, -R + 1)) - 0.6, q.z); o.setMatrixAt(k, M); o.setColorAt(k, c.copy(TINT[C.sectorAt(s)]).multiplyScalar(1.7)); }); o.frustumCulled = false; root.add(o); }
 
   /* ---------- the start ---------- */
   const start = new THREE.Group(), lamps = []; C.place(0, 0, q); { const y = Math.min(g3(0, 30), g3(0, -30)); start.position.set(q.x, y, q.z); start.rotation.y = q.yaw; root.add(start);
@@ -64,7 +65,7 @@ void main(){ float v = vS.y, fw = fwidth(v); float foot = smoothstep(.17 + fw, .
   return {
     root, lamps,
     /** at: the one you look from; took: what it has taken this lap; grid: seconds to the start (0 or less: gone) */
-    update(dt, at, took, grid) { U.uT.value += dt; if (at && at.scrape > 1) { U.uHit.value.set(at.s, at.w > 0 ? 1 : -1, Math.min(1, 0.4 + at.scrape / 40), 0); } else U.uHit.value.z *= Math.exp(-dt * 5); let ch = false; for (let k = 0; k < shown.length; k++) { const to = took && took.has(k) ? 0 : 1, v = shown[k] + (to - shown[k]) * Math.min(1, dt * (to ? 3 : 22)); if (Math.abs(v - shown[k]) > 1e-3) { shown[k] = v; ch = true; } } if (ch) cellAt.needsUpdate = true;
+    update(dt, at, took, grid) { U.uT.value += dt; if (C.swell) uSw.value = C.swell.now; if (at && at.scrape > 1) { U.uHit.value.set(at.s, at.w > 0 ? 1 : -1, Math.min(1, 0.4 + at.scrape / 40), 0); } else U.uHit.value.z *= Math.exp(-dt * 5); let ch = false; for (let k = 0; k < shown.length; k++) { const to = took && took.has(k) ? 0 : 1, v = shown[k] + (to - shown[k]) * Math.min(1, dt * (to ? 3 : 22)); if (Math.abs(v - shown[k]) > 1e-3) { shown[k] = v; ch = true; } } if (ch) cellAt.needsUpdate = true;
       const lit = grid === null ? 4 : grid > 3 ? 0 : grid > 2 ? 1 : grid > 1 ? 2 : grid > 0 ? 3 : 4; lamps.forEach((m, i) => m.material.color.copy(lit === 4 ? green : i < lit ? red : off)); },
     dispose() { scene.remove(root); for (const o of trash) o.dispose(); },
   };

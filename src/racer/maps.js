@@ -5,6 +5,11 @@
 export const HOME = 'other'; // the first there was, on the land of the other side: what every version of the game knows
 export const MAPS = [
   { id: 'meadow', no: 2, name: 'MIRROR MEADOW', stars: 1, draft: true },
+  { id: 'tide', no: 3, name: 'TIDEFALL', stars: 2, draft: true },
+  { id: 'red', no: 4, name: 'REDSTEP', stars: 3, draft: true },
+  { id: 'swell', no: 7, name: 'GREEN SWELL', stars: 4, draft: true },
+  { id: 'canopy', no: 5, name: 'CANOPY SPLIT', stars: 4, draft: true },
+  { id: 'cinder', no: 6, name: 'CINDER PULSE', stars: 5, draft: true },
   { id: 'other', no: 1, name: 'THE OTHER SIDE', stars: 5 },
 ];
 const BY = new Map(MAPS.map((m) => [m.id, m]));

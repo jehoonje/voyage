@@ -5,7 +5,12 @@ import * as THREE from 'three';
 import { SKY_COLOR } from '../sky.js';
 import { AIR } from '../airlight.js';
 
-const WAKES = 4, FINE = 0.6, VERT = /* glsl */ `
+export const WAKES = 4, WAKE_U = `uniform vec4 uWake[${4}]; uniform vec2 uWakeK[${4}];`;
+/** each craft's wake: added to g (how the water stands), and foam */
+export const WAKE_GLSL = `  for (int i = 0; i < 4; i++) { if (uWakeK[i].x < .01) continue; vec2 q = p - uWake[i].xy, w = uWake[i].zw; float a = -dot(q, w), b = dot(q, vec2(-w.y, w.x)); if (a < -3. || a > 95. || abs(b) > 30.) continue;
+    float arm = abs(b) - .6 - a * .17, fade = uWakeK[i].x * smoothstep(-3., 2., a) * smoothstep(95., 60., a) * smoothstep(30., 22., abs(b)) * exp(-a * .026), k = exp(-arm * arm / (.35 + a * .05)); g += vec2(-w.y, w.x) * sign(b) * fade * (k * 2.6 + .5 * exp(-abs(b) * .5) * sin(a * 1.3 - uT * 14.)); foam += fade * (k * .55 + .8 * exp(-b * b * 1.6 - a * .03)) * (.72 + .3 * vn(p * .9 + 3.) + .25 * vn(vec2(a * .35, b * 2.1))); }
+`;
+const FINE = 0.6, VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
 attribute float aFlat; centroid varying vec3 vW; centroid varying float vFlat;
@@ -15,7 +20,7 @@ void main(){ vW = position; vFlat = aFlat; vec4 mvPosition = viewMatrix * vec4(p
 const FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
-uniform float uT, uOn; uniform vec3 uSky, uSun, uSunDir; uniform sampler2D uPic; uniform mat4 uPicAt; uniform vec4 uWake[${WAKES}]; uniform vec2 uWakeK[${WAKES}];
+uniform float uT, uOn; uniform vec3 uSky, uSun, uSunDir; uniform sampler2D uPic; uniform mat4 uPicAt; ${WAKE_U}
 centroid varying vec3 vW; centroid varying float vFlat;
 ${SKY_COLOR}
 // the crust's polygons: how near a cell's edge
@@ -26,9 +31,7 @@ void main(){
   float near = 1. - smoothstep(24., 105., d), ridge = 0.; if (near > .01) { vec2 k = p + (vec2(vn(p * .6), vn(p * .6 + 31.)) - .5) * 1.1; ridge = smoothstep(.05 + d * .0007, .0, crust(k * .16)) * near * (.55 + .6 * vn(p * .35)) + smoothstep(.07, .0, crust(k * .55 + 7.)) * .3 * (1. - smoothstep(8., 30., d)); }
   // nearly still: a faint stir, and the wakes
   vec2 g = vec2(sin(p.x * .7 + uT * .5) * .3 + sin(p.y * 1.3 - uT * .7) * .2, cos(p.y * .9 + uT * .4) * .3 + cos((p.x - p.y) * 1.7 + uT * .9) * .2) * .1; float foam = 0.;
-  for (int i = 0; i < ${WAKES}; i++) { if (uWakeK[i].x < .01) continue; vec2 q = p - uWake[i].xy, w = uWake[i].zw; float a = -dot(q, w), b = dot(q, vec2(-w.y, w.x)); if (a < -3. || a > 95. || abs(b) > 30.) continue;
-    float arm = abs(b) - .6 - a * .17, fade = uWakeK[i].x * smoothstep(-3., 2., a) * smoothstep(95., 60., a) * smoothstep(30., 22., abs(b)) * exp(-a * .026), k = exp(-arm * arm / (.35 + a * .05)); g += vec2(-w.y, w.x) * sign(b) * fade * (k * 2.6 + .5 * exp(-abs(b) * .5) * sin(a * 1.3 - uT * 14.)); foam += fade * (k * .55 + .8 * exp(-b * b * 1.6 - a * .03)) * (.5 + vn(p * 2.3)); }
-  vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07)), r = reflect(-v, n); r.y = abs(r.y) + .003; vec3 sky = skyColor(normalize(r));
+${WAKE_GLSL}  vec3 n = normalize(vec3(g.x * .07, 1., g.y * .07)), r = reflect(-v, n); r.y = abs(r.y) + .003; vec3 sky = skyColor(normalize(r));
   if (uOn > .5) { vec4 t = uPicAt * vec4(vW, 1.); vec4 m = textureLod(uPic, t.xy / t.w + n.xz * vec2(.05, .09), 0.); sky = sky * (1. - m.a) + m.rgb; }
   float see = 1. - clamp(dot(n, v), 0., 1.), fres = .6 + .4 * see * see; vec3 bed = vec3(.62, .7, .78) * lit * (.5 + ridge * .7); // (looked straight down into, its white bed)
   vec3 wet = mix(bed, sky, fres) + vec3(.9, .96, 1.) * lit * foam * .55 + lit * ridge * .05;
@@ -39,6 +42,8 @@ void main(){
   gl_FragColor.rgb = mix(gl_FragColor.rgb, was, keep); // (what it shows is the sky: the haze hardly lies over that)
 }`;
 
+/** whoever goes over the water draws a wake: oneself, and the nearest of the others */
+export function tellWakes(wake, wakeK, all, me, cam) { let n = 0; for (const c of all) { if (n >= WAKES) break; if (c !== me && Math.hypot(c.x - cam.position.x, c.z - cam.position.z) > 160) continue; const l = Math.hypot(c.vx, c.vz) || 1; wake[n].set(c.x, c.z, c.vx / l, c.vz / l); wakeK[n].x = c.wreck > 0 || l < 8 ? 0 : Math.max(0, 1 - Math.max(0, c.up - 2) / 4) * Math.min(1, l / 70); n++; } for (; n < WAKES; n++) wakeK[n].x = 0; }
 /** what only adds its light is to hide nothing of the sky in the water: it leaves the picture's own cover (alpha) as it is. On the screen that is the same */
 export function lightOnly(root) { root.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) if (m.blending === THREE.AdditiveBlending) { m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor; } }); }
 
@@ -67,6 +72,7 @@ export function createSaltMirror({ renderer, env, lie, at, U }) {
       const was = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate, bg = scene.background, a0 = renderer.getClearAlpha(); renderer.getClearColor(clear); const vis = hide.map((o) => o.visible); for (const o of hide) o.visible = false; mesh.visible = false; scene.background = null; renderer.shadowMap.autoUpdate = false; renderer.setClearColor(0, 0); air(eye);
       renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(was); renderer.setClearColor(clear, a0); renderer.shadowMap.autoUpdate = sh; scene.background = bg; hide.forEach((o, i) => { o.visible = vis[i]; }); mesh.visible = true; air(cam); m.uniforms.uOn.value = 1;
     },
+    wakes: (all, me, cam) => tellWakes(wake, wakeK, all, me, cam),
     off() { m.uniforms.uOn.value = 0; }, dispose() { rt.dispose(); g.dispose(); m.dispose(); },
   };
 }

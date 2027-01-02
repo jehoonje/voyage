@@ -62,7 +62,8 @@ export function drive(C, c, inp, env, dt) {
 
   /* on */
   c.x += c.vx * dt; c.z += c.vz * dt; locate(C, c, env);
-  walls(C, c); posts(C, c); height(C, c, dt); things(C, c, env);
+  if (C.swell && !c.air) { const q = C.swell.at(c.x, c.z); c.vx -= q.gx * C.swell.pull * dt; c.vz -= q.gz * C.swell.pull * dt; } // (a slope that was not there a moment ago: it slides down it)
+  walls(C, c); if (C.isleAt) isle(C, c); posts(C, c); if (C.jets.length) jets(C, c, env); height(C, c, dt); things(C, c, env);
   c.stuck = c.v < 16 && !env.done && inp.go !== 0 ? (c.stuck || 0) + dt : 0; if (c.stuck > 1.6) { back(C, c); c.hull = Math.max(c.hull, c.g.hull * 0.65); c.stuck = 0; } // (wedged somewhere: set back on the way)
   const off = wrap(c.yaw - c.way); c.wrong = Math.abs(off) > 2 && c.v > 12 ? c.wrong + dt : 0;
   if (c.hull <= 0) { c.hull = 0; c.wreck = t === 'anyway' ? 0.8 : WRECK; c.heat = 0; c.hot = 0; c.drift = 0; c.kick = c.pad = 0; say(c, 'wreck'); }
@@ -83,6 +84,19 @@ function walls(C, c) {
   }
   void C;
 }
+/** what parts the way in two has a wall of light too: whichever side one came in by, one keeps to it */
+function isle(C, c) {
+  const q = C.isleAt[c.i]; if (!q) { c.isle = null; return; } const mid = (q.lo + q.hi) / 2; if (c.isle !== q.q) { c.isle = q.q; c.lane = c.w > mid ? 1 : -1; }
+  const over = c.lane > 0 ? Math.min(0, c.w - q.hi - BODY * 0.5) : Math.max(0, c.w - q.lo + BODY * 0.5); if (!over) return; c.x -= c.nx * over; c.z -= c.nz * over; c.w -= over;
+  const s = Math.sign(over), out = (c.vx * c.nx + c.vz * c.nz) * s; if (out <= 0) return; const soft = c.g.t === 'heavy' ? 0.4 : 1; c.vx -= c.nx * s * out * 1.18; c.vz -= c.nz * s * out * 1.18; const k = 1 - Math.min(0.3, (out / 150) * soft); c.vx *= k; c.vz *= k; c.scrape = Math.max(c.scrape, out);
+  if (out > 9) { if (c.safe <= 0) c.hull -= Math.min(30, (out - 7) * 0.24) * soft * (c.frail || 1) * (c.g.t === 'anyway' ? 0.5 : 1); say(c, 'wall', out); }
+}
+/** the vents: every BEAT seconds each blows for BLOW of them; t: the race's clock. → s till it blows (< 0: it is blowing, and since when) */
+export const BEAT = 4.4, BLOW = 1.3;
+export const ventIn = (j, t) => { const u = (((t + j.ph) % BEAT) + BEAT) % BEAT; return u < BLOW ? -u - 1e-6 : BEAT - u; };
+function jets(C, c, env) {
+  if (c.singed > 0) { c.singed -= 1 / 75; return; } for (const j of C.jets) { if (Math.abs(C.ahead(j.s, c.s)) > 14 || ventIn(j, env.t || 0) > 0 || Math.hypot(c.x - j.x, c.z - j.z) > j.r + BODY * 0.7 || c.up > 12) continue; c.singed = 1; c.vx *= 0.72; c.vz *= 0.72; c.vy = Math.max(c.vy, 14); c.heat = Math.min(99, c.heat + 20); if (c.safe <= 0) c.hull -= 26 * (c.g.t === 'anyway' ? 0.5 : 1); say(c, 'jet', 60); return; }
+}
 function posts(C, c) {
   for (const p of C.near[c.i]) {
     const dx = c.x - p.x, dz = c.z - p.z, d = Math.hypot(dx, dz), r = p.r + BODY * 0.7; if (d >= r || d < 1e-4) continue;
@@ -98,7 +112,7 @@ function posts(C, c) {
 }
 /** the cushion it rides on: it comes up with the land, and where the land drops away it flies */
 function height(C, c, dt) {
-  const vs = c.vx * Math.sin(c.way) + c.vz * Math.cos(c.way), h = C.groundAt(c.s, c.w), a = C.groundAt(c.s + vs * 0.1, c.w), to = Math.max(h, a) + HOVER, slope = clamp((a - h) / 0.1, -0.5 * c.v, 0.42 * c.v + 4), was = c.air, want = slope + (to - c.y) * 7, g = FALL * (c.g.t === 'glide' ? 0.55 : 1);
+  const vs = c.vx * Math.sin(c.way) + c.vz * Math.cos(c.way), h = C.groundAt(c.s, c.w), a = C.groundAt(c.s + vs * 0.1, c.w, 0.1), to = Math.max(h, a) + HOVER, slope = clamp((a - h) / 0.1, -0.5 * c.v, 0.42 * c.v + 4), was = c.air, want = slope + (to - c.y) * 7, g = FALL * (c.g.t === 'glide' ? 0.55 : 1);
   c.vy = want > c.vy - g * dt ? c.vy + (want - c.vy) * (1 - Math.exp(-dt * 16)) : c.vy - g * dt; c.vy = Math.min(c.vy, LEAP); c.y += c.vy * dt; if (c.y < h + 0.9) { c.y = h + 0.9; c.vy = Math.max(c.vy, Math.min(slope, LEAP)); }
   const alt = c.y - h - HOVER; c.air = alt > (was ? 0.9 : 2.4); c.up = Math.max(0, alt); if (c.air) c.aloft += dt; else { if (was && c.aloft > 0.35) { say(c, 'land', c.aloft); if (c.g.t === 'skip') kick(c, 0.9, 0.16); } c.aloft = 0; }
 }

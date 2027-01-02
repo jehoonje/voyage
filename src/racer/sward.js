@@ -7,15 +7,16 @@ import * as THREE from 'three';
 import { AIR } from '../airlight.js';
 import { GUST_GLSL } from '../meadowBlades.js';
 import { COLS, VERGE } from './placeLand.js';
+import { swellGlsl } from './swell.js';
 
 const N_GLSL = 'float gN(vec2 p){ vec2 i = mod(floor(p), 256.), f = fract(p); f = f * f * (3. - 2. * f); return textureLod(uAirNoise, (i + f + .5) / 256., 0.).r; }';
 const WIND_GLSL = GUST_GLSL.replace(/uniform vec4 uPet;[\s\S]*$/, '');
 
-/** the ground's: way: of the band, or of the squares. at: what a place here is out in the real land (x, z), for its wind. U: { uT, uSunDir } */
-export function groundMaterial({ way = false, at, U }) {
-  const m = new THREE.MeshLambertMaterial(); m.defines = way ? { WAY: '' } : {};
+/** the ground's: way: of the band, or of the squares. at: what a place here is out in the real land (x, z), for its wind. U: { uT, uSunDir }; heave: the waves that go over it (swell.js), and uSwT their clock */
+export function groundMaterial({ way = false, at, U, heave = null, uSwT = null }) {
+  const m = new THREE.MeshLambertMaterial(); m.defines = { ...(way ? { WAY: '' } : {}), ...(heave ? { HEAVES: '' } : {}) };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U, { uAirNoise: AIR.uAirNoise });
+    Object.assign(sh.uniforms, U, { uAirNoise: AIR.uAirNoise }); if (heave) sh.uniforms.uSwT = uSwT;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 aTint, aKind; varying vec4 vTint, vKind; varying vec3 vWP;
 #ifdef WAY
@@ -24,14 +25,19 @@ attribute vec3 aWay; attribute vec4 aGlow; varying vec3 vWay, vGlow;
 vTint = aTint; vKind = aKind; vWP = position;
 #ifdef WAY
 vWay = aWay; vGlow = aGlow.rgb;
-#endif`);
+#endif`).replace('#include <shadowmap_vertex>', `
+#if defined( HEAVES ) && defined( USE_SHADOWMAP )
+{ vec2 g; worldPosition.y += swellAt(worldPosition.xz, g); }
+#endif
+#include <shadowmap_vertex>`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D uAirNoise; uniform float uT, uFast; uniform vec3 uSunDir; varying vec4 vTint, vKind; varying vec3 vWP; float gGlow = 0.;
 #ifdef WAY
 varying vec3 vWay, vGlow;
 #endif
 ${N_GLSL}
-${WIND_GLSL}`).replace('#include <color_fragment>', `
+${WIND_GLSL}
+${heave ? swellGlsl(heave) : ''}`).replace('#include <color_fragment>', `
 { vec3 c = vTint.rgb * vTint.rgb; vec2 p = vWP.xz; vec3 e = vWP - cameraPosition; float d = length(e), px = max(length(dFdx(p)), length(dFdy(p))) * .6, tall = vKind.r, dry = vKind.b;
   float a0 = gN(p * .017), a = gN(p * .19 + 3.), nap = (a0 - .5) * .34 + (a - .5) * .14, green = 1. - smoothstep(.05, .5, dry);
   float kb = 1. - smoothstep(.2, .7, px), ke = 1. - smoothstep(.05, .18, px), kg = 1. - smoothstep(.014, .05, px);
@@ -57,6 +63,9 @@ ${WIND_GLSL}`).replace('#include <color_fragment>', `
     c = mix(c, lawn, in_ * green); c *= 1. - .3 * green * exp(-pow((o + .5) / .7, 2.)); // (and along its edge the cut, a dark line)
     gGlow += exp(-abs(o + .2) * .55) * (1. - smoothstep(260., 520., d)); }
 #endif
+#ifdef HEAVES
+  { vec2 g; float h = swellAt(p, g); c *= clamp(1. + h * .035 - dot(g, uSunDir.xz) * 1.5, .5, 1.55); } // (light on the side of a wave that is turned to the sun, dark in the trough)
+#endif
   float back = max(dot(e / d, uSunDir), 0.); c *= 1. + .45 * back * back * green * vTint.a; // (the low sun comes through the grass)
   diffuseColor.rgb = c; }`)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= vTint.a;')
@@ -66,7 +75,7 @@ outgoingLight += vGlow * vGlow * gGlow * .5;
 #endif
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'racer-ground' + (way ? '-way' : ''); return m;
+  m.customProgramCacheKey = () => 'racer-ground' + (way ? '-way' : '') + (heave ? '-heaves' : ''); return m;
 }
 
 /* ---------- blades, and daisies ---------- */
@@ -97,6 +106,7 @@ const BLADE_V = /* glsl */ `
 ${ON_BAND}
 attribute vec2 aLean; attribute vec2 aFoot; uniform vec2 uAt;
 ${WIND_GLSL}
+/*SWELL*/
 void main(){
   vec3 P = stand(); float d = distance(P, cameraPosition), y = position.y, c = cos(aG.z), s = sin(aG.z); vec2 at = mat2(c, -s, s, c) * vec2(position.x, 0.), out_ = mat2(c, -s, s, c) * aLean;
 #ifdef VERGE_
@@ -118,9 +128,10 @@ void main(){
   vec2 lean = out_ * .55 + D * (.25 + .55 * wv) + away / max(m, .3) * push * 1.3; float l = y * y * sz;
   vec3 p = P + vec3(0., -.03, 0.) + vec3((aFoot.x * c - aFoot.y * s), 0., (aFoot.x * s + aFoot.y * c)) * min(1., sz * 4.) ; p.xz += lean * l; p.y += y * sz * (1. - .28 * dot(lean, lean) * y);
   p.xz += at * max(.022 + .03 * sz, d * .0013) * (1. - y * .92);
+  /*UP*/
   if (sz < .012) p = vec3(0., -4000., 0.);
   vec3 col = T_.rgb * T_.rgb * mix(ROOT, mix(TIP, OLD, aG.w), y) * (.86 + .4 * wv * y) * BAND;
-  vec3 v = normalize(p - cameraPosition); float back = max(dot(v, uSunDir), 0.); float sun = T_.a * (.42 + .4 * uSunDir.y + .9 * back * back * y) ;
+  vec3 v = normalize(p - cameraPosition); float back = max(dot(v, uSunDir), 0.); float sun = T_.a * (.44 + .16 * uSunDir.y + .9 * back * back * y) ;
   vC = col * (mix(uGnd, uSky, .5 + .4 * y) + uSun * sun);
   vec4 mvPosition = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -130,22 +141,23 @@ const HEAD_V = `#include <common>
 #include <fog_pars_vertex>
 ${ON_BAND}
 varying vec2 vU; varying float vGold;
+/*SWELL*/
 void main(){ vec3 P = stand(); float d = distance(P, cameraPosition); float on = step(aG.w, K_.g * 1.1 + .12) * (1. - step(.1, K_.b)) * (1. - K_.a) * smoothstep(uReach, uReach * .7, d), r = max(.055, d * .0016) * on; vGold = step(.8, fract(aG.w * 37.)); vU = position.xy;
-  vec3 v = normalize(cameraPosition - P), n = normalize(v * .6 + vec3(0., .9, 0.) + .3 * vec3(uSunDir.x, 0., uSunDir.z)), x = normalize(cross(n, vec3(0., 0., 1.))), y = cross(n, x); P.y += mix(.24, .62, K_.r) * (.7 + .5 * fract(aG.w * 11.)); P += (x * position.x + y * position.y) * r; if (on < .01) P.y = -4000.;
+  vec3 v = normalize(cameraPosition - P), n = normalize(v * .6 + vec3(0., .9, 0.) + .3 * vec3(uSunDir.x, 0., uSunDir.z)), x = normalize(cross(n, vec3(0., 0., 1.))), y = cross(n, x); P.y += mix(.24, .62, K_.r) * (.7 + .5 * fract(aG.w * 11.)); P += (x * position.x + y * position.y) * r; { vec3 p = P; /*UP*/ P.y = p.y; } if (on < .01) P.y = -4000.;
   vC = mix(uGnd, uSky, .8) + uSun * T_.a * .62; vec4 mvPosition = viewMatrix * vec4(P, 1.); gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }`;
 const HEAD_F = '#include <common>\n#include <fog_pars_fragment>\ncentroid varying vec3 vC; varying vec2 vU; varying float vGold; void main(){ float r = length(vU), a = atan(vU.y, vU.x); if (r > mix(.78 + .2 * cos(a * 11.), 1., .5)) discard; vec3 c = mix(vec3(.96, .96, .93), vec3(1., .78, .1), max(vGold, step(r, .34))); gl_FragColor = vec4(c * clamp(vC, 0., 8.), 1.);\n#include <fog_fragment>\n}';
 
 /** C: the course; tex: the band's pictures; U: { uT, uSunDir, uSky, uGnd, uSun, uMe } */
-export function createSward(C, tex, { at, U, more = 1 }) {
+export function createSward(C, tex, { at, U, more = 1, heave = null }) {
   const group = new THREE.Group(), trash = []; let sd = 9; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, per = (m) => C.len / Math.round(C.len / m); // (a whole number of them to the lap, so that none of it jumps at the line)
   const shared = { ...U, ...Object.fromEntries(Object.entries(tex).map(([k, t]) => [k, { value: t }])), uS: { value: 0 }, uW: { value: 0 }, uN: { value: C.n }, uStep: { value: C.step }, uLen: { value: C.len }, uAt: { value: new THREE.Vector2(at.x, at.z) } };
   const tuft = (blades, wide) => { const p = [], l = [], f = [], ix = []; for (let b = 0; b < blades; b++) { const a = R() * 6.283, q = R() * 6.283, r = wide * Math.sqrt(R()), k = 0.35 + R() * 0.65, h = 0.72 + R() * 0.4, o = p.length / 3; for (const [x, y] of [[-1, 0], [1, 0], [-1, 0.5], [1, 0.5], [0, 1]]) { p.push(x, y * h, 0); l.push(Math.cos(a) * k, Math.sin(a) * k); f.push(Math.cos(q) * r, Math.sin(q) * r); } ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4); } return { p, l, f, ix }; };
   const add = (n, period, reach, back, vert, frag, shape, where, defs = {}) => {
     const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([R() * period, where(R(), i), R() * 6.283, R()], i * 4);
     for (const [k, v, s] of shape.attrs) g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)); g.setIndex(shape.ix); g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-    const mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...AIR, ...shared, uP: { value: period }, uReach: { value: reach }, uBack: { value: back } }, vertexShader: vert, fragmentShader: frag, side: THREE.DoubleSide, fog: true, defines: defs }); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; group.add(m); trash.push(g, mat); return m;
+    const mat = new THREE.ShaderMaterial({ uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...AIR, ...shared, uP: { value: period }, uReach: { value: reach }, uBack: { value: back } }, vertexShader: heave ? vert.replace('/*SWELL*/', swellGlsl(heave)).replace('/*UP*/', '{ vec2 g; p.y += swellAt(P.xz, g); }') : vert, fragmentShader: frag, side: THREE.DoubleSide, fog: true, defines: defs }); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; group.add(m); trash.push(g, mat); return m;
   };
   const T = tuft(4, 0.3), blade = { ix: T.ix, attrs: [['position', T.p, 3], ['aLean', T.l, 2], ['aFoot', T.f, 2]] }, T2 = tuft(5, 0.34), short = { ix: T2.ix, attrs: [['position', T2.p, 3], ['aLean', T2.l, 2], ['aFoot', T2.f, 2]] }, head = { ix: [0, 1, 2, 0, 2, 3], attrs: [['position', [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3]] };
   const beside = (r, i) => (i & 1 ? 1 : -1) * (0.3 + r * r * 12.5 * 0.55 + r * 12.5 * 0.45);
